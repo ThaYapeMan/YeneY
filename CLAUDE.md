@@ -120,7 +120,7 @@ the existing byte-verification and serialized outbox rules, I1-I6 below.
 Navigation preserves queue rows. Deferred PCM requests activate through the
 existing lazy/pairing path; HEAD and invalid/header-only probes do not select.
 
-Retention is an audio cache policy: keep current and next three produced
+Retention is an audio cache policy: keep the playing and next playlist
 parents protected, with the existing 256 MiB local / 8 GiB finite-remote quotas.
 Played audio may be evicted without removing a row. A later selection reproduces
 it through the lazy route with `decision=re-produced reason=evicted`; store

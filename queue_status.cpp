@@ -9,7 +9,7 @@ void QueueRoom::Impl::publish() {
         uint64_t parent = 0; unsigned parents = 0;
         for (auto row = playing; row != items.end(); ++row) {
             const auto owner = row->owner ? row->owner : row->stream;
-            if (owner != parent) { parent = owner; if (++parents > 4) break; }
+            if (owner != parent) { parent = owner; if (++parents > 2) break; }
             if (row->item) retained.push_back(row->item);
         }
     }

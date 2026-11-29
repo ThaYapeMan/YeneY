@@ -194,7 +194,7 @@ void CoreQueueSink::protectItems() {
         const auto owner = audible != records.end() && audible->second.parent ? audible->second.parent :
                            id > UINT64_MAX / 2 ? UINT64_MAX - id : id;
         if (cacheRetention) {
-            // The room's playlist order defines current + next three. Stream
+            // The room's playlist order defines the playing and next parents. Stream
             // occurrence order can differ after Back and must not pin history.
             const auto producing = records.find(active);
             if (producing != records.end()) retained.push_back(producing->second.item);
