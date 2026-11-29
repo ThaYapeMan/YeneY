@@ -28,14 +28,28 @@ struct Sink {
     const PackedFlac::AdmitBytes &admit;
 
     PackFailure failure = PackFailure::EncoderCheck;
+    const char *allowanceDetail = nullptr;
+
+    PackError error(const char *detail) const {
+        return PackError(failure, allowanceDetail ? allowanceDetail : detail);
+    }
 
     static FLAC__StreamEncoderWriteStatus write(const FLAC__StreamEncoder *, const FLAC__byte *p,
                                                 size_t n, unsigned samples, unsigned, void *opaque) {
         auto &self = *static_cast<Sink *>(opaque);
         const auto at = ftello(self.file);
-        if (at < 0 || uint64_t(at) > self.limit || n > self.limit - at ||
-            (self.admit && !self.admit(uint64_t(at) + n))) {
-            self.failure = at < 0 ? PackFailure::DiskWrite : PackFailure::Allowance;
+        if (at < 0) {
+            self.failure = PackFailure::DiskWrite;
+            return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
+        }
+        if (uint64_t(at) > self.limit || n > self.limit - at) {
+            self.failure = PackFailure::Allowance;
+            self.allowanceDetail = "packed FLAC exceeds room allowance";
+            return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
+        }
+        if (self.admit && !self.admit(uint64_t(at) + n)) {
+            self.failure = PackFailure::Allowance;
+            self.allowanceDetail = "packed FLAC cannot fit beside retained copies";
             return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
         }
         if (samples) {
@@ -104,14 +118,14 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
         FLAC__stream_encoder_set_metadata(e, &metadata, 1);
     if (!ready || FLAC__stream_encoder_init_stream(e, Sink::write, Sink::seek, Sink::tell,
         nullptr, &sink) != FLAC__STREAM_ENCODER_INIT_STATUS_OK)
-        throw PackError(sink.failure, "packed FLAC encoder setup failed");
+        throw sink.error("packed FLAC encoder setup failed");
     std::array<char, block * 6> pcm;
     std::array<FLAC__int32, block * 2> values;
     for (uint64_t first = 0; first < frames; first += block) {
         const auto count = std::min<uint64_t>(block, frames - first);
         for (size_t done = 0; done < count * 6;) {
             const auto n = readPcm(pcm.data() + done, count * 6 - done);
-            if (!n) throw std::runtime_error("short PCM while packing");
+            if (!n) throw PackError(PackFailure::Other, "short PCM while packing");
             done += n;
         }
         for (size_t i = 0; i < count * 2; ++i) {
@@ -122,10 +136,10 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
             values[i] = bits == 16 ? sample / 256 : sample;
         }
         if (!FLAC__stream_encoder_process_interleaved(e, values.data(), count))
-            throw PackError(sink.failure, "packed FLAC encode or verification failed");
+            throw sink.error("packed FLAC encode or verification failed");
     }
     if (!FLAC__stream_encoder_finish(e))
-        throw PackError(sink.failure, "packed FLAC finalize failed");
+        throw sink.error("packed FLAC finalize failed");
     if (fflush(file) || fseeko(file, 0, SEEK_END))
         throw PackError(PackFailure::DiskWrite, "packed FLAC flush or seek failed");
     if (packed->offsets.size() != layout.frameCount())

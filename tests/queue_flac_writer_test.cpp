@@ -178,6 +178,32 @@ void checkPacked(unsigned bits, const std::string &directory) {
     }
 }
 
+void checkPackedFailures(const std::string &directory) {
+    using queue_audio::PackedFlac;
+    using queue_audio::PackError;
+    using queue_audio::PackFailure;
+    const auto misaligned = [](char *output, size_t size) {
+        std::fill_n(output, size, 1);
+        return size;
+    };
+    const auto shortRead = [](char *, size_t) -> size_t { return 0; };
+    const auto rejects = [](auto test, PackFailure cause) {
+        try {
+            test();
+        } catch (const PackError &error) {
+            assert(error.cause == cause);
+            return;
+        }
+        assert(false);
+    };
+    rejects([&] { PackedFlac::encode(directory, 1, 48000, 24, misaligned, 1); }, PackFailure::Allowance);
+    rejects([&] { PackedFlac::encode(directory + "/missing", 1, 48000, 24, misaligned, 8192); },
+            PackFailure::DiskWrite);
+    rejects([&] { PackedFlac::encode(directory, 1, 48000, 16, misaligned, 8192); }, PackFailure::EncoderCheck);
+    rejects([&] { PackedFlac::encode(directory, 1, 48000, 24, shortRead, 8192); }, PackFailure::Other);
+    std::cout << "PASS packed refusals: allowance, disk write, encoder check and missing PCM\n";
+}
+
 int main() {
     auto directory = testTempRoot() + "/yeney-flac-writer-XXXXXX";
     assert(mkdtemp(directory.data()));
@@ -188,6 +214,7 @@ int main() {
     checkLayout(16, directory);
     checkPacked(16, directory);
     checkPacked(24, directory);
+    checkPackedFailures(directory);
     std::filesystem::remove_all(directory);
     const FlacLayout layout(1, 44100, 16);
     const std::array<char, 6> notSixteenBit{1, 0, 0, 0, 0, 0};
