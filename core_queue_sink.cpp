@@ -185,17 +185,18 @@ void CoreQueueSink::releaseParent(uint64_t owner) {
     });
 }
 void CoreQueueSink::protectItems() {
-    std::vector<std::shared_ptr<Item>> retained;
+    std::vector<std::shared_ptr<Item>> retained, preferred;
     {
         std::lock_guard<std::mutex> lock(mutex);
         retained = publishedItems;
+        preferred = preferredItems;
         const auto id = audibleId ? audibleId : active;
         const auto audible = records.find(id);
         const auto owner = audible != records.end() && audible->second.parent ? audible->second.parent :
                            id > UINT64_MAX / 2 ? UINT64_MAX - id : id;
         if (cacheRetention) {
-            // The room's playlist order defines the playing and next parents. Stream
-            // occurrence order can differ after Back and must not pin history.
+            // The room's playlist order defines retention. Stream occurrence
+            // order can differ after Back.
             const auto producing = records.find(active);
             if (producing != records.end()) retained.push_back(producing->second.item);
         } else {
@@ -218,12 +219,14 @@ void CoreQueueSink::protectItems() {
         const auto tail = records.find(id);
         if (tail != records.end()) retained.push_back(tail->second.item);
     }
-    store.protect(retained);
+    store.protect(retained, preferred);
 }
-void CoreQueueSink::protectWindow(std::vector<std::shared_ptr<Item>> items) {
+void CoreQueueSink::protectWindow(std::vector<std::shared_ptr<Item>> items,
+                                  std::vector<std::shared_ptr<Item>> preferred) {
     {
         std::lock_guard<std::mutex> lock(mutex);
         publishedItems = std::move(items);
+        preferredItems = std::move(preferred);
     }
     enqueue([this] { protectItems(); });
 }

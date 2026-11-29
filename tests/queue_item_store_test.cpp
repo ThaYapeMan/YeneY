@@ -409,6 +409,26 @@ void windowQuota() {
     std::cout << "PASS window quota: parents=6 segments=7 chunk_bytes=" << cost
               << " quota_bytes=" << c.diskBytes << " retained_bytes=" << store.diskBytes()
               << "; protected history/continuation survive pressure; release frees one chunk immediately\n";
+    c.diskBytes = cost * 4 + cost / 2;
+    Store preferredStore("Preferred", c);
+    auto fill = [&](std::string name) {
+        auto item = preferredStore.create({std::move(name), 44100, 4096, 1});
+        item->append(pcm.data(), pcm.size(), false);
+        item->finish();
+        return item;
+    };
+    auto playing = fill("playing");
+    auto next = fill("next");
+    auto future = fill("future");
+    auto history = fill("history");
+    preferredStore.protect({playing, next}, {future});
+    auto incoming = fill("incoming");
+    assert(history->evicted() && !future->evicted());
+
+    preferredStore.protect({playing, next, incoming}, {future});
+    fill("return");
+    assert(future->evicted() && !playing->evicted() && !next->evicted());
+    std::cout << "PASS preferred history stays until ordinary victims are exhausted\n";
 }
 void lifecycleAndCorruption() {
     Temp tmp;

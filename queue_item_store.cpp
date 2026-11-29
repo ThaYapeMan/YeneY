@@ -17,6 +17,7 @@
 #include <map>
 #include <mutex>
 #include <sys/file.h>
+#include <tuple>
 #include <unistd.h>
 #include <vector>
 
@@ -168,7 +169,7 @@ struct ItemState {
     const uint64_t serial;
     uint64_t produced = 0;
     bool evicted = false;
-    bool finished = false, protectedItem = false, interrupted = false, parked = false;
+    bool finished = false, protectedItem = false, preferredItem = false, interrupted = false, parked = false;
     unsigned responses = 0;
     std::exception_ptr fault;
     std::chrono::steady_clock::time_point created = std::chrono::steady_clock::now();
@@ -258,7 +259,8 @@ struct StoreState {
             for (const auto &pair : items) {
                 const auto &i = pair.second;
                 if (i.get() != writing && (i->finished || i->fault || i->parked) && !i->protectedItem && !i->responses &&
-                    !i->history.empty() && (!oldest || i->serial < oldest->serial))
+                    !i->history.empty() && (!oldest ||
+                        std::tie(i->preferredItem, i->serial) < std::tie(oldest->preferredItem, oldest->serial)))
                     oldest = i;
             }
             if (!oldest)
@@ -531,6 +533,7 @@ std::shared_ptr<Item> Store::publish(const std::shared_ptr<Item> &pending, uint6
     item->ram = std::move(old.ram);
     item->history = std::move(old.history);
     item->protectedItem = old.protectedItem;
+    item->preferredItem = old.preferredItem;
     old.fault = std::make_exception_ptr(PublicationSuperseded());
     state->items.emplace(key, item);
     state->changed.notify_all();
@@ -539,16 +542,23 @@ std::shared_ptr<Item> Store::publish(const std::shared_ptr<Item> &pending, uint6
 void Store::protect(const std::shared_ptr<Item> &current, const std::shared_ptr<Item> &next) {
     protect(std::vector<std::shared_ptr<Item>>{current, next});
 }
-void Store::protect(const std::vector<std::shared_ptr<Item>> &items) {
+void Store::protect(const std::vector<std::shared_ptr<Item>> &items,
+                    const std::vector<std::shared_ptr<Item>> &preferred) {
     std::lock_guard<std::mutex> lock(state->mutex);
-    for (auto item : items)
-        if (item && item->store != state)
-            throw std::invalid_argument("foreign protected item");
-    for (auto &pair : state->items)
+    for (const auto *group : {&items, &preferred})
+        for (const auto &item : *group)
+            if (item && item->store != state)
+                throw std::invalid_argument("foreign protected item");
+    for (auto &pair : state->items) {
         pair.second->protectedItem = false;
-    for (auto item : items)
+        pair.second->preferredItem = false;
+    }
+    for (const auto &item : items)
         if (item)
             item->state->protectedItem = true;
+    for (const auto &item : preferred)
+        if (item)
+            item->state->preferredItem = true;
 }
 std::optional<yeney::EncodedSpool> Store::reserveEncoded(bool enabled) {
     std::lock_guard<std::mutex> lock(state->mutex);
@@ -775,6 +785,7 @@ void Item::releaseAudio() {
         state->history.pop_back();
     }
     state->protectedItem = false;
+    state->preferredItem = false;
 }
 bool Item::evicted() const {
     std::lock_guard<std::mutex> lock(store->mutex);

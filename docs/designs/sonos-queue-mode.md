@@ -126,7 +126,8 @@ sources with a positive non-live duration now use upper-bound queue promises.
 history and any encoded source spool. The other covers packed FLAC copies.
 Each defaults to 256 MiB for exact local tracks. Estimated items can raise each
 allowance to 8192 MiB if no explicit limit is set. The playing and next playlist
-parents are protected from history eviction. Active producers and response
+parents are protected from history eviction. The following two parents are
+preferred over other eviction candidates. Active producers and response
 leases can also protect history. Returning to an evicted history item requires
 LMS to send it again.
 

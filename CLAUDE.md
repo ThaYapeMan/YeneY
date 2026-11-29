@@ -122,6 +122,8 @@ existing lazy/pairing path; HEAD and invalid/header-only probes do not select.
 
 Retention is an audio cache policy: keep the playing and next playlist
 parents protected, with the existing 256 MiB local / 8 GiB finite-remote quotas.
+Prefer to retain the following two parents. Their history can be evicted
+when ordinary eviction cannot make room.
 Played audio may be evicted without removing a row. A later selection reproduces
 it through the lazy route with `decision=re-produced reason=evicted`; store
 eviction is distinct from a source fault. Continuations retain parent identity.

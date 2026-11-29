@@ -3,14 +3,14 @@
 namespace bridge {
 void QueueRoom::Impl::publish() {
     const auto &items = rowOwner.layout();
-    std::vector<std::shared_ptr<queue_audio::Item>> retained;
+    std::vector<std::shared_ptr<queue_audio::Item>> retained, preferred;
     auto playing = std::find_if(items.begin(), items.end(), [this](const auto &entry) { return entry.stream == current; });
     if (playing != items.end()) {
         uint64_t parent = 0; unsigned parents = 0;
         for (auto row = playing; row != items.end(); ++row) {
             const auto owner = row->owner ? row->owner : row->stream;
-            if (owner != parent) { parent = owner; if (++parents > 2) break; }
-            if (row->item) retained.push_back(row->item);
+            if (owner != parent) { parent = owner; if (++parents > 4) break; }
+            if (row->item) (parents <= 2 ? retained : preferred).push_back(row->item);
         }
     }
     if (playing != items.end()) {
@@ -20,7 +20,7 @@ void QueueRoom::Impl::publish() {
                 offset == 0 || offset == 1 ? std::nullopt : std::optional<size_t>(std::abs(offset)));
         }
     }
-    queue.protectWindow(std::move(retained));
+    queue.protectWindow(std::move(retained), std::move(preferred));
     ModeStatus v;
     v.requested = v.active = "queue";
     v.reason = pathReason;
