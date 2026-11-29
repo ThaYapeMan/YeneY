@@ -9,6 +9,7 @@
 #include <atomic>
 #include <thread>
 #include <iostream>
+#include <random>
 #include <sys/socket.h>
 #include <unistd.h>
 using namespace queue_audio;
@@ -336,6 +337,85 @@ int main() {
         assert(head.find("206 Partial Content") != std::string::npos &&
                head.size() == head.find("\r\n\r\n") + 4);
         server.shutdown();
+    }
+    {
+        Config config;
+        config.root = temp;
+        config.packRows = true;
+        config.diskBytes = 130000;
+        Store store("Packed", config);
+        Route route("Packed", "test", Format::FlacPacked);
+        std::mt19937 rng(10);
+        std::vector<yeney::Frame> pcm(8000);
+        for (auto &frame : pcm) frame = {int32_t(rng() & 0xffffff00), int32_t(rng() & 0xffffff00)};
+        auto make = [&](std::string name) {
+            auto item = store.create({std::move(name), 48000, pcm.size(), 1});
+            item->append(pcm.data(), pcm.size(), false);
+            item->finish();
+            return item;
+        };
+        auto complete = [](const std::shared_ptr<Item> &item) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+            while (!item->packed(24) && std::chrono::steady_clock::now() < deadline)
+                std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            assert(item->packed(24));
+        };
+        auto get = [&](const std::string &uri, const std::string &method = "GET", const std::string &range = "") {
+            std::string reply;
+            upnp::HttpRequestIO io;
+            io.send = [&](const char *data, size_t n) { reply.append(data, n); return true; };
+            io.peerClosed = [] { return false; };
+            io.aborted = [] { return false; };
+            io.disconnect = [] {};
+            io.sendTimeout = [](unsigned) {};
+            auto request = upnp::httpRequestFromHeaders(method + " " + uri + " HTTP/1.1\r\nHost: localhost\r\n" +
+                (range.empty() ? "" : "Range: " + range + "\r\n") + "\r\n", io);
+            assert(route.serve(*request));
+            return reply;
+        };
+        auto a = make("a");
+        complete(a);
+        unsigned remakes = 0, replacements = 0;
+        const auto old = route.publishDeferred(1, "a", [&](upnp::StreamRequest &) {
+            return Item::retainAudio(a = make("remake-" + std::to_string(++remakes)));
+        }, [&](bool audio) {
+            return a->evicted() ? nullptr : audio ? Item::retainAudio(a) : a;
+        }, PromiseKind::Exact, 24, 48000, [&] { ++replacements; });
+        const auto original = get(old);
+        assert(original.find("200 OK") != std::string::npos);
+        route.setPackedDistance(old, a, 5);
+        auto b = make("b");
+        complete(b);
+        const auto next = route.publish("Packed", 1, 1, b);
+        const auto kept = get(next);
+        route.setPackedDistance(next, b, {});
+        auto c = make("c");
+        complete(c);
+        const auto following = route.publish("Packed", 1, 1, c);
+        assert(get(following).find("200 OK") != std::string::npos);
+        route.setPackedDistance(following, c, 3);
+        assert(!a->packed(24) && b->packed(24));
+        assert(get(old, "HEAD") == original.substr(0, original.find("\r\n\r\n") + 4));
+        route.setPackedDistance(old, a, {});
+        assert(get(old) == original && remakes == 1 && replacements == 0);
+        assert(get(old, "GET", "bytes=1024-2047").find("206 Partial Content") != std::string::npos);
+
+        route.setPackedDistance(old, a, 5);
+        for (auto &frame : pcm) std::swap(frame.left, frame.right);
+        auto d = make("d");
+        complete(d);
+        const auto later = route.publish("Packed", 1, 1, d);
+        assert(get(later).find("200 OK") != std::string::npos);
+        route.setPackedDistance(later, d, 3);
+        auto filler = store.create({"filler", 48000, std::nullopt, 1});
+        filler->append(pcm.data(), 6000, false);
+        filler->finish();
+        assert(a->evicted() && !a->packed(24));
+        route.setPackedDistance(old, a, {});
+        assert(get(old).empty() && remakes == 2 && replacements == 1);
+        assert(get(old).empty() && replacements == 1);
+        assert(kept.find("200 OK") != std::string::npos);
+        std::cout << "PASS packed route release: retained next, identical return and range, changed file refused once\n";
     }
     std::filesystem::remove_all(temp);
     std::cout << "PASS queue finite route: room/session/epoch/revision ownership, HEAD/200/206/suffix/416, "

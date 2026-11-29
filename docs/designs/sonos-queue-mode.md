@@ -128,8 +128,17 @@ Each defaults to 256 MiB for exact local tracks. Estimated items can raise each
 allowance to 8192 MiB if no explicit limit is set. The playing and next playlist
 parents are protected from history eviction. Active producers and response
 leases can also protect history. Returning to an evicted history item requires
-LMS to send it again. A packed address still retains its packed copy while the
-address is published.
+LMS to send it again.
+
+Packing releases older copies only as a new file writes beyond the free
+allowance. It starts with the copy farthest from the playing row. The
+playing row, the next row and copies held by readers stay in the cache.
+A published packed address keeps its original length and whole-file SHA-256
+for as long as the row is published. A GET for a released copy waits for a
+verified remake before sending audio. The bridge can pack retained history
+or ask LMS to render the row again after history eviction. Both can add a
+delay to the first byte. A changed file takes the existing replacement-row
+path, leaving the old address without a body.
 
 Unknown local exact length waits for sealing. Estimated remote declarations use
 the explicit upper-bound kind below. HTTP Range offsets never determine length.

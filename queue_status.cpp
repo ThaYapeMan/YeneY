@@ -13,6 +13,13 @@ void QueueRoom::Impl::publish() {
             if (row->item) retained.push_back(row->item);
         }
     }
+    if (playing != items.end()) {
+        for (auto row = items.begin(); row != items.end(); ++row) {
+            const auto offset = row - playing;
+            route.setPackedDistance(row->uri, row->item,
+                offset == 0 || offset == 1 ? std::nullopt : std::optional<size_t>(std::abs(offset)));
+        }
+    }
     queue.protectWindow(std::move(retained));
     ModeStatus v;
     v.requested = v.active = "queue";

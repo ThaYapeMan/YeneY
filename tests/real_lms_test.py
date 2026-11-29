@@ -273,13 +273,15 @@ assert scale_mb in (0, 4, 16, 40)
 assert not scale_mb or os.environ.get('YENEY_FULLQ_EXPERIMENT') == 'scale'
 playqueue_case = os.environ.get('YENEY_PLAYQUEUE_CASE')
 fixture_count = 20 if playqueue_case else 4 if scale_mb else 12 if os.environ.get('YENEY_FULLQ') == '1' else 8
-for i,rate in enumerate((44100,)*fixture_count if nav_media or scale_mb else (44100,48000)*(fixture_count//2)):
+rates = (48000,) * fixture_count if packed_rows == 'pressure' else (
+    (44100,) * fixture_count if nav_media or scale_mb else (44100, 48000) * (fixture_count // 2))
+for i,rate in enumerate(rates):
     path=base/f'input-{i}.wav'
     seconds = 360 if os.environ.get('YENEY_WS_LIFECYCLE') == '1' and i < 2 else 180 if (os.environ.get('YENEY_TIMING_03') == '1' or os.environ.get('YENEY_TIMING_03D') == '1') and i < 2 else 61 if nav_media else 90 if os.environ.get('YENEY_NAV_CASE') in ('S4b', 'S4c', 'S4d') else 24
     if os.environ.get('YENEY_WORK_DRIVEN_ROOM') == 'producing' and i in (0, 1, 3, 5):
         seconds = 180
     if packed_rows:
-        seconds = 300 if packed_rows == 'benchmark' and i < 3 else 8
+        seconds = 300 if packed_rows == 'benchmark' and i < 3 else 6 if packed_rows == 'pressure' else 8
     if depth_rows:
         seconds = 4
     if study_pacing and i < 4:
@@ -297,7 +299,7 @@ for i,rate in enumerate((44100,)*fixture_count if nav_media or scale_mb else (44
     if playqueue_case or study_pacing or mixed_rows or packed_rows or os.environ.get('YENEY_REAL_LMS_NAV_INVARIANTS')=='1' or os.environ.get('YENEY_FULLQ')=='1':
         # Distinct PCM makes a same-rate wrong-track binding observable.
         np.frombuffer(source,dtype=np.uint8,offset=44)[:] ^= np.uint8(((i+1)*17) % 256)
-    if (depth_rows and i == 1) or packed_rows == 'benchmark':
+    if (depth_rows and i == 1) or packed_rows in ('benchmark', 'pressure'):
         packed = bytearray(len(source[44:]) * 3 // 2)
         packed[::3] = bytes([17]) * (len(packed) // 3)
         packed[1::3], packed[2::3] = source[44::2], source[45::2]

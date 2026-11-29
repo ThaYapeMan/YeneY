@@ -365,6 +365,13 @@ public:
         return true;
     }
 
+    void preparePackedReplacement(uint64_t token, const Entry &entry) {
+        navigationRowToken = token;
+        firstNavigationOccurrence = entry.stream;
+        preparedNavigation = entry;
+        noteReplacement(token, "immutable-packed-mismatch");
+    }
+
     void clearNavigationTarget() { preparedNavigation.reset(); }
 
     bool reproduceNavigation(Entry &row) {

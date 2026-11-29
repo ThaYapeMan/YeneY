@@ -6,6 +6,7 @@
 #include <array>
 #include <cerrno>
 #include <fcntl.h>
+#include <openssl/evp.h>
 #include <system_error>
 #include <unistd.h>
 
@@ -24,6 +25,7 @@ struct Sink {
     FILE *file;
     uint64_t limit;
     std::vector<uint64_t> &offsets;
+    const PackedFlac::AdmitBytes &admit;
 
     PackFailure failure = PackFailure::EncoderCheck;
 
@@ -31,7 +33,8 @@ struct Sink {
                                                 size_t n, unsigned samples, unsigned, void *opaque) {
         auto &self = *static_cast<Sink *>(opaque);
         const auto at = ftello(self.file);
-        if (at < 0 || uint64_t(at) > self.limit || n > self.limit - at) {
+        if (at < 0 || uint64_t(at) > self.limit || n > self.limit - at ||
+            (self.admit && !self.admit(uint64_t(at) + n))) {
             self.failure = at < 0 ? PackFailure::DiskWrite : PackFailure::Allowance;
             return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
         }
@@ -68,7 +71,7 @@ struct Sink {
 }
 
 std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path &directory,
-                uint64_t frames, unsigned rate, unsigned bits, const ReadPcm &readPcm, uint64_t limit) {
+                uint64_t frames, unsigned rate, unsigned bits, const ReadPcm &readPcm, uint64_t limit, const AdmitBytes &admit) {
     const FlacLayout layout(frames, rate, bits);
     const auto fd = open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
     if (fd < 0) throw PackError(PackFailure::DiskWrite, "packed row file unavailable");
@@ -79,7 +82,7 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
     }
     std::unique_ptr<FILE, CloseFile> guard(file);
     std::shared_ptr<PackedFlac> packed(new PackedFlac(guard.release()));
-    Sink sink{file, limit, packed->offsets};
+    Sink sink{file, limit, packed->offsets, admit};
     std::unique_ptr<FLAC__StreamMetadata, decltype(&FLAC__metadata_object_delete)>
         seek(FLAC__metadata_object_new(FLAC__METADATA_TYPE_SEEKTABLE), FLAC__metadata_object_delete);
     std::unique_ptr<FLAC__StreamEncoder, decltype(&FLAC__stream_encoder_delete)>
@@ -129,7 +132,19 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
         throw PackError(PackFailure::EncoderCheck, "packed FLAC frame count differs");
     const auto length = ftello(file);
     if (length <= 0) throw PackError(PackFailure::DiskWrite, "packed FLAC size unavailable");
-    packed->bytes = length;
+    packed->entity.size = length;
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> digest(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    if (!digest || EVP_DigestInit_ex(digest.get(), EVP_sha256(), nullptr) != 1)
+        throw PackError(PackFailure::Other, "packed FLAC checksum initialization failed");
+    std::array<char, 65536> blockBytes;
+    for (uint64_t offset = 0; offset < packed->size();) {
+        const auto count = packed->read(offset, blockBytes.data(), blockBytes.size());
+        if (!count || EVP_DigestUpdate(digest.get(), blockBytes.data(), count) != 1)
+            throw PackError(PackFailure::Other, "packed FLAC checksum read failed");
+        offset += count;
+    }
+    if (EVP_DigestFinal_ex(digest.get(), packed->entity.sha256.data(), nullptr) != 1)
+        throw PackError(PackFailure::Other, "packed FLAC checksum finalization failed");
     packed->offsets.push_back(length);
     return packed;
 }

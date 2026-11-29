@@ -224,6 +224,28 @@
       ]
     },
     {
+      "name": "queue-packed-quota-album",
+      "label": "queue-packed-quota-album",
+      "target": "main",
+      "command": "python3 tests/real_lms_test.py",
+      "environment": {
+        "YENEY_QUEUE_PACKED_REAL_LMS": "pressure",
+        "YENEY_FULLQ_QUOTA_MIB": "4",
+        "YENEY_QUEUE_PACING": "off"
+      },
+      "prerequisites": {
+        "fast": "test-fast-run",
+        "full": "test-run"
+      },
+      "phase": "parallel",
+      "reason": "Short real-LMS album fills the packed allowance and verifies warm rows, PCM joins and clear.",
+      "seconds": 45,
+      "modes": [
+        "fast",
+        "full"
+      ]
+    },
+    {
       "name": "queue-packed-real-lms",
       "label": "queue-packed-real-lms",
       "target": "main",
@@ -7806,6 +7828,7 @@
       "queue-flac-http",
       "queue-pacing-tail-crossing",
       "queue-format-command",
+      "queue-packed-quota-album",
       "queue-packed-real-lms",
       "queue-packed-capture-controls",
       "queue-fixed-capture-controls",
@@ -8045,6 +8068,7 @@
       "reach-upnp-answered-fault"
     ],
     "fast": [
+      "queue-packed-quota-album",
       "queue-body-pacing",
       "queue-flac-writer",
       "queue-flac-http",

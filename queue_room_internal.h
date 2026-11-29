@@ -113,6 +113,7 @@ struct QueueRoom::Impl {
     void finishSnapshotRefusal(const char *decision);
     bool snapshotRetryExpired();
     void activateLazy(uint64_t token);
+    void replaceMismatchedPack(uint64_t token);
     Entry makeRow(const queue_audio::QueueWindow::Slot &slot,
                   const Entry *produced = nullptr, unsigned bits = 24, unsigned knownRate = 0);
 

@@ -22,14 +22,16 @@ public:
                         const std::shared_ptr<Item> &, Resolver = {});
     // A deferred row supplies retained audio for an audio lookup and for its resolver.
     using Ready = std::function<std::shared_ptr<Item>(bool audio)>;
+    using PackedMismatch = std::function<void()>;
     std::string publishDeferred(uint64_t epoch, const std::string &identity, Resolver, Ready = {},
-                                PromiseKind = PromiseKind::Exact, unsigned bits = 24, unsigned rate = 0);
+                                PromiseKind = PromiseKind::Exact, unsigned bits = 24, unsigned rate = 0, PackedMismatch = {});
     Format formatFor(PromiseKind, unsigned rate) const;
     bool flacEnabled() const;
     bool canPack(Format rowFormat) const;
     unsigned bitsFor(const Descriptor &) const;
     void revoke(uint64_t epoch);
     void retire(const std::string &uri);
+    void setPackedDistance(const std::string &uri, const std::shared_ptr<Item> &, std::optional<size_t>);
     bool serve(upnp::StreamRequest &);
 };
 } // namespace queue_audio

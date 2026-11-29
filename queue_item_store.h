@@ -49,6 +49,22 @@ struct Config {
 struct StoreState;
 struct ItemState;
 class Reader;
+// The URL can retain this slot after quota admission drops its file.
+// A response retains the file separately, so it cannot be reclaimed mid-read.
+class PackedSlot {
+    friend struct StoreState;
+    friend class Store;
+    friend class Item;
+    const std::weak_ptr<StoreState> store;
+    const std::string occurrence;
+    const unsigned bits;
+    std::shared_ptr<const PackedFlac> file;
+    std::optional<size_t> distance;
+    PackedSlot(const std::shared_ptr<StoreState> &, std::string, unsigned);
+public:
+    std::shared_ptr<const PackedFlac> open() const;
+    void setDistance(std::optional<size_t>);
+};
 class Item {
     friend class Store;
     friend class Reader;
@@ -66,6 +82,7 @@ public:
     enum class PackStatus { Waiting, Running, Ready, Refused };
     struct WireState {
         std::shared_ptr<const PackedFlac> copy;
+        std::shared_ptr<PackedSlot> slot;
         bool produced;
         PackStatus status;
         PackFailure failure;
@@ -73,6 +90,9 @@ public:
     };
     WireState wireState(unsigned bits, bool firstRequest = false) const;
     void setPackedDepth(unsigned bits);
+    void setPackedDistance(std::optional<size_t>);
+    std::shared_ptr<const PackedFlac> waitForPacked(unsigned, std::chrono::steady_clock::time_point,
+                                                    const std::function<bool()> &);
     std::shared_ptr<const PackedFlac> packed(unsigned bits) const { return wireState(bits).copy; }
     // Hold already admitted audio for one HTTP response. Automatic quota
     // eviction still applies to other history; explicit cancellation wins.

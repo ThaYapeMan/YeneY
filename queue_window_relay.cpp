@@ -182,13 +182,15 @@ void QueueRoom::Impl::reconcileWindow() {
     bool selectedTarget = false;
     std::vector<Entry> retired;
     std::vector<std::shared_ptr<queue_audio::LazyItem>> retiredLazy;
+    const bool packedMismatch = lmsNavigation && rowOwner.replacementReason(navigationToken) ==
+        std::optional<std::string>("immutable-packed-mismatch");
     if (lmsNavigation) {
         auto &target = entries[navigationToken];
         // Pair the sink's verified same-source item at its existing URI.
         // A changed source coordinate or declaration gets a fresh URI.
         const auto lazy = rowOwner.lazyRow(navigationToken);
-        bool published = false, declarationMismatch = false;
-        if (target.size() == 1 && !target.front().item && lazy) {
+        bool published = false, declarationMismatch = packedMismatch;
+        if (!packedMismatch && target.size() == 1 && !target.front().item && lazy) {
             try {
                 published = rowOwner.reproduceNavigation(target.front());
             } catch (const queue_audio::LazyItem::DeclarationMismatch &) {
@@ -206,7 +208,7 @@ void QueueRoom::Impl::reconcileWindow() {
                     " origin_ms=" + std::to_string(navigationItem->originMs) +
                     " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *reason);
             }
-        } else if (target.size() == 1 && target.front().item &&
+        } else if (!packedMismatch && target.size() == 1 && target.front().item &&
             target.front().item == navigationItem->item && !target.front().originMs &&
             !navigationItem->originMs && target.front().sourceUrl == navigationItem->sourceUrl) {
             if (speakerSelection)
@@ -235,7 +237,8 @@ void QueueRoom::Impl::reconcileWindow() {
             if (!bound) {
                 if (declarationMismatch)
                     logQueue("window pairing lms_index=" + std::to_string(audible->index) +
-                        " decision=fallback reason=immutable-wav-mismatch");
+                        (packedMismatch ? " decision=fallback reason=immutable-packed-mismatch" :
+                                          " decision=fallback reason=immutable-wav-mismatch"));
                 retired.insert(retired.end(), target.begin(), target.end());
                 if (lazy) retiredLazy.push_back(lazy);
                 const auto row = makeRow(*audible, &replacement);
@@ -244,7 +247,8 @@ void QueueRoom::Impl::reconcileWindow() {
                 replacement.didl = row.didl;
             }
             target = {replacement};
-            rowOwner.noteReplacement(navigationToken, declarationMismatch ? "immutable-wav-mismatch" : reason);
+            rowOwner.noteReplacement(navigationToken, packedMismatch ? "immutable-packed-mismatch" :
+                declarationMismatch ? "immutable-wav-mismatch" : reason);
             if (std::string(reason) != "evicted")
                 logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
                     " origin_ms=" + std::to_string(navigationItem->originMs) +
@@ -488,7 +492,8 @@ void QueueRoom::Impl::reconcileWindow() {
     for (const auto &lazy : retiredLazy) lazy->cancel();
     for (const auto &entry : retired) {
         const auto owner = entry.owner ? entry.owner : entry.stream;
-        queue.releaseParent(owner);
+        if (!packedMismatch || navigationItem->item != entry.item)
+            queue.releaseParent(owner);
         uint64_t token;
         {
             std::lock_guard<std::mutex> lock(sourceMutex);
@@ -819,6 +824,23 @@ void QueueRoom::Impl::activateLazy(uint64_t token) {
     arbitrateSelection(token, "lazy-pcm-get");
 }
 
+void QueueRoom::Impl::replaceMismatchedPack(uint64_t token) {
+    if (lmsNavigation || !started || faulted || sourceAway || !window.find(token)) return;
+    const auto &items = rowOwner.layout();
+    const auto playing = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
+        return entry.stream == current && entry.item &&
+            rowOwner.sourceToken(entry.owner ? entry.owner : entry.stream) == token;
+    });
+    if (playing == items.end()) return;
+    rowOwner.preparePackedReplacement(token, *playing);
+    navigationFrom = publishedWindowIndex.value_or(playlist.index);
+    navigationEdits = queueEdits;
+    lmsNavigation = true;
+    windowDirty = true;
+    nextWindowPoll = {};
+    logQueue("packed replacement token=" + std::to_string(token) + " reason=immutable-packed-mismatch");
+}
+
 QueueRoom::Impl::Entry QueueRoom::Impl::makeRow(const queue_audio::QueueWindow::Slot &slot,
                                              const Entry *produced, unsigned bits, unsigned knownRate) {
     const auto lazy = rowOwner.prepareLazyRow([this, token = slot.token] {
@@ -855,7 +877,13 @@ QueueRoom::Impl::Entry QueueRoom::Impl::makeRow(const queue_audio::QueueWindow::
                 item ? "headers" : (ms >= 2990 ? "deadline" : "abandoned"),
                 (unsigned long long)token, (long long)ms, lazy->commandCount());
             return item;
-        }, [lazy](bool audio) { return audio ? lazy->readyAudio() : lazy->ready(); }, kind, metadata.bits, rate);
+        }, [lazy](bool audio) { return audio ? lazy->readyAudio() : lazy->ready(); }, kind, metadata.bits, rate,
+        [this, token = slot.token] {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (closing) return;
+            commands.push_back({'M', token});
+            changed.notify_all();
+        });
     metadata.session = session + "-" + std::to_string(slot.token);
     metadata.title = slot.track.title; metadata.artist = slot.track.artist; metadata.album = slot.track.album;
     metadata.artwork = slot.track.artwork(host);

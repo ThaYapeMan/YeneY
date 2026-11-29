@@ -13,6 +13,7 @@
 #include <deque>
 #include <fcntl.h>
 #include <fstream>
+#include <list>
 #include <map>
 #include <mutex>
 #include <sys/file.h>
@@ -172,7 +173,9 @@ struct ItemState {
     std::exception_ptr fault;
     std::chrono::steady_clock::time_point created = std::chrono::steady_clock::now();
     int64_t producedMs = -1;
-    std::array<std::shared_ptr<const PackedFlac>, 2> packed;
+    std::array<std::shared_ptr<PackedSlot>, 2> packed;
+    std::optional<size_t> packedDistance;
+    std::array<bool, 2> remakeRequested{};
     std::array<Item::PackStatus, 2> packStatus{Item::PackStatus::Waiting, Item::PackStatus::Waiting};
     std::array<PackFailure, 2> packFailure{PackFailure::Other, PackFailure::Other};
     std::array<bool, 2> packAsked{};
@@ -197,11 +200,43 @@ struct StoreState {
     size_t ram = 0;
     bool stopped = false;
     std::deque<std::weak_ptr<ItemState>> packJobs;
+    std::deque<std::pair<std::weak_ptr<ItemState>, unsigned>> remakes;
+    std::list<std::weak_ptr<PackedSlot>> packedSlots;
     std::shared_ptr<std::atomic<uint64_t>> packedBytes = std::make_shared<std::atomic<uint64_t>>(0);
     int lockFd = -1;
     ~StoreState() {
         if (lockFd >= 0)
             close(lockFd);
+    }
+    // Called by the single packer's encoder before extending its file.
+    bool admitPacked(uint64_t length) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (stopped || length > config.diskBytes) return false;
+        while (packedBytes->load() > config.diskBytes - length) {
+            std::shared_ptr<PackedSlot> victim;
+            auto victimAt = packedSlots.end();
+            for (auto i = packedSlots.begin(); i != packedSlots.end();) {
+                auto slot = i->lock();
+                if (!slot) {
+                    i = packedSlots.erase(i);
+                    continue;
+                }
+                if (slot->distance && slot->file && slot->file.use_count() == 1 &&
+                    (!victim || *slot->distance > *victim->distance)) {
+                    victim = std::move(slot);
+                    victimAt = i;
+                }
+                ++i;
+            }
+            if (!victim) return false;
+            const auto bytes = victim->file->size();
+            victim->file.reset();
+            packedSlots.erase(victimAt);
+            std::printf("yeney: queue packed released occurrence=%s bits=%u bytes=%llu distance=%zu\n",
+                        victim->occurrence.c_str(), victim->bits, static_cast<unsigned long long>(bytes),
+                        *victim->distance);
+        }
+        return true;
     }
     void check(const ItemState &item) const {
         if (item.fault)
@@ -291,6 +326,21 @@ struct StoreState {
         }
     }
 };
+PackedSlot::PackedSlot(const std::shared_ptr<StoreState> &owner, std::string occurrence, unsigned bits)
+    : store(owner), occurrence(std::move(occurrence)), bits(bits) {}
+std::shared_ptr<const PackedFlac> PackedSlot::open() const {
+    auto owner = store.lock();
+    if (!owner) return {};
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    return file;
+}
+void PackedSlot::setDistance(std::optional<size_t> value) {
+    auto owner = store.lock();
+    if (!owner) return;
+    std::lock_guard<std::mutex> lock(owner->mutex);
+    distance = value;
+    owner->changed.notify_all();
+}
 Store::Store(const std::string &room, Config c) : state(std::make_shared<StoreState>()) {
     if (room.empty() || room == "." || room == ".." || room.find('/') != std::string::npos ||
         room.find('\0') != std::string::npos || c.ramBytes < frameBytes || !c.diskBytes)
@@ -321,13 +371,17 @@ void Store::packRows() {
     const auto budget = state->packedBytes;
     const auto allowance = [&] {
         const auto cap = state->config.diskBytes;
-        return cap - std::min(cap, budget->load());
+        uint64_t available = cap - std::min(cap, budget->load());
+        for (const auto &entry : state->packedSlots)
+            if (const auto slot = entry.lock(); slot && slot->distance && slot->file && slot->file.use_count() == 1)
+                available += slot->file->size();
+        return available;
     };
     const auto pack = [&](const std::shared_ptr<ItemState> &target, unsigned bits) {
         const auto index = bits == 16 ? 0 : 1;
         if (target->fault || state->stopped || (target->packedDepth && target->packedDepth != bits))
             return;
-        const auto available = allowance();
+        const auto cap = state->config.diskBytes;
         const auto &description = target->descriptor;
         target->packStatus[index] = Item::PackStatus::Running;
         lock.unlock();
@@ -337,7 +391,10 @@ void Store::packRows() {
             auto item = std::shared_ptr<Item>(new Item(state, target));
             auto reader = item->reader(44);
             auto data = PackedFlac::encode(state->directory, target->produced, description.rate, bits,
-                [&](char *output, size_t size) { return reader.read(output, size); }, available);
+                [&](char *output, size_t size) { return reader.read(output, size); }, cap,
+                [&](uint64_t length) {
+                    return length <= cap - std::min(cap, budget->load()) || state->admitPacked(length);
+                });
             const auto size = data->size();
             budget->fetch_add(size);
             copy = std::shared_ptr<const PackedFlac>(data.get(),
@@ -352,21 +409,39 @@ void Store::packRows() {
                 description.occurrence.c_str(), bits, error.what(), packFailureReason(cause));
         }
         lock.lock();
+        state->changed.notify_all();
+        target->remakeRequested[index] = false;
         if (state->stopped || target->fault) return;
         if (copy) {
-            target->packed[index] = std::move(copy);
+            try {
+                auto slot = std::shared_ptr<PackedSlot>(new PackedSlot(state, description.occurrence, bits));
+                state->packedSlots.emplace_back(slot);
+                slot->distance = target->packedDistance;
+                slot->file = std::move(copy);
+                target->packed[index] = std::move(slot);
+            } catch (const std::bad_alloc &) {
+                target->packStatus[index] = Item::PackStatus::Refused;
+                target->packFailure[index] = PackFailure::Other;
+                return;
+            }
             target->packedMs[index] = target->elapsedMs();
             target->packStatus[index] = Item::PackStatus::Ready;
         } else {
             target->packStatus[index] = Item::PackStatus::Refused;
             target->packFailure[index] = cause;
             if (cause == PackFailure::Allowance && !target->packAsked[index]) {
-                try { retries.push_back({target, bits, available}); }
+                try { retries.push_back({target, bits, allowance()}); }
                 catch (const std::bad_alloc &) { }
             }
         }
     };
     while (!state->stopped) {
+        if (!state->remakes.empty()) {
+            const auto job = state->remakes.front();
+            state->remakes.pop_front();
+            if (auto target = job.first.lock()) pack(target, job.second);
+            continue;
+        }
         if (!state->packJobs.empty()) {
             auto target = state->packJobs.front().lock();
             state->packJobs.pop_front();
@@ -536,8 +611,9 @@ std::optional<uint64_t> Item::contentLength() const {
 Item::WireState Item::wireState(unsigned bits, bool firstRequest) const {
     std::lock_guard<std::mutex> lock(store->mutex);
     const auto index = bits == 16 ? 0 : 1;
+    const auto &slot = state->packed[index];
     if (firstRequest) state->packAsked[index] = true;
-    return {state->packed[index], state->producedMs >= 0, state->packStatus[index],
+    return {slot ? slot->file : nullptr, slot, state->producedMs >= 0, state->packStatus[index],
             state->packFailure[index], state->producedMs, state->packedMs[index]};
 }
 void Item::setPackedDepth(unsigned bits) {
@@ -549,6 +625,33 @@ void Item::setPackedDepth(unsigned bits) {
         (state->packedDepth && state->packedDepth != bits) || state->packAsked[bits == 16 ? 1 : 0])
         return;
     state->packedDepth = bits;
+}
+void Item::setPackedDistance(std::optional<size_t> distance) {
+    std::lock_guard<std::mutex> lock(store->mutex);
+    state->packedDistance = distance;
+    for (auto &slot : state->packed)
+        if (slot) slot->distance = distance;
+    store->changed.notify_all();
+}
+
+std::shared_ptr<const PackedFlac> Item::waitForPacked(unsigned bits,
+        std::chrono::steady_clock::time_point deadline, const std::function<bool()> &cancelled) {
+    const auto index = bits == 16 ? 0 : 1;
+    std::unique_lock<std::mutex> lock(store->mutex);
+    while (!store->stopped && !state->fault && !cancelled()) {
+        const auto &slot = state->packed[index];
+        if (slot && slot->file) return slot->file;
+        if (std::chrono::steady_clock::now() >= deadline || state->packStatus[index] == PackStatus::Refused)
+            return {};
+        if (slot && state->packStatus[index] != PackStatus::Running && !state->remakeRequested[index]) {
+            store->remakes.emplace_back(state, bits);
+            state->remakeRequested[index] = true;
+            store->changed.notify_all();
+        }
+        store->changed.wait_until(lock, std::min(deadline,
+            std::chrono::steady_clock::now() + std::chrono::milliseconds(50)));
+    }
+    return {};
 }
 bool Item::finished() const {
     std::lock_guard<std::mutex> lock(store->mutex);

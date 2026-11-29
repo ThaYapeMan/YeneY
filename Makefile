@@ -160,29 +160,29 @@ libqueueitems.a: $(QUEUE_ITEM_OBJS)
 	ar rcs $@.tmp $^
 	mv $@.tmp $@
 queue-row-order-test: tests/queue_row_order_test.cpp libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. $< libqueueitems.a -lFLAC -pthread -o $@)
+	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. $< libqueueitems.a -lFLAC -lcrypto -pthread -o $@)
 
 queue-item-store-test: tests/queue_item_store_test.cpp libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $< libqueueitems.a -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $< libqueueitems.a -lFLAC -lcrypto -pthread)
 
 core_queue_sink.o: core_queue_sink.cpp
 	g++ -std=c++17 -g -O2 -Wall -Wextra -I. $(DEPFLAGS) -c -o $@ $<
 queue-declaration-test: tests/queue_declaration_test.cpp core_queue_sink.o libqueueitems.a $(CORE_LIB) upnp/queue_metadata.cpp upnp/xml.o
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -Itests -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -Itests -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 core-queue-sink-test: tests/core_queue_sink_test.cpp core_queue_sink.o libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 yeney-queue-dryrun: queue_dryrun.cpp core_queue_sink.o libqueueitems.a $(CORE_LIB)
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 queue-flac-writer-test: tests/queue_flac_writer_test.cpp flac_writer.o packed_flac.o
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o,$^) -lFLAC -lcrypto)
 
 queue-flac-http-test: tests/queue_flac_http_test.cpp libqueueitems.a upnp/http_server.o upnp/gena.o upnp/xml.o upnp/discovery.o upnp/http.o
-	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 queue-route-test: tests/queue_route_test.cpp libqueueitems.a upnp/http_server.o upnp/gena.o upnp/xml.o upnp/discovery.o upnp/http.o
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 queue-metadata-test: tests/queue_metadata_test.cpp upnp/queue_metadata.cpp upnp/xml.cpp
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp,$^))
@@ -245,7 +245,7 @@ volume-test: tests/volume_test.cpp volume_control.cpp
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. -o $@ tests/volume_test.cpp volume_control.cpp)
 
 podcast-sink-test: tests/podcast_sink_test.cpp core_queue_sink.o libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 podcast-metadata-fixture: tests/podcast_metadata_fixture.cpp libqueuecontroller.a upnp/xml.o
 	$(call compile-program,$(CXX),-std=c++17 -O2 -Wall -Wextra -I. -pthread -o $@ $< libqueuecontroller.a upnp/xml.o)
@@ -259,7 +259,7 @@ consumption-diagnostic-test: tests/consumption_diagnostic_test.cpp
 .PHONY: navigation-soak navigation-targeted
 
 seek-worker-test: tests/seek_worker_test.cpp core_queue_sink.o libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -fno-access-control -I. -Itests -o $@ tests/seek_worker_test.cpp core_queue_sink.o libqueueitems.a -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -fno-access-control -I. -Itests -o $@ tests/seek_worker_test.cpp core_queue_sink.o libqueueitems.a -lFLAC -lcrypto -pthread)
 
 .PHONY: full-queue-pressure full-queue-pressure-soak
 
@@ -388,7 +388,7 @@ $(DEP_TARGETS): Makefile .build-flags | bridge_version.h
 $(patsubst %.d,%,$(filter-out $(wildcard $(DEPS)),$(DEPS))): FORCE
 
 yeney-smoke-server: tests/queue_smoke_server.cpp libqueueitems.a upnp/http_server.o upnp/gena.o upnp/xml.o upnp/discovery.o upnp/http.o
-	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -Wl$(comma)--wrap=bind -lFLAC -pthread)
+	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -I. -o $@ $(filter %.cpp %.o %.a,$^) -Wl$(comma)--wrap=bind -lFLAC -lcrypto -pthread)
 
 comma := ,
 smoke: yeney yeney-smoke-server

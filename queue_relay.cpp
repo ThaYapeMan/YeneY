@@ -674,6 +674,7 @@ void QueueRoom::Impl::run() {
                 throw SpeakerUnreachable{};
             for (const auto &c : pending) {
                 if (c.first == 'L') activateLazy(c.second);
+                else if (c.first == 'M') replaceMismatchedPack(c.second);
                 else if (c.first == 'I')
                     beginSelection(c.second);
                 else if (c.first == 'Q') {

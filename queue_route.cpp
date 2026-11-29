@@ -21,7 +21,10 @@ struct Route::State {
     struct Wire {
         std::mutex mutex;
         bool decided = false;
-        std::shared_ptr<const PackedFlac> packed;
+        std::shared_ptr<PackedSlot> packed;
+        std::optional<PackedIdentity> promise;
+        std::optional<size_t> distance;
+        bool rejected = false;
     };
     struct Entry {
         uint64_t epoch, revision;
@@ -30,6 +33,7 @@ struct Route::State {
         std::shared_ptr<Item> item;
         Resolver resolve;
         Ready ready;
+        PackedMismatch mismatch;
         std::shared_ptr<Wire> wire = std::make_shared<Wire>();
     };
     std::map<std::string, Entry> entries;
@@ -75,18 +79,18 @@ std::string Route::publish(const std::string &owner, uint64_t epoch, uint64_t re
         throw std::logic_error("queue epoch revoked");
     const bool lazy = bool(resolve);
     const auto format = formatFor(item->descriptor().kind, item->descriptor().rate);
-    auto inserted = state->entries.emplace(key, State::Entry{epoch, revision, format, bitsFor(item->descriptor()), item, std::move(resolve), {}});
+    auto inserted = state->entries.emplace(key, State::Entry{epoch, revision, format, bitsFor(item->descriptor()), item, std::move(resolve), {}, {}});
     if (!inserted.second && (inserted.first->second.item != item || lazy || inserted.first->second.resolve))
         throw std::logic_error("immutable queue URL reused");
     return "/yeney/q/" + state->session + "/" + std::to_string(epoch) + "/" +
            std::to_string(revision) + "/" + id + formatExtension(format);
 }
-std::string Route::publishDeferred(uint64_t epoch, const std::string &identity, Resolver resolve, Ready ready, PromiseKind kind, unsigned bits, unsigned rate) {
+std::string Route::publishDeferred(uint64_t epoch, const std::string &identity, Resolver resolve, Ready ready, PromiseKind kind, unsigned bits, unsigned rate, PackedMismatch mismatch) {
     if (!token(identity) || !resolve) throw std::invalid_argument("invalid deferred route");
     const auto key = std::to_string(epoch) + "/1/" + identity;
     const auto format = formatFor(kind, rate);
     std::lock_guard<std::mutex> lock(state->mutex);
-    if (state->revoked.count(epoch) || !state->entries.emplace(key, State::Entry{epoch, 1, format, format == Format::Flac ? bits : 24, {}, std::move(resolve), std::move(ready)}).second)
+    if (state->revoked.count(epoch) || !state->entries.emplace(key, State::Entry{epoch, 1, format, format == Format::Flac ? bits : 24, {}, std::move(resolve), std::move(ready), std::move(mismatch)}).second)
         throw std::logic_error("deferred route reused");
     return "/yeney/q/" + state->session + "/" + std::to_string(epoch) + "/1/" + identity + formatExtension(format);
 }
@@ -108,12 +112,33 @@ void Route::retire(const std::string &uri) {
     std::lock_guard<std::mutex> lock(state->mutex);
     state->entries.erase(uri.substr(first + prefix.size(), last - first - prefix.size()));
 }
+void Route::setPackedDistance(const std::string &uri, const std::shared_ptr<Item> &item,
+                              std::optional<size_t> distance) {
+    if (state->format != Format::FlacPacked) return;
+    if (item) item->setPackedDistance(distance);
+    const auto prefix = "/yeney/q/" + state->session + "/";
+    const auto first = uri.find(prefix);
+    const auto last = uri.rfind('.');
+    if (first == std::string::npos || last == std::string::npos || last <= first + prefix.size()) return;
+    std::shared_ptr<State::Wire> wire;
+    {
+        std::lock_guard<std::mutex> lock(state->mutex);
+        const auto i = state->entries.find(uri.substr(first + prefix.size(), last - first - prefix.size()));
+        if (i == state->entries.end()) return;
+        wire = i->second.wire;
+    }
+    std::lock_guard<std::mutex> lock(wire->mutex);
+    wire->distance = distance;
+    if (wire->packed) wire->packed->setDistance(distance);
+}
+
 bool Route::serve(upnp::StreamRequest &r) { return serve(state, r); }
 bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
     if (r.path().compare(0, 9, "/yeney/q/") != 0)
         return false;
     std::shared_ptr<Item> item;
     Resolver resolve;
+    PackedMismatch mismatch;
     bool audioPinned = false;
     bool rowManaged = false;
     const auto path = r.path();
@@ -137,6 +162,7 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
                 state->activity();
             item = i->second.item;
             resolve = i->second.resolve;
+            mismatch = i->second.mismatch;
             rowManaged = bool(i->second.ready);
             if (!item && i->second.ready) {
                 const bool audio = r.method() == upnp::StreamRequest::Method::Get;
@@ -144,6 +170,33 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
                 audioPinned = item && audio;
                 if (audioPinned) resolve = {};
             }
+        }
+    }
+    const auto began = std::chrono::steady_clock::now();
+    if (wire && r.method() == upnp::StreamRequest::Method::Head) {
+        std::optional<PackedIdentity> promise;
+        {
+            std::lock_guard<std::mutex> lock(wire->mutex);
+            if (wire->promise && (!item || !wire->packed->open())) promise = wire->promise;
+        }
+        if (promise) {
+            try {
+                const auto range = wavRange(r.header("Range"), promise->size);
+                auto headers = std::string(range.partial ? "HTTP/1.1 206 Partial Content" : "HTTP/1.1 200 OK") +
+                    "\r\nContent-Type: audio/flac\r\nContent-Length: " +
+                    std::to_string(range.last - range.first + 1) +
+                    "\r\nAccept-Ranges: bytes\r\nConnection: close";
+                if (range.partial)
+                    headers += "\r\nContent-Range: bytes " + std::to_string(range.first) + "-" +
+                        std::to_string(range.last) + "/" + std::to_string(promise->size);
+                headers += "\r\n\r\n";
+                r.send(headers.data(), headers.size());
+            } catch (const std::exception &) {
+                const auto headers = "HTTP/1.1 416 Range Not Satisfiable\r\nContent-Range: bytes */" +
+                    std::to_string(promise->size) + "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                r.send(headers.data(), headers.size());
+            }
+            return true;
         }
     }
     if (!item && resolve) {
@@ -175,7 +228,7 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
     const bool head = r.method() == upnp::StreamRequest::Method::Head;
     if (wire && (head || r.method() == upnp::StreamRequest::Method::Get) &&
         !r.aborted() && !r.peerClosed() && item->contentLength()) {
-        std::lock_guard<std::mutex> lock(wire->mutex);
+        std::unique_lock<std::mutex> lock(wire->mutex);
         if (!wire->decided) {
             const auto ready = item->wireState(bits, true);
             const auto &description = item->descriptor();
@@ -185,14 +238,60 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
             else if (format != Format::Flac) reason = "rate";
             else if (!ready.produced) reason = "not-produced";
             else if (ready.status == Item::PackStatus::Refused) reason = packFailureReason(ready.failure);
-            else if (!ready.copy) reason = "packing";
-            else { reason = "ready"; wire->packed = ready.copy; }
+            else if (ready.status == Item::PackStatus::Waiting || ready.status == Item::PackStatus::Running)
+                reason = "packing";
+            else if (!ready.copy) reason = "released";
+            else {
+                reason = "ready";
+                packed = ready.copy;
+                wire->packed = ready.slot;
+                wire->promise = packed->identity();
+            }
             wire->decided = true;
             std::printf("yeney: queue row form occurrence=%s pack=%s reason=%s produced_ms=%lld packed_ms=%lld request=%s\n",
                 description.occurrence.c_str(), wire->packed ? "packed" : "fixed", reason,
                 static_cast<long long>(ready.producedMs), static_cast<long long>(ready.packedMs), head ? "HEAD" : "GET");
         }
-        packed = wire->packed;
+        if (wire->promise && !packed) {
+            if (!wire->rejected) packed = wire->packed->open();
+            if (!packed && !wire->rejected) {
+                // No response bytes are sent until the entire file matches.
+                const auto promise = *wire->promise;
+                lock.unlock();
+                const auto remade = item->waitForPacked(bits, began + std::chrono::seconds(15),
+                    [&] { return r.aborted() || r.peerClosed(); });
+                lock.lock();
+                if (remade && !wire->rejected && !wire->packed->open()) {
+                    const bool same = promise == remade->identity();
+                    const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        std::chrono::steady_clock::now() - began).count();
+                    const auto result = same ? "same" : remade->size() == promise.size ? "checksum" : "length";
+                    std::printf("yeney: queue packed remade occurrence=%s bits=%u result=%s wait_ms=%lld\n",
+                        item->descriptor().occurrence.c_str(), bits, result, static_cast<long long>(ms));
+                    if (same) {
+                        const auto ready = item->wireState(bits, true);
+                        wire->packed = ready.slot;
+                        wire->packed->setDistance(wire->distance);
+                    } else {
+                        wire->rejected = true;
+                        lock.unlock();
+                        if (mismatch) {
+                            std::lock_guard<std::mutex> routeLock(state->mutex);
+                            auto registered = state->entries.find(key);
+                            if (registered != state->entries.end() && registered->second.wire == wire)
+                                mismatch();
+                        }
+                        r.disconnect();
+                        return true;
+                    }
+                }
+                if (!wire->rejected) packed = wire->packed->open();
+            }
+            if (!packed) {
+                r.disconnect();
+                return true;
+            }
+        }
     }
     return serveRow(r, item, format, std::chrono::seconds(15), std::move(resolve), audioPinned,
                     state->pacing, bits, std::move(packed));
