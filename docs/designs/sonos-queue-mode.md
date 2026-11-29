@@ -121,9 +121,18 @@ crossfade and mixed-rate owner qualification are parked, not declared passed.
 
 `YENEY_QUEUE_NEXT_DELAY_S` defaults to 20 (valid 1–120). The core retains
 its finite-remote successor gate for other queue hosts; production remote
-sources with a positive non-live duration now use upper-bound queue promises. `YENEY_QUEUE_DISK_MIB` remains a
-per-room disk quota (default 256). Unknown local exact length waits for sealing. Estimated remote declarations use
-the explicit upper-bound kind below; HTTP Range offsets never determine length.
+sources with a positive non-live duration now use upper-bound queue promises.
+`YENEY_QUEUE_DISK_MIB` sets two separate per-room allowances. One covers
+history and any encoded source spool. The other covers packed FLAC copies.
+Each defaults to 256 MiB for exact local tracks. Estimated items can raise each
+allowance to 8192 MiB if no explicit limit is set. The playing parent and up to three
+following parents are protected from history eviction. Active producers and response
+leases can also protect history. Returning to an evicted history item requires
+LMS to send it again. A packed address still retains its packed copy while the
+address is published.
+
+Unknown local exact length waits for sealing. Estimated remote declarations use
+the explicit upper-bound kind below. HTTP Range offsets never determine length.
 
 ## Status and extension points
 

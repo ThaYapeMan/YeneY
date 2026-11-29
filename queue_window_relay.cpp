@@ -845,6 +845,7 @@ QueueRoom::Impl::Entry QueueRoom::Impl::makeRow(const queue_audio::QueueWindow::
     const auto format = route.formatFor(kind, rate);
     metadata.bits = format == queue_audio::Format::Flac ?
         (produced ? produced->item->descriptor().bits : bits) : 24;
+    if (route.canPack(format)) lazy->setPackedDepth(metadata.bits);
     metadata.url = speaker->controllerUri() + route.publishDeferred(1, "lazy-" + std::to_string(slot.token) + "-" + std::to_string(++lazySerial),
         [lazy, token = slot.token](upnp::StreamRequest &request) {
             const auto start = std::chrono::steady_clock::now();

@@ -5,9 +5,19 @@
 #include <filesystem>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace queue_audio {
+enum class PackFailure { Allowance, DiskWrite, EncoderCheck, Other };
+const char *packFailureReason(PackFailure);
+
+class PackError : public std::runtime_error {
+public:
+    const PackFailure cause;
+    PackError(PackFailure cause, const char *detail) : std::runtime_error(detail), cause(cause) {}
+};
+
 class PackedFlac {
     struct CloseFile {
         void operator()(FILE *file) const { std::fclose(file); }

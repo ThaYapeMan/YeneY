@@ -10,33 +10,57 @@
 #include <unistd.h>
 
 namespace queue_audio {
+const char *packFailureReason(PackFailure cause) {
+    switch (cause) {
+    case PackFailure::Allowance: return "allowance";
+    case PackFailure::DiskWrite: return "disk-write";
+    case PackFailure::EncoderCheck: return "encoder-check";
+    case PackFailure::Other: return "other";
+    }
+    return "other";
+}
 namespace {
 struct Sink {
     FILE *file;
     uint64_t limit;
     std::vector<uint64_t> &offsets;
 
+    PackFailure failure = PackFailure::EncoderCheck;
+
     static FLAC__StreamEncoderWriteStatus write(const FLAC__StreamEncoder *, const FLAC__byte *p,
                                                 size_t n, unsigned samples, unsigned, void *opaque) {
         auto &self = *static_cast<Sink *>(opaque);
         const auto at = ftello(self.file);
-        if (at < 0 || uint64_t(at) > self.limit || n > self.limit - at)
+        if (at < 0 || uint64_t(at) > self.limit || n > self.limit - at) {
+            self.failure = at < 0 ? PackFailure::DiskWrite : PackFailure::Allowance;
             return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
+        }
         if (samples) {
             try { self.offsets.push_back(at); }
-            catch (...) { return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR; }
+            catch (...) {
+                self.failure = PackFailure::Other;
+                return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
+            }
         }
-        return fwrite(p, 1, n, self.file) == n ? FLAC__STREAM_ENCODER_WRITE_STATUS_OK :
-                                               FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
+        if (fwrite(p, 1, n, self.file) == n)
+            return FLAC__STREAM_ENCODER_WRITE_STATUS_OK;
+        self.failure = PackFailure::DiskWrite;
+        return FLAC__STREAM_ENCODER_WRITE_STATUS_FATAL_ERROR;
     }
     static FLAC__StreamEncoderSeekStatus seek(const FLAC__StreamEncoder *, FLAC__uint64 at, void *opaque) {
         auto &self = *static_cast<Sink *>(opaque);
-        return at <= self.limit && !fseeko(self.file, at, SEEK_SET) ? FLAC__STREAM_ENCODER_SEEK_STATUS_OK :
-                                                                    FLAC__STREAM_ENCODER_SEEK_STATUS_ERROR;
+        if (at <= self.limit && !fseeko(self.file, at, SEEK_SET))
+            return FLAC__STREAM_ENCODER_SEEK_STATUS_OK;
+        self.failure = at > self.limit ? PackFailure::Allowance : PackFailure::DiskWrite;
+        return FLAC__STREAM_ENCODER_SEEK_STATUS_ERROR;
     }
     static FLAC__StreamEncoderTellStatus tell(const FLAC__StreamEncoder *, FLAC__uint64 *at, void *opaque) {
-        const auto where = ftello(static_cast<Sink *>(opaque)->file);
-        if (where < 0) return FLAC__STREAM_ENCODER_TELL_STATUS_ERROR;
+        auto &self = *static_cast<Sink *>(opaque);
+        const auto where = ftello(self.file);
+        if (where < 0) {
+            self.failure = PackFailure::DiskWrite;
+            return FLAC__STREAM_ENCODER_TELL_STATUS_ERROR;
+        }
         *at = where;
         return FLAC__STREAM_ENCODER_TELL_STATUS_OK;
     }
@@ -47,11 +71,11 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
                 uint64_t frames, unsigned rate, unsigned bits, const ReadPcm &readPcm, uint64_t limit) {
     const FlacLayout layout(frames, rate, bits);
     const auto fd = open(directory.c_str(), O_TMPFILE | O_RDWR | O_CLOEXEC, 0600);
-    if (fd < 0) throw std::system_error(errno, std::generic_category(), "packed row file");
+    if (fd < 0) throw PackError(PackFailure::DiskWrite, "packed row file unavailable");
     FILE *file = fdopen(fd, "w+b");
     if (!file) {
         close(fd);
-        throw std::runtime_error("packed row file stream");
+        throw PackError(PackFailure::DiskWrite, "packed row file stream unavailable");
     }
     std::unique_ptr<FILE, CloseFile> guard(file);
     std::shared_ptr<PackedFlac> packed(new PackedFlac(guard.release()));
@@ -77,7 +101,7 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
         FLAC__stream_encoder_set_metadata(e, &metadata, 1);
     if (!ready || FLAC__stream_encoder_init_stream(e, Sink::write, Sink::seek, Sink::tell,
         nullptr, &sink) != FLAC__STREAM_ENCODER_INIT_STATUS_OK)
-        throw std::runtime_error("packed FLAC encoder setup failed");
+        throw PackError(sink.failure, "packed FLAC encoder setup failed");
     std::array<char, block * 6> pcm;
     std::array<FLAC__int32, block * 2> values;
     for (uint64_t first = 0; first < frames; first += block) {
@@ -89,19 +113,22 @@ std::shared_ptr<const PackedFlac> PackedFlac::encode(const std::filesystem::path
         }
         for (size_t i = 0; i < count * 2; ++i) {
             const auto *p = reinterpret_cast<const unsigned char *>(pcm.data() + 3 * i);
-            if (bits == 16 && p[0]) throw std::runtime_error("16-bit packed FLAC contains a non-zero low byte");
+            if (bits == 16 && p[0]) throw PackError(PackFailure::EncoderCheck, "16-bit packed FLAC contains a non-zero low byte");
             uint32_t value = uint32_t(p[0]) | uint32_t(p[1]) << 8 | uint32_t(p[2]) << 16;
             auto sample = int32_t(value ^ 0x800000u) - 0x800000;
             values[i] = bits == 16 ? sample / 256 : sample;
         }
         if (!FLAC__stream_encoder_process_interleaved(e, values.data(), count))
-            throw std::runtime_error("packed FLAC encode or verification failed");
+            throw PackError(sink.failure, "packed FLAC encode or verification failed");
     }
-    if (!FLAC__stream_encoder_finish(e) || fflush(file) || fseeko(file, 0, SEEK_END) ||
-        packed->offsets.size() != layout.frameCount())
-        throw std::runtime_error("packed FLAC finalize failed");
+    if (!FLAC__stream_encoder_finish(e))
+        throw PackError(sink.failure, "packed FLAC finalize failed");
+    if (fflush(file) || fseeko(file, 0, SEEK_END))
+        throw PackError(PackFailure::DiskWrite, "packed FLAC flush or seek failed");
+    if (packed->offsets.size() != layout.frameCount())
+        throw PackError(PackFailure::EncoderCheck, "packed FLAC frame count differs");
     const auto length = ftello(file);
-    if (length <= 0) throw std::runtime_error("packed FLAC size unavailable");
+    if (length <= 0) throw PackError(PackFailure::DiskWrite, "packed FLAC size unavailable");
     packed->bytes = length;
     packed->offsets.push_back(length);
     return packed;

@@ -173,6 +173,10 @@ struct ItemState {
     std::chrono::steady_clock::time_point created = std::chrono::steady_clock::now();
     int64_t producedMs = -1;
     std::array<std::shared_ptr<const PackedFlac>, 2> packed;
+    std::array<Item::PackStatus, 2> packStatus{Item::PackStatus::Waiting, Item::PackStatus::Waiting};
+    std::array<PackFailure, 2> packFailure{PackFailure::Other, PackFailure::Other};
+    std::array<bool, 2> packAsked{};
+    unsigned packedDepth = 0;
     std::array<int64_t, 2> packedMs{-1, -1};
     int64_t elapsedMs() const {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -308,40 +312,91 @@ Store::Store(const std::string &room, Config c) : state(std::make_shared<StoreSt
 }
 void Store::packRows() {
     std::unique_lock<std::mutex> lock(state->mutex);
-    while (true) {
-        state->changed.wait(lock, [&] { return state->stopped || !state->packJobs.empty(); });
-        if (state->stopped) return;
-        auto target = state->packJobs.front().lock();
-        state->packJobs.pop_front();
-        if (!target || target->fault) continue;
-        const auto &description = target->descriptor;
-        auto budget = state->packedBytes;
+    struct Retry {
+        std::weak_ptr<ItemState> item;
+        unsigned bits;
+        uint64_t allowance;
+    };
+    std::vector<Retry> retries;
+    const auto budget = state->packedBytes;
+    const auto allowance = [&] {
         const auto cap = state->config.diskBytes;
+        return cap - std::min(cap, budget->load());
+    };
+    const auto pack = [&](const std::shared_ptr<ItemState> &target, unsigned bits) {
+        const auto index = bits == 16 ? 0 : 1;
+        if (target->fault || state->stopped || (target->packedDepth && target->packedDepth != bits))
+            return;
+        const auto available = allowance();
+        const auto &description = target->descriptor;
+        target->packStatus[index] = Item::PackStatus::Running;
         lock.unlock();
-        for (auto bits : {description.bits, 24u}) {
-            const auto index = bits == 16 ? 0 : 1;
-            try {
-                auto item = std::shared_ptr<Item>(new Item(state, target));
-                auto reader = item->reader(44);
-                const auto allowance = cap - std::min(cap, budget->load());
-                auto data = PackedFlac::encode(state->directory, target->produced, description.rate, bits,
-                    [&](char *output, size_t size) { return reader.read(output, size); }, allowance);
-                const auto size = data->size();
-                budget->fetch_add(size);
-                auto copy = std::shared_ptr<const PackedFlac>(data.get(),
-                    [backing = data, budget, size](const PackedFlac *) { budget->fetch_sub(size); });
-                std::lock_guard<std::mutex> guard(state->mutex);
-                if (!state->stopped && !target->fault) {
-                    target->packed[index] = std::move(copy);
-                    target->packedMs[index] = target->elapsedMs();
-                }
-            } catch (const std::exception &error) {
-                std::fprintf(stderr, "yeney: queue packed unavailable occurrence=%s bits=%u reason=%s\n",
-                    description.occurrence.c_str(), bits, error.what());
-            }
-            if (bits == 24) break;
+        std::shared_ptr<const PackedFlac> copy;
+        PackFailure cause = PackFailure::Other;
+        try {
+            auto item = std::shared_ptr<Item>(new Item(state, target));
+            auto reader = item->reader(44);
+            auto data = PackedFlac::encode(state->directory, target->produced, description.rate, bits,
+                [&](char *output, size_t size) { return reader.read(output, size); }, available);
+            const auto size = data->size();
+            budget->fetch_add(size);
+            copy = std::shared_ptr<const PackedFlac>(data.get(),
+                [backing = data, budget, size](const PackedFlac *) mutable {
+                    backing.reset();
+                    budget->fetch_sub(size);
+                });
+        } catch (const std::exception &error) {
+            const auto *packError = dynamic_cast<const PackError *>(&error);
+            if (packError) cause = packError->cause;
+            std::fprintf(stderr, "yeney: queue packed unavailable occurrence=%s bits=%u reason=%s cause=%s\n",
+                description.occurrence.c_str(), bits, error.what(), packFailureReason(cause));
         }
         lock.lock();
+        if (state->stopped || target->fault) return;
+        if (copy) {
+            target->packed[index] = std::move(copy);
+            target->packedMs[index] = target->elapsedMs();
+            target->packStatus[index] = Item::PackStatus::Ready;
+        } else {
+            target->packStatus[index] = Item::PackStatus::Refused;
+            target->packFailure[index] = cause;
+            if (cause == PackFailure::Allowance && !target->packAsked[index]) {
+                try { retries.push_back({target, bits, available}); }
+                catch (const std::bad_alloc &) { }
+            }
+        }
+    };
+    while (!state->stopped) {
+        if (!state->packJobs.empty()) {
+            auto target = state->packJobs.front().lock();
+            state->packJobs.pop_front();
+            if (!target || target->fault) continue;
+            if (target->descriptor.bits == 16) pack(target, 16);
+            pack(target, 24);
+            continue;
+        }
+        bool attempted = false;
+        for (auto i = retries.begin(); i != retries.end();) {
+            auto target = i->item.lock();
+            const auto index = i->bits == 16 ? 0 : 1;
+            if (!target || target->fault || target->packAsked[index] ||
+                (target->packedDepth && target->packedDepth != i->bits)) {
+                i = retries.erase(i);
+            } else if (allowance() > i->allowance) {
+                const auto bits = i->bits;
+                retries.erase(i);
+                pack(target, bits);
+                attempted = true;
+                break;
+            } else {
+                ++i;
+            }
+        }
+        if (attempted) continue;
+        // A response may own the last reference after its route was retired.
+        // Check for that release only while there is an allowance refusal.
+        if (retries.empty()) state->changed.wait(lock);
+        else state->changed.wait_for(lock, std::chrono::milliseconds(50));
     }
 }
 Store::~Store() {
@@ -478,10 +533,22 @@ std::optional<uint64_t> Item::contentLength() const {
         return wavLength(*state->descriptor.promisedFrames);
     return state->finished ? std::optional<uint64_t>(wavLength(state->produced)) : std::nullopt;
 }
-Item::WireState Item::wireState(unsigned bits) const {
+Item::WireState Item::wireState(unsigned bits, bool firstRequest) const {
     std::lock_guard<std::mutex> lock(store->mutex);
     const auto index = bits == 16 ? 0 : 1;
-    return {state->packed[index], state->producedMs >= 0, state->producedMs, state->packedMs[index]};
+    if (firstRequest) state->packAsked[index] = true;
+    return {state->packed[index], state->producedMs >= 0, state->packStatus[index],
+            state->packFailure[index], state->producedMs, state->packedMs[index]};
+}
+void Item::setPackedDepth(unsigned bits) {
+    const auto &description = state->descriptor;
+    if (bits != 24 && (bits != 16 || description.bits != 16)) return;
+    std::lock_guard<std::mutex> lock(store->mutex);
+    // A previously published depth may still have another address.
+    if (state->packStatus[0] != PackStatus::Waiting || state->packStatus[1] != PackStatus::Waiting ||
+        (state->packedDepth && state->packedDepth != bits) || state->packAsked[bits == 16 ? 1 : 0])
+        return;
+    state->packedDepth = bits;
 }
 bool Item::finished() const {
     std::lock_guard<std::mutex> lock(store->mutex);
@@ -562,7 +629,13 @@ void Item::finish() {
         if (store->config.packRows && state->descriptor.kind == PromiseKind::Exact &&
             state->descriptor.promisedFrames && FlacLayout::supportsRate(state->descriptor.rate)) {
             try { store->packJobs.emplace_back(state); }
-            catch (const std::bad_alloc &) { }
+            catch (const std::bad_alloc &) {
+                state->packStatus.fill(PackStatus::Refused);
+                std::fprintf(stderr, "yeney: queue packed unavailable occurrence=%s bits=%u reason=job allocation failed cause=other\n",
+                    state->descriptor.occurrence.c_str(), state->descriptor.bits);
+            }
+        } else {
+            state->packStatus.fill(PackStatus::Refused);
         }
     } catch (...) {
         store->fail(*state, std::current_exception());

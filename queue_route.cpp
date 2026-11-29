@@ -177,13 +177,14 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
         !r.aborted() && !r.peerClosed() && item->contentLength()) {
         std::lock_guard<std::mutex> lock(wire->mutex);
         if (!wire->decided) {
-            const auto ready = item->wireState(bits);
+            const auto ready = item->wireState(bits, true);
             const auto &description = item->descriptor();
             const char *reason;
             if (description.kind != PromiseKind::Exact) reason = "uncertain";
             else if (state->format == Format::Wav || state->format == Format::Flac) reason = "setting";
             else if (format != Format::Flac) reason = "rate";
             else if (!ready.produced) reason = "not-produced";
+            else if (ready.status == Item::PackStatus::Refused) reason = packFailureReason(ready.failure);
             else if (!ready.copy) reason = "packing";
             else { reason = "ready"; wire->packed = ready.copy; }
             wire->decided = true;

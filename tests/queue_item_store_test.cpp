@@ -68,6 +68,50 @@ template <class F> void fails(F f, const std::string &message) {
     }
     assert(failed);
 }
+void packedJobStates() {
+    Temp tmp;
+    Config config;
+    config.root = tmp.root;
+    config.packRows = true;
+    config.diskBytes = 72000;
+    Store store("packing", config);
+    const auto pcm = signal(8000, 16);
+    auto pack = [&](const std::string &name) {
+        auto item = store.create({name, 44100, pcm.size(), 1, 2, 16});
+        item->setPackedDepth(24);
+        item->append(pcm.data(), pcm.size(), false);
+        item->finish();
+        return item;
+    };
+    auto wait = [](const std::shared_ptr<Item> &item, Item::PackStatus status) {
+        const auto until = std::chrono::steady_clock::now() + 5s;
+        while (item->wireState(24).status != status &&
+               std::chrono::steady_clock::now() < until)
+            std::this_thread::sleep_for(5ms);
+        assert(item->wireState(24).status == status);
+    };
+    auto first = pack("first");
+    wait(first, Item::PackStatus::Ready);
+    assert(!first->packed(16));
+    auto retained = first->packed(24);
+    auto second = pack("second");
+    wait(second, Item::PackStatus::Ready);
+    auto retainedSecond = second->packed(24);
+    auto third = pack("third");
+    wait(third, Item::PackStatus::Refused);
+    assert(third->wireState(24).failure == PackFailure::Allowance);
+    retained.reset();
+    wait(third, Item::PackStatus::Ready);
+    assert(third->packed(24) && !third->packed(16));
+    auto retainedThird = third->packed(24);
+    auto fourth = pack("fourth");
+    wait(fourth, Item::PackStatus::Refused);
+    assert(fourth->wireState(24, true).failure == PackFailure::Allowance);
+    retainedSecond.reset();
+    std::this_thread::sleep_for(150ms);
+    assert(fourth->wireState(24).status == Item::PackStatus::Refused);
+    std::cout << "PASS packed jobs: declared depth only, allowance refusal, retry before first request\n";
+}
 int32_t unpack(const char *p, unsigned bytes) {
     uint32_t n = 0;
     for (unsigned i = 0; i < bytes; ++i)
@@ -567,6 +611,7 @@ int main() {
         puts("PASS interrupted history: produced PCM preserved byte-identically, promise unchanged, unavailable suffix fails, removal releases audio");
     }
     packing();
+    packedJobStates();
     history();
     processedHistory();
     waitsAndFaults();

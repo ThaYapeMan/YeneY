@@ -26,6 +26,7 @@ class LazyItem {
     std::condition_variable changed;
     bool requested = false, cancelled = false, activationClaimed = false;
     unsigned issuedCommands = 0;
+    unsigned packedDepth = 0;
     std::vector<upnp::StreamRequest *> readers;
 
     void checkDeclaration(const std::shared_ptr<Item> &item, const char *error) const {
@@ -77,12 +78,17 @@ public:
         activationClaimed = true;
         return true;
     }
+    void setPackedDepth(unsigned depth) {
+        std::lock_guard<std::mutex> lock(*mutex);
+        packedDepth = depth;
+    }
     bool publish(std::shared_ptr<Item> item, uint64_t occurrence = 0) {
         std::lock_guard<std::mutex> lock(*mutex);
         checkDeclaration(item, "lazy producer differs from declared WAV");
         if (cancelled) return false; // late producer cannot resurrect an abandoned window
         if (produced && produced != item) throw std::logic_error("lazy producer already bound");
         sealDeclaration(*item);
+        if (packedDepth) item->setPackedDepth(packedDepth);
         produced = std::move(item);
         publishedOccurrence = occurrence;
         changed.notify_all();
@@ -102,6 +108,7 @@ public:
         if (produced && (produced != expected || publishedOccurrence != expectedOccurrence)) return false;
         checkDeclaration(item, "replacement differs from immutable WAV");
         sealDeclaration(*item);
+        if (packedDepth) item->setPackedDepth(packedDepth);
         produced = std::move(item);
         publishedOccurrence = occurrence;
         cancelled = false;
