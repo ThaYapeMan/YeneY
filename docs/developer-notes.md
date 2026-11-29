@@ -298,8 +298,9 @@ Continuations share the title, artist, album and artwork and keep one LMS track
 and continuous episode position. Overflow is held in the compressed spool until its exact remaining length is known, with a deadline ten seconds before the current segment ends. At the deadline an unfinished producer gets one generous upper bound: overflow already produced plus the parent full declared duration, capped by room quota and WAV limits. Only audio exceeding that bound gets another continuation. Startup never waits for episode completion.
 
 All estimated items remain in the compressed spool for seek and resume after a
-long pause. Estimated playback raises the default per-room quota to 8 GiB;
-explicit `YENEY_QUEUE_DISK_MIB` still controls the quota. A measured three-hour,
+long pause. Estimated playback can raise the default history and packed
+allowances to 8 GiB each per room. An explicit `YENEY_QUEUE_DISK_MIB` sets
+both limits. A measured three-hour,
 44.1 kHz, stereo 24-bit incompressible episode needed 2,868,842,882 disk bytes
 (2,857,680,000 PCM bytes). Current episode segments and the next item are retained. The budget accommodates
 two such incompressible three-hour episodes during decode-ahead.

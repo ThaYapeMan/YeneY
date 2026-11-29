@@ -258,9 +258,18 @@ responses give the exact length of the selected form.
 FLAC uses 16 bits for original files that YeneY decodes at proven 16-bit
 depth without sample processing. Other FLAC rows and all WAV rows use
 24 bits. Exact rows at rendered rates other than 44.1 and 48 kHz and
-uncertain-length rows use WAV in both FLAC settings. Packed copies are
-temporary files bounded per room. The history store continues to retain
-its own audio independently.
+uncertain-length rows use WAV in both FLAC settings. History and packed
+copies each have their own per-room disk allowance. `YENEY_QUEUE_DISK_MIB`
+sets the size of both allowances. It defaults to 256 MiB each for local
+rows. Estimated items can raise both to 8 GiB when no explicit limit is
+set.
+
+The bridge keeps the playing and next packed copies and any copy an HTTP
+response is reading. It releases copies farthest from the playing row
+first, when a new copy needs space. The packed address keeps its original
+length and checksum. Returning to a released copy can wait for rendering
+and packing before the first byte. If the new file differs, the bridge
+replaces the row and closes the old request without sending it audio.
 
 ## Queue audio pacing
 
