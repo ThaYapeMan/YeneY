@@ -1,8 +1,48 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "queue_room_internal.h"
+#include "transport_source.h"
 #include "wav_writer.h"
 #include "third_party/yeney-core/core/decimator.h"
 namespace bridge {
+void QueueRoom::Impl::logWindowRejection(
+    int index, unsigned row, uint64_t token, const Entry &producer,
+    const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,
+    const std::string &reason, bool appOrigin, bool seek) {
+    const auto records = queue.snapshot();
+    const auto findRecord = [&](uint64_t occurrence) -> const queue_audio::QueueRecord * {
+        const auto record = std::find_if(records.begin(), records.end(), [&](const auto &r) {
+            return r.source.occurrence == occurrence;
+        });
+        return record == records.end() ? nullptr : &*record;
+    };
+    const auto describe = [&](uint64_t occurrence, const std::string &url, uint32_t rate,
+                              unsigned origin, const queue_audio::QueueRecord *record) {
+        return "{occurrence=" + std::to_string(occurrence) +
+            " token=" + std::to_string(record ? record->sourceToken : token) +
+            " url=\"" + transportSourceLog(url) + "\"" +
+            " rate=" + std::to_string(record ? record->source.rate : rate) +
+            " coordinate=" + (record && record->landedFrame ? std::to_string(*record->landedFrame) : "unknown") +
+            " wav_origin=" + (record ? std::to_string(record->wavOrigin) : "unknown") +
+            " origin_ms=" + std::to_string(origin) + "}";
+    };
+    const auto *producing = findRecord(producer.stream);
+    const auto *retained = candidate ? findRecord(candidate->occurrence) : nullptr;
+    auto first = reason;
+    if (producing && candidate) {
+        const auto rejection = producing->pairingRejections.find(candidate->occurrence);
+        if (producing->pairingSkipped) first = producing->pairingSkipped;
+        else if (rejection != producing->pairingRejections.end()) first = rejection->second;
+    }
+    const auto rate = producer.item ? producer.item->descriptor().rate : 0;
+    logQueue("window rejection lms_index=" + std::to_string(index) +
+        " row=" + std::to_string(row) + " producer=" +
+        describe(producer.stream, producer.sourceUrl, rate, producer.originMs, producing) +
+        " retained=" + (candidate ? describe(candidate->occurrence, candidate->sourceUrl, candidate->rate,
+                                             candidate->originMs, retained) : "absent") +
+        " retained_state=" + (candidate ? candidate->state : "absent") + " first_check=" + first +
+        " origin=" + (appOrigin ? "app" : "lms") + " seek=" + (seek ? "yes" : "no"));
+}
+
 void QueueRoom::Impl::reconcileWindow() {
     const auto &items = rowOwner.layout();
     const auto navigationToken = rowOwner.navigationToken();
@@ -179,13 +219,38 @@ void QueueRoom::Impl::reconcileWindow() {
         }
     }
     bool reused = false, bound = false, deferredUpcoming = false;
-    bool selectedTarget = false;
+    bool selectedTarget = false, seekSent = false;
+    std::optional<queue_audio::QueueRowOwner::RejectedRow> rejectedCandidate;
+    std::string firstRejection;
+    std::optional<std::string> rejection;
+    unsigned rejectedOrdinal = 0;
+    const auto reportRejection = [&]() noexcept {
+        if (!rejection || !navigationItem) return;
+        try {
+            logWindowRejection(audible->index, rejectedOrdinal, navigationToken,
+                               *navigationItem, rejectedCandidate, firstRejection.empty() ? *rejection : firstRejection,
+                               speakerSelection || rewindEcho, seekSent);
+        } catch (const std::exception &) {
+            // A diagnostic must not turn a rejected pairing into a room fault.
+        }
+        rejection.reset();
+    };
+    struct ReportOnExit {
+        const decltype(reportRejection) &report;
+        ~ReportOnExit() { report(); }
+    } reportOnExit{reportRejection};
     std::vector<Entry> retired;
     std::vector<std::shared_ptr<queue_audio::LazyItem>> retiredLazy;
     const bool packedMismatch = lmsNavigation && rowOwner.replacementReason(navigationToken) ==
         std::optional<std::string>("immutable-packed-mismatch");
     if (lmsNavigation) {
         auto &target = entries[navigationToken];
+        if (!target.empty()) {
+            const auto prior = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
+                return entry.uri == target.front().uri;
+            });
+            if (prior != items.end()) rejectedOrdinal = unsigned(prior - items.begin()) + 1;
+        }
         // Pair the sink's verified same-source item at its existing URI.
         // A changed source coordinate or declaration gets a fresh URI.
         const auto lazy = rowOwner.lazyRow(navigationToken);
@@ -203,7 +268,9 @@ void QueueRoom::Impl::reconcileWindow() {
             if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
             rowOwner.retireSelection(audible->index);
             bound = true;
-            if (const auto reason = rowOwner.replacementReason(navigationToken); reason && *reason != "evicted") {
+            rejection = rowOwner.replacementReason(navigationToken);
+            if (rejection) rejectedCandidate = rowOwner.rejectedRow(navigationToken);
+            if (const auto &reason = rejection; reason && *reason != "evicted") {
                 logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
                     " origin_ms=" + std::to_string(navigationItem->originMs) +
                     " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *reason);
@@ -217,6 +284,17 @@ void QueueRoom::Impl::reconcileWindow() {
             if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
             reused = true;
         } else {
+            firstRejection = packedMismatch ? "immutable-packed-mismatch" :
+                target.size() != 1 ? "row-count" :
+                !target.front().item ? "missing-item" :
+                target.front().item != navigationItem->item ? "item-identity" :
+                target.front().originMs || navigationItem->originMs ? "origin" : "url";
+            if (!target.empty() && target.front().item) rejectedCandidate.emplace(target.front());
+            else {
+                rejectedCandidate = rowOwner.rejectedRow(navigationToken);
+                if (rejectedCandidate)
+                    firstRejection = rowOwner.replacementReason(navigationToken).value_or(firstRejection);
+            }
             const auto reason = target.empty() ? "incomplete" :
                 target.front().item && target.front().item->evicted() ? "evicted" :
                 target.front().originMs || navigationItem->originMs ? "seek-partial" :
@@ -249,6 +327,7 @@ void QueueRoom::Impl::reconcileWindow() {
             target = {replacement};
             rowOwner.noteReplacement(navigationToken, packedMismatch ? "immutable-packed-mismatch" :
                 declarationMismatch ? "immutable-wav-mismatch" : reason);
+            rejection = rowOwner.replacementReason(navigationToken);
             if (std::string(reason) != "evicted")
                 logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
                     " origin_ms=" + std::to_string(navigationItem->originMs) +
@@ -269,6 +348,7 @@ void QueueRoom::Impl::reconcileWindow() {
             // Move once to the declared target before retiring the outgoing
             // seek suffix. History must already be safe when this move commits.
             actions.seekTrack(unsigned(ready - items.begin()) + 1);
+            seekSent = true;
             selectedTarget = true;
             current = target.stream;
             anchor = navigationToken;
@@ -301,6 +381,7 @@ void QueueRoom::Impl::reconcileWindow() {
             } else {
                 rowOwner.noteReplacement(slot.token, found->second.front().originMs ? "seek-partial" : evicted ? "evicted" : "incomplete");
                 if (found->second.front().originMs) {
+                    rowOwner.rememberRejectedRow(slot.token, found->second.front());
                     if (const auto lazy = rowOwner.lazyRow(slot.token)) retiredLazy.push_back(lazy);
                     retired.insert(retired.end(), found->second.begin(), found->second.end());
                     entries.erase(found);
@@ -444,6 +525,7 @@ void QueueRoom::Impl::reconcileWindow() {
                     speakerChanges->expectTrack(audible->index, navigationToken, target->uris.front(),
                         ordinal, unsigned(expected.size()), "x-rincon-queue:" + room.uuid + "#0");
                     actions.seekTrack(ordinal);
+                    seekSent = true;
                 }
                 selectedTarget = true;
                 const auto latest = check();
@@ -532,7 +614,10 @@ void QueueRoom::Impl::reconcileWindow() {
             // The index/token-keyed Selection owns a rewind echo. Its elapsed
             // position can already have advanced and is not new seek authority.
             const bool rewindAtTarget = rewindEcho;
-            if (!selectedTarget && !rewindEcho && !rewindAtTarget) actions.seekTrack(unsigned(target - items.begin()) + 1);
+            if (!selectedTarget && !rewindEcho && !rewindAtTarget) {
+                actions.seekTrack(unsigned(target - items.begin()) + 1);
+                seekSent = true;
+            }
             lastElapsed = rewindAtTarget ? *selection->rewindMs / 1000 : 0;
             expectedState = "PLAYING";
             if (!rewindEcho) {
@@ -541,6 +626,8 @@ void QueueRoom::Impl::reconcileWindow() {
                 playAt = std::chrono::steady_clock::now();
             }
         }
+        rejectedOrdinal = unsigned(target - items.begin()) + 1;
+        reportRejection();
         fastPoll();
         if (!overlap) logQueue("window rebuild reason=" + std::string(snapshot.shuffle != previous.shuffle ? "reorder" : "out-of-range") + " lms_commands=0");
         unsigned history = 0;

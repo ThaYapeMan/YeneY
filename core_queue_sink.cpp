@@ -361,8 +361,10 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
         bool pairedZero = false;
         unsigned pairedOriginMs = 0;
         std::string seekReason = landed ? "prefix-unavailable" : "landed-frame-unknown";
-        if (!estimated.estimated && estimated.sourceToken &&
-            (!estimated.originMs || landed || estimated.source.sourceFrames)) {
+        const char *pairingSkipped = estimated.estimated ? "estimated" :
+            !estimated.sourceToken ? "missing-source-token" :
+            (estimated.originMs && !landed && !estimated.source.sourceFrames) ? "missing-coordinate" : nullptr;
+        if (!pairingSkipped) {
             std::lock_guard<std::mutex> lock(mutex);
             const auto audible = records.find(audibleId ? audibleId : interruptedAudible);
             auto pair = [&](const auto &entry) {
@@ -370,28 +372,50 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
                 const bool frameZero = !estimated.originMs ||
                     (estimated.source.sourceFrames && candidate.source.sourceFrames == estimated.source.sourceFrames &&
                      (!landed || !*landed));
-                if (entry.first == id || candidate.parent || !candidate.item || candidate.item->evicted() ||
-                    (candidate.originMs && (frameZero || audible == records.end() || candidate.item != audible->second.item)) ||
-                    candidate.sourceToken != estimated.sourceToken || candidate.sourceUrl != estimated.sourceUrl ||
-                    candidate.source.rate != estimated.source.rate ||
-                    (frameZero && candidate.source.sourceFrames != estimated.source.sourceFrames) ||
-                    (!frameZero && (!landed || *landed < candidate.wavOrigin ||
-                        candidate.item->producedFrames() < *landed - candidate.wavOrigin + warmup + 4096)) ||
-                    candidate.item->descriptor().kind != PromiseKind::Exact ||
-                    candidate.incomplete == "outside queue window" || !candidate.fault.empty()) return false;
+                const auto reject = [&](const char *reason) {
+                    // Historical records remain in the report after their audio
+                    // has left the window. Keep reasons for relevant rows only.
+                    if ((candidate.sourceToken == estimated.sourceToken &&
+                         candidate.incomplete != "outside queue window") ||
+                        (candidate.item && std::find(publishedItems.begin(), publishedItems.end(),
+                                                    candidate.item) != publishedItems.end()))
+                        records[id].pairingRejections.emplace(entry.first, reason);
+                    return false;
+                };
+                if (entry.first == id) return false;
+                if (candidate.parent) return reject("continuation");
+                if (!candidate.item) return reject("missing-item");
+                if (candidate.item->evicted()) return reject("evicted");
+                if (candidate.originMs && (frameZero || audible == records.end() || candidate.item != audible->second.item))
+                    return reject("origin");
+                if (candidate.sourceToken != estimated.sourceToken) return reject("source-token");
+                if (candidate.sourceUrl != estimated.sourceUrl) return reject("url");
+                if (candidate.source.rate != estimated.source.rate) return reject("rate");
+                if (frameZero && candidate.source.sourceFrames != estimated.source.sourceFrames)
+                    return reject("source-frames");
+                if (!frameZero) {
+                    if (!landed) return reject("missing-coordinate");
+                    if (*landed < candidate.wavOrigin) return reject("before-origin");
+                    if (candidate.item->producedFrames() < *landed - candidate.wavOrigin + warmup + 4096)
+                        return reject("short-prefix");
+                }
+                if (candidate.item->descriptor().kind != PromiseKind::Exact) return reject("declaration");
+                if (candidate.incomplete == "outside queue window") return reject("outside-window");
+                if (!candidate.fault.empty()) return reject("fault");
                 if (!frameZero) {
                     auto origin = records.find(entry.first);
                     while (origin != records.end() && origin->second.pairedFrom)
                         origin = records.find(origin->second.pairedFrom);
                     if (origin == records.end() || !origin->second.landedFrame) {
                         seekReason = "landed-frame-unknown";
-                        return false;
+                        return reject("landed-frame-unknown");
                     }
                 }
                 try {
                     const auto length = candidate.item->contentLength();
-                    if (!length) return false;
-                    if (candidate.item->finished() && candidate.item->producedFrames() != (*length - 44) / 6) return false;
+                    if (!length) return reject("unknown-length");
+                    if (candidate.item->finished() && candidate.item->producedFrames() != (*length - 44) / 6)
+                        return reject("finished-length");
                     item = candidate.item;
                     pairedFrom = entry.first;
                     pairedZero = frameZero;
@@ -399,7 +423,7 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
                     pairedOriginMs = candidate.originMs;
                     records[id].wavOrigin = candidate.wavOrigin;
                     return true;
-                } catch (const std::exception &) { return false; }
+                } catch (const std::exception &) { return reject("unreadable"); }
             };
             if (audible == records.end() || !pair(*audible))
                 for (const auto &entry : records)
@@ -472,6 +496,7 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
         {
             std::lock_guard<std::mutex> lock(mutex);
             records[id].item = item;
+            records[id].pairingSkipped = pairingSkipped;
             std::printf("yeney: queue production occurrence=%llu content_frame=%s wav_origin=%llu\n",
                 (unsigned long long)id, landed ? std::to_string(*landed).c_str() : "unknown",
                 (unsigned long long)records[id].wavOrigin);
@@ -617,6 +642,7 @@ void CoreQueueSink::append(const std::vector<yeney::Frame> &input, bool processe
                 next.promised.reset();
                 next.publication = "pending";
                 next.seekReason = reason;
+                next.pairingRejections.emplace(r.pairedFrom, reason);
                 next.verificationPcm.clear();
             }
             commit(active, r.source);

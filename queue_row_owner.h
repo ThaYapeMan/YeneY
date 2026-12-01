@@ -34,6 +34,24 @@ public:
         unsigned originMs = 0;
     };
 
+    struct RejectedRow {
+        uint64_t occurrence;
+        std::string sourceUrl;
+        uint32_t rate;
+        unsigned originMs;
+        const char *state;
+
+        explicit RejectedRow(const Entry &entry)
+            : occurrence(entry.stream), sourceUrl(entry.sourceUrl),
+              rate(entry.item->descriptor().rate), originMs(entry.originMs), state("cancelled") {
+            try {
+                state = entry.item->evicted() ? "evicted" : entry.item->finished() ? "complete" : "producing";
+            } catch (const std::exception &) {
+                // A failed item can reject a state read.
+            }
+        }
+    };
+
     struct StartSource {
         PlaylistEntry track;
         int index = -1;
@@ -287,7 +305,20 @@ public:
         return replacementReasons[token] == "seek-partial";
     }
 
-    void clearReplacement(uint64_t token) { replacementReasons.erase(token); }
+    void rememberRejectedRow(uint64_t token, const Entry &entry) {
+        if (entry.item) rejectedRows.insert_or_assign(token, RejectedRow(entry));
+    }
+
+    std::optional<RejectedRow> rejectedRow(uint64_t token) const {
+        const auto row = rejectedRows.find(token);
+        if (row == rejectedRows.end()) return std::nullopt;
+        return row->second;
+    }
+
+    void clearReplacement(uint64_t token) {
+        replacementReasons.erase(token);
+        rejectedRows.erase(token);
+    }
 
     void noteAppSelection(uint64_t token, uint64_t first) { speakerNavFirst[token] = first; }
 
@@ -306,6 +337,7 @@ public:
 
     void clearTransitionNotes() {
         replacementReasons.clear();
+        rejectedRows.clear();
         speakerNavCommands.clear();
         speakerNavFirst.clear();
     }
@@ -428,6 +460,7 @@ public:
     bool invalidateAudio(uint64_t token, Entry &entry) {
         const auto row = lazyRow(token);
         if (!row) return false;
+        rememberRejectedRow(token, entry);
         row->reset(entry.item, entry.stream);
         entry.stream = UINT64_MAX - token;
         entry.item.reset();
@@ -458,6 +491,7 @@ private:
     std::optional<Entry> preparedNavigation;
     std::vector<Entry> committedRows;
     std::map<uint64_t, std::string> replacementReasons;
+    std::map<uint64_t, RejectedRow> rejectedRows;
     std::map<uint64_t, unsigned> speakerNavCommands;
     std::map<uint64_t, uint64_t> speakerNavFirst;
 

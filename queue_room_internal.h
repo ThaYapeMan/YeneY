@@ -200,6 +200,10 @@ struct QueueRoom::Impl {
     void trimHistory();
     bool discardEvicted(size_t row);
     void reconcileWindow();
+    void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
+                            const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,
+                            const std::string &reason,
+                            bool appOrigin, bool seek);
     void observe();
     void run();
     void shutdown();

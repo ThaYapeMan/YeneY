@@ -440,6 +440,8 @@ void QueueRoom::Impl::append() {
                             if (*reason != "evicted")
                                 logQueue("window target re-produced lms_index=" + std::to_string(index) +
                                     " origin_ms=" + std::to_string(record.originMs) + " lms_commands=" + commands + " reason=" + *reason);
+                            logWindowRejection(index, unsigned(entry - items.begin()) + 1, *token,
+                                               *entry, rowOwner.rejectedRow(*token), *reason, speakerSelection, false);
                             logQueue("window pairing lms_index=" + std::to_string(index) +
                                 " decision=re-produced reason=" + *reason + " lms_commands=" + commands);
                             rowOwner.clearReplacement(*token);

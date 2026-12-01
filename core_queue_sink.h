@@ -22,6 +22,8 @@ struct QueueRecord {
     uint64_t warmupFrames = 0, warmupRemaining = 0;
     std::vector<yeney::Frame> verificationPcm;
     std::string seekReason;
+    std::map<uint64_t, const char *> pairingRejections;
+    const char *pairingSkipped = nullptr;
     std::string sourceUrl;
     unsigned originMs = 0, seekPositionMs = 0;
     uint64_t parent = 0, segmentOffset = 0;
