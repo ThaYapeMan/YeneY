@@ -2021,6 +2021,10 @@ class Experiment:
         tty = self.args.terminal
         while True:
             print(prompt, flush=True)
+            if self.poller is not None:
+                self.poller.check()
+                while not select.select([tty], [], [], .1)[0]:
+                    self.poller.check()
             answer = tty.readline()
             if not answer:
                 raise ValueError('listening ended before a terminal answer was received')
