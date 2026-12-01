@@ -2,6 +2,7 @@
 """Source depth and sample identity from the native decoder to the renderer."""
 
 from contextlib import closing
+import time
 
 from queue_pacing_study_test import expected_wav
 from queue_sonos_fake import FiniteDeviceAudio, request
@@ -49,14 +50,28 @@ def run(context):
         model.close()
         del sonos.device_audio
 
-    cli("stop", mac)
-    wait(lambda: not items(), 10, "release mixed-depth queue")
+    # A natural end can leave LMS already stopped. Replace the old playlist
+    # with the next fixture instead of asking LMS to stop it again.
+    print(f"MEASURE rows_after_natural_end={len(items())}", flush=True)
     row, = load((1,))
+    assert row["uri"] != first["uri"], row
     assert fetch(row, 24) == second_pcm
     print("PASS native 24-bit source retains every low byte", flush=True)
 
+    assert sonos.transport_state == "PLAYING", sonos.transport_state
+    tap = context["tap"]
+    mark = len(tap.records)
+    started = time.monotonic()
     cli("stop", mac)
-    wait(lambda: not items(), 10, "release 24-bit queue")
+
+    def released():
+        return not items() and any(
+            packet["direction"] == "server" and packet["op"] == "strm" and
+            packet["command"] == "q" for packet in tap.records[mark:])
+
+    wait(released, 10, "release 24-bit queue on strm q")
+    print(f"MEASURE explicit_stop_release_ms={(time.monotonic() - started) * 1000:.3f} strm=q",
+          flush=True)
     cli("playerpref replayGainMode 1", mac)
     row, = load((2,))
     pcm = fetch(row, 24)
