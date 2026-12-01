@@ -474,12 +474,13 @@ try:
     else:
         sonos=Coordinator(('127.0.0.1',1400),Device)
     sonos.follow_controls=True;sonos.consume_stream=True
+    sonos.require_backup=True
     sonos.volume=20;sonos.muted=0
     sonos.expected_title_prefix='';sonos.expected_albums=['Album & fixture','No Album','',None,'Audiophile Recordings volume 3','The Absence']+[f'Native {k} {r}' for k in ('flac','alac') for r in (88200,96000)]
     if playqueue_case:
         sonos.expected_albums.append('Other album')
     tap=Tap()
-    env=dict(os.environ,YENEY_LMS_VOLUME='off',YENEY_VOLUME_MAX='100',YENEY_PLAYBACK_MODE='queue',YENEY_STREAM_PACING='sonos',YENEY_START_LEAD_MS='1000',YENEY_TIMING_PROBE='1',YENEY_POLL='events',YENEY_QUEUE_DISK_MIB=os.environ.get('YENEY_FULLQ_QUOTA_MIB', '256' if nav_media else '64'),STATE_DIRECTORY=str(base))
+    env=dict(os.environ,YENEY_QUEUE_BACKUP='1',YENEY_LMS_VOLUME='off',YENEY_VOLUME_MAX='100',YENEY_PLAYBACK_MODE='queue',YENEY_STREAM_PACING='sonos',YENEY_START_LEAD_MS='1000',YENEY_TIMING_PROBE='1',YENEY_POLL='events',YENEY_QUEUE_DISK_MIB=os.environ.get('YENEY_FULLQ_QUOTA_MIB', '256' if nav_media else '64'),STATE_DIRECTORY=str(base))
     if os.environ.get('YENEY_REAL_LMS_PODCAST_ONLY') == '1':
         # The podcast renderer consumes some episodes at 5× real play speed.
         # Its accelerated playback clock cannot use a real-time byte budget.

@@ -231,6 +231,25 @@ enabled legacy alias also keeps its previous effect. All timing/LampaStream and
 user-facing playback settings retain their names and defaults.
 
 
+## Sonos queue backup
+
+Set `YENEY_QUEUE_BACKUP=1` in `/etc/yeney/config` for every room, or
+`room.Sonos Port.YENEY_QUEUE_BACKUP=1` for Sonos Port. The bridge checks its
+process environment first, then the room key, then the global key. Restart
+the room after changing the setting. An invalid value logs a warning and
+uses `1`.
+
+The default changed to `0` in this build. Earlier builds always saved a backup.
+At `0`, starting music from LMS replaces the Sonos queue like Replace queue
+in the Sonos app. A queue built in the Sonos app is gone when the bridge
+replaces it. Existing Sonos playlists are left alone.
+
+At `1`, each takeover saves the existing queue as a new Sonos playlist named
+`Before YeneY (<room>) YYYY-MM-DD HH:MM` in local time. If the bridge cannot
+verify the save, it leaves the queue in place. Automatic removal of older
+backups is pending, so multiple backups can accumulate. YeneY leaves
+playlists made by earlier builds in place.
+
 ## Queue audio format
 
 Choose `flac-fixed-packed` (the default), `flac-fixed`, or `wav` with

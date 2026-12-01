@@ -543,13 +543,11 @@ This preserves the old fallback contract without using a settling delay to
 solve native Q4. The second full run passed all navigation and pressure soaks
 but exposed this removed fallback contract; it exited 2 after 2474.540 seconds.
 
-Post-Play saved-backup pruning cannot reuse admission identity: before each
-DestroyObject it checks the observed coordinator role and reads the live transport
-after playlist identity verification, immediately before the write. A regroup or foreign
-source defers that maintenance without a write or room fault. The takeover
-regression caught a stale-identity deletion after an immediate regroup. This
-guard applies to backup maintenance and preserves the full-queue cold/navigation
-SOAP-count assertions.
+Queue backup defaults to off. A takeover uses the existing UpdateID-fenced
+removal. With `YENEY_QUEUE_BACKUP=1`, it first saves a fresh room-named playlist,
+verifies the returned ID and title, and rechecks the queue revision and rows.
+Playback admission does not sort playlists or delete them. Automatic cleanup
+is pending a decision on concurrent playlist edits.
 
 Repeat wrap also checks eviction at the append point of use. After an HTTP
 response closes, quota eviction can precede periodic row cleanup; a new

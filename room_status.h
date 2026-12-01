@@ -8,6 +8,7 @@
 #include "volume_control.h"
 #include "queue_uri_log.h"
 #include "podcast_settings.h"
+#include "queue_backup.h"
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -21,6 +22,7 @@ struct ModeStatus {
     std::string positionSource = "upnp", positionPrecision = "second";
     std::string positionLink = "unavailable";
     std::optional<double> positionPrecisionMs, positionLastTrustedAnswer;
+    QueueBackupSetting queueBackup;
     bool owned = false;
     uint64_t occurrence = 0;
     uint64_t speakerSilentMs = 0;
@@ -71,6 +73,9 @@ public:
         const auto &volume = roomVolumeSettings();
         out << ",\"lms_volume\":" << q(volume.speaker ? "speaker" : "off")
             << ",\"lms_volume_source\":" << q(volume.source) << ",\"volume_max\":" << volume.maximum;
+        if (v.active == "queue")
+            out << ",\"queue_backup\":" << (v.queueBackup.enabled ? 1 : 0)
+                << ",\"queue_backup_source\":" << q(v.queueBackup.source);
         for (const auto &setting : roomPodcastSettings())
             out << "," << q(setting.key) << ":" << q(setting.enabled ? "yes" : "no")
                 << "," << q(std::string(setting.key)+"_source") << ":" << q(setting.source);

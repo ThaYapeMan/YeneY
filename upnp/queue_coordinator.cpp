@@ -260,34 +260,6 @@ std::vector<SavedQueue> QueueCoordinator::playlistsOnce() {
         if (saved.size() - before != count || saved.size() > total || (!count && before < total))
             throw std::runtime_error("queue-incomplete-playlist-browse");
     } while (saved.size() < total);
-    size_t backups = 0;
-    bool unknown = false;
-    for (const auto &p : saved)
-        if (!p.title.compare(0, 13, "Before YeneY ")) {
-            ++backups;
-            unknown = unknown || !p.created;
-        }
-    if (backups > 5 && unknown)
-        throw std::runtime_error("queue-backup-order-unavailable");
     return saved;
-}
-void QueueCoordinator::destroyPlaylist(const std::string &id) {
-    read([&] {
-    auto saved = playlists();
-    auto item = std::find_if(saved.begin(), saved.end(), [&](const auto &p) { return p.id == id; });
-    if (item == saved.end() || item->title.compare(0, 13, "Before YeneY "))
-        throw std::runtime_error("queue-backup-identity-changed");
-    fence();
-    // The playlist read above can overlap a source takeover after Play.
-    // Validate transport after that read, immediately before this write,
-    // retaining the admitted topology lease and its cold-start SOAP count.
-    if (raw("AVTransport", "GetMediaInfo", {{"InstanceID", "0"}}).response.value("CurrentURI") !=
-        "x-rincon-queue:" + room.uuid + "#0") {
-        invalidateIdentity();
-        if (log) log("backup retention deferred reason=ownership-changed");
-        return;
-    }
-    raw("ContentDirectory", "DestroyObject", {{"ObjectID", id}});
-    });
 }
 } // namespace upnp

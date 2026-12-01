@@ -21,7 +21,7 @@ The conversion starts at `55c9a4a77e4b50da7938a5c93a88bdff1ccb8c7e`, with core p
 | Navigation intent → prepared target → verified switch → audible acknowledgement | Room worker `command`, `reconcileWindow`, `observe`, `speakerCommand`; asynchronous renderer subscription updates feed observations | Ownership, topology, Browse and UpdateID boundaries, arbiter/outbox, observed target URI and ordinal, expected echoes, audible rather than decode-ahead clock authority |
 | Shortened row → covered in-item seek, or replacement via insert/select/remove → deferred frame-zero history | Same room and storage workers; `reconcileWindow`, sink pairing and position clock, `SpeakerChanges::expectTrack` | Preserve live WAV through flush, verify actual landing, anchor clock at source origin, and arm the echo from the inserted row before selecting |
 | Audible completion → successor or final stopped; external takeover/stop → abandon and revoke | Room worker `observe`, `externalStop`, `release` | Fresh renderer evidence, end position, expected transport and echo state, owned queue identity. Release cancels live routes and producers |
-| History protection/retirement and saved queue maintenance | Storage worker `protectItems`, `releaseParent`; room worker `protectWindow`, `releaseWindowParent`, `pruneBackups` | Retain live aliases, quota protection, topology lease and final transport/playlist ownership verification before destruction |
+| History protection/retirement | Storage worker `protectItems`, `releaseParent`; room worker `protectWindow`, `releaseWindowParent` | Retain live aliases, quota protection |
 
 ## Proposed owner and state
 

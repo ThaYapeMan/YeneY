@@ -17,14 +17,11 @@ def writes(h):
     return [r for r in h.sonos.requests if r[0] in WRITES]
 
 def replay(member=False):
-    h=Binary(rates=(44100,),seconds=24,initial_foreign=SPOTIFY if not member else None)
+    h=Binary(rates=(44100,),seconds=24,initial_foreign=SPOTIFY if not member else None,backup="1")
     try:
         h.state(1,5);h.until(lambda:len(h.packets('STMs'))==1)
         if not member: assert len(h.sonos.actions('SaveQueue'))==1
         for cycle in range(3):
-            # Admission starts playback before saved-backup maintenance ends.
-            # The takeover snapshot must exclude that already admitted work.
-            h.until(lambda: sum(p['title'].startswith('Before YeneY ') for p in h.sonos.saved) <= 5)
             if not member: time.sleep(7 if cycle==0 else .2)
             with h.sonos.lock:
                 before=len(writes(h))
@@ -55,9 +52,9 @@ def replay(member=False):
             h.until(lambda:len(h.sonos.actions('Play'))==cycle+2)
             h.state(1,5)
             h.until(lambda:status(h)['owned'])
-            assert len(h.sonos.actions('SaveQueue'))==saves+(1 if member and cycle==0 else 0)
+            assert len(h.sonos.actions('SaveQueue'))==saves+1
             assert h.commands.count('stop')==cycle+1
-        print('PASS '+('Study regrouped' if member else 'MBR Spotify reclaim after 7 s')+': 3 cycles, no takeover writes, one LMS stop per cycle, local release, fresh admission and verified foreign queue backup reuse',flush=True)
+        print('PASS '+('Study regrouped' if member else 'MBR Spotify reclaim after 7 s')+': 3 cycles, no takeover writes, one LMS stop per cycle, local release, fresh admission and fresh verified foreign queue backups',flush=True)
     finally:h.close()
 
 def cleanup():
@@ -164,7 +161,7 @@ def source_classes():
         finally:h.close()
 
 def admission():
-    h=Binary(rates=(44100,),initial_foreign=SPOTIFY,grouped=True)
+    h=Binary(rates=(44100,),initial_foreign=SPOTIFY,grouped=True,backup="1")
     try:
         h.state(1,5);h.until(lambda:len(h.packets('STMs'))==1)
         names=[r[0] for r in h.sonos.requests]
@@ -190,7 +187,7 @@ def setting_race():
         finally:h.close()
 
 def own_queue_admission():
-    h=Binary(rates=(44100,),initial_foreign='x-rincon-queue:RINCON_TEST#0')
+    h=Binary(rates=(44100,),initial_foreign='x-rincon-queue:RINCON_TEST#0',backup='1')
     try:
         h.state(1,5);h.until(lambda:len(h.packets('STMs'))==1)
         names=[r[0] for r in h.sonos.requests]

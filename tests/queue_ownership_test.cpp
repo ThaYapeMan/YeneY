@@ -10,20 +10,15 @@ int main() {
     for (unsigned i = 0; i < 6; ++i)
         saved.push_back({std::to_string(i), "Before YeneY old", i});
     bool crossfade = true, verify = true;
-    unsigned saves = 0, removes = 0;
+    unsigned saves = 0, reads = 0, removes = 0;
     upnp::QueueOwnershipIO io;
     io.browse = [&] { return queue; };
-    io.playlists = [&] { return saved; };
+    io.playlists = [&] { ++reads; return saved; };
     io.save = [&](const std::string &title) {
         ++saves;
-        if (verify)
-            saved.push_back({"new", title, 10});
-        return "new";
-    };
-    io.deletePlaylist = [&](const std::string &id) {
-        assert(id != "unrelated");
-        saved.erase(std::remove_if(saved.begin(), saved.end(), [&](const auto &p) { return p.id == id; }),
-                    saved.end());
+        const auto id = "SQ:" + std::to_string(saves + 10);
+        if (verify) saved.push_back({id, title, 10});
+        return id;
     };
     io.crossfade = [&] { return crossfade; };
     io.setCrossfade = [&](bool enabled) { crossfade = enabled; };
@@ -37,7 +32,7 @@ int main() {
     upnp::QueueOwnership lease(io, "session");
     lease.acquire("Before YeneY 2026-10-18 12:34");
     assert(lease.active() && !crossfade && queue.uris.empty() && saves == 1 && removes == 1 &&
-           saved.size() == 6);
+           saved.size() == 8);
     const std::string own = "http://bridge/yeney/q/session/1/1/2.wav";
     queue.uris = {own, "foreign-new", own,
                   "http://bridge/yeney/q/session-other/1/1/2.wav"};
@@ -48,20 +43,15 @@ int main() {
            queue.uris[1].find("session-other") != std::string::npos);
     {
         const auto remainingQueue = queue;
-        saved.push_back({"deferred-old", "Before YeneY older", 1});
-        const auto originalCount = saved.size();
-        upnp::QueueOwnership deferred(io, "deferred");
-        deferred.acquire("Before YeneY deferred", true);
-        assert(deferred.active() && saved.size() == originalCount + 1);
-        assert(queue.uris.empty() && !crossfade); // Backup and takeover still precede Play.
-        deferred.pruneBackups();
-        assert(saved.size() == 6); // Five owned backups plus unrelated favorite.
-        deferred.pruneBackups();
-        assert(saved.size() == 6);
-        deferred.release();
+        upnp::QueueOwnership disabled(io, "disabled");
+        disabled.acquire("");
+        assert(disabled.active() && queue.uris.empty() && !crossfade);
+        assert(saves == 1 && reads == 1 && saved.size() == 8);
+        disabled.release();
         assert(crossfade);
-        queue = remainingQueue;
-        std::cout << "PASS deferred backup retention: verified takeover before Play, five backups after Play, idempotent prune\n";
+        queue.uris = remainingQueue.uris;
+        ++queue.update;
+        std::cout << "PASS disabled backup: fenced takeover without a playlist save or read\n";
     }
     verify = false;
     upnp::QueueOwnership failing(io, "another");
@@ -126,19 +116,17 @@ int main() {
         upnp::QueueSnapshot foreign{1, {"spotify-item"}};
         std::vector<upnp::SavedQueue> backups;
         unsigned saves = 0, attempts = 0;
-        std::string transport = "x-sonos-vli:spotify-session";
         upnp::QueueOwnershipIO retryIO;
         retryIO.browse = [&] { return foreign; };
-        retryIO.transport = [&] { return transport; };
-        retryIO.queueTransport = "x-rincon-queue:room#0";
         retryIO.playlists = [&] { return backups; };
         retryIO.save = [&](const auto &title) {
-            ++saves; backups.push_back({"SQ:1", title, 1}); return std::string("SQ:1");
+            const auto id = "SQ:" + std::to_string(++saves);
+            backups.push_back({id, title, 1});
+            return id;
         };
         retryIO.log = [](const auto &) {};
         retryIO.prepareTransport = [&] {
             if (++attempts < 3) throw std::runtime_error("switch refused");
-            transport = "x-rincon-queue:room#0";
         };
         retryIO.crossfade = [&] { assert(attempts >= 3); return true; };
         retryIO.setCrossfade = [&](bool) { assert(attempts >= 3); };
@@ -148,21 +136,14 @@ int main() {
             try { retry.acquire("Before YeneY retry"); }
             catch (const std::runtime_error &) { assert(i < 2 && !retry.active()); }
         }
-        assert(saves == 1 && retry.active());
+        assert(saves == 3 && retry.active());
         retry.release(false);
-        // The switch succeeded but foreign entries can remain after a later
-        // admission failure. Do not back up that unchanged queue a second time.
         foreign.uris = {"spotify-item"};
         retry.acquire("Before YeneY later minute");
-        assert(saves == 1 && retry.active());
+        assert(saves == 4 && retry.active());
         retry.release(false);
-        foreign.uris = {"spotify-item"};
-        transport = "x-sonos-vli:spotify-session";
-        retry.acquire("Before YeneY resumed foreign session");
-        assert(saves == 1 && retry.active());
-        retry.release(false);
-        std::cout << "PASS repeated foreign admission: three attempts, one verified backup, settings only after confirmed switch\n";
+        std::cout << "PASS repeated foreign admission: new verified backup each time, settings only after confirmed switch\n";
     }
-    std::cout << "PASS queue ownership: verified backup before mutation, five-prefix retention, foreign "
+    std::cout << "PASS queue ownership: verified backup before mutation, foreign "
                  "entry preservation, crossfade restore, failed save leaves queue intact\n";
 }

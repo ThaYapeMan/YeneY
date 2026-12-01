@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "queue_ownership.h"
 #include <algorithm>
+#include <chrono>
 #include <exception>
 #include <stdexcept>
 namespace upnp {
@@ -18,67 +19,28 @@ bool QueueOwnership::owns(const std::string &uri) const {
     const auto path = scheme == std::string::npos ? 0 : uri.find('/', scheme + 3);
     return path != std::string::npos && uri.compare(path, 10 + session.size(), "/yeney/q/" + session + "/") == 0;
 }
-void QueueOwnership::acquire(const std::string &title, bool deferRetention) {
+void QueueOwnership::acquire(const std::string &title) {
     if (held || restoring)
         throw std::logic_error("queue ownership already held");
-    pendingRetention.clear();
     auto queue = io.browse();
     const bool foreign =
         std::any_of(queue.uris.begin(), queue.uris.end(), [&](const auto &u) { return !owns(u); });
-    if (foreign) {
-        if (title.compare(0, 13, "Before YeneY ") != 0)
-            throw std::invalid_argument("invalid queue backup prefix");
-        const auto transport = io.transport ? io.transport() : std::string();
-        // A partial admission may already have switched transport while the
-        // backed-up queue is still intact. That is the same admission series.
-        const bool sameTransport = !transport.empty() &&
-            (transport == backupTransport || (!backupId.empty() && transport == io.queueTransport));
-        auto existing = sameTransport && queue.uris == backupUris
-                            ? io.playlists() : std::vector<SavedQueue>{};
-        const bool reuse = sameTransport && queue.uris == backupUris &&
-            std::any_of(existing.begin(), existing.end(), [&](const auto &p) {
-                return p.id == backupId && p.title == backupTitle;
-            });
-        auto id = reuse ? backupId : io.save(title);
-        auto saved = io.playlists();
-        auto verified = std::find_if(saved.begin(), saved.end(),
-                                     [&](const auto &p) { return p.id == id && p.title == (reuse ? backupTitle : title); });
-        if (id.empty() || verified == saved.end())
+    if (foreign && title.empty()) {
+        io.log("queue backup skipped reason=setting-off rows=" + std::to_string(queue.uris.size()));
+    } else if (foreign) {
+        const auto started = std::chrono::steady_clock::now();
+        const auto id = io.save(title);
+        const auto answer = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - started).count();
+        const auto saved = io.playlists();
+        if (id.empty() || std::none_of(saved.begin(), saved.end(), [&](const auto &p) {
+                return p.id == id && p.title == title;
+            }))
             throw std::runtime_error("queue-backup-unverified");
-        io.log("queue backup " + std::string(reuse ? "reused " : "") + "id=" + id + " title=" + (reuse ? backupTitle : title));
-        if (!reuse) backupTransport = transport;
-        backupId = id;
-        backupTitle = reuse ? backupTitle : title;
-        backupUris = queue.uris;
-        // Verify identity, not just same-minute title. Sort ties by ID to make
-        // retention deterministic without deleting the newly verified backup.
-        saved.erase(
-            std::remove_if(saved.begin(), saved.end(),
-                           [](const auto &p) { return p.title.compare(0, 13, "Before YeneY ") != 0; }),
-            saved.end());
-        std::stable_sort(saved.begin(), saved.end(), [&](const auto &a, const auto &b) {
-            if (a.id == id)
-                return b.id != id;
-            if (b.id == id)
-                return false;
-            if (a.created != b.created)
-                return a.created > b.created;
-            auto sequence = [](const std::string &id) {
-                const auto colon = id.rfind(':');
-                const auto number = id.substr(colon == std::string::npos ? 0 : colon + 1);
-                if (number.empty() || number.size() > 19 ||
-                    number.find_first_not_of("0123456789") != std::string::npos)
-                    return uint64_t(0);
-                return uint64_t(std::stoull(number));
-            };
-            auto left = sequence(a.id), right = sequence(b.id);
-            return left != right ? left > right : a.id > b.id;
-        });
-        pendingRetention.assign(saved.begin() + std::min(size_t(5), saved.size()), saved.end());
-        if (!deferRetention) pruneBackups();
         auto fresh = io.browse();
         if (fresh.update != queue.update || fresh.uris != queue.uris)
             throw std::runtime_error("queue-changed-during-backup");
+        io.log("queue backup saved id=" + id + " title=" + title + " answer_ms=" + std::to_string(answer));
     }
     if (io.prepareTransport) io.prepareTransport();
     savedCrossfade = io.crossfade();
@@ -89,18 +51,6 @@ void QueueOwnership::acquire(const std::string &title, bool deferRetention) {
     if (!queue.uris.empty())
         io.remove(queue.update, 1, queue.uris.size());
     held = true;
-}
-void QueueOwnership::pruneBackups() {
-    for (const auto &victim : pendingRetention) {
-        const auto fresh = io.playlists();
-        auto verified = std::find_if(fresh.begin(), fresh.end(), [&](const auto &p) {
-            return p.id == victim.id && p.title == victim.title && p.created == victim.created;
-        });
-        if (verified == fresh.end())
-            throw std::runtime_error("queue-backup-identity-changed");
-        io.deletePlaylist(victim.id);
-    }
-    pendingRetention.clear();
 }
 void QueueOwnership::release(bool cleanup, std::function<bool(const std::string &)> cleanupOwns, bool stop) noexcept {
     const bool removeOwned = held, restore = restoring, crossfade = savedCrossfade;

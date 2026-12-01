@@ -52,22 +52,10 @@ void QueueRoom::Impl::fastPoll() {
 }
 upnp::QueueOwnershipIO QueueRoom::Impl::ownershipIO() {
     upnp::QueueOwnershipIO io;
-    io.queueTransport = "x-rincon-queue:" + room.uuid + "#0";
     io.browse = [this] { return coordinator.browse(); };
     io.owned = [this](const auto &uri) { return owned.count(uri) != 0; };
     io.playlists = [this] { return coordinator.playlists(); };
     io.save = [this](const auto &title) { return actions.save(title).response.value("AssignedObjectID"); };
-    io.deletePlaylist = [this](const auto &id) {
-        if (speaker->speaker().coordinator != room.name) {
-            coordinator.invalidateIdentity();
-            logQueue("backup retention deferred reason=ownership-changed");
-            return;
-        }
-        coordinator.destroyPlaylist(id);
-    };
-    io.transport = [this] {
-        return coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response.value("CurrentURI");
-    };
     io.prepareTransport = [this] {
         const auto ownQueue = "x-rincon-queue:" + room.uuid + "#0";
         const bool switched = coordinator.read([&] {
@@ -466,13 +454,18 @@ void QueueRoom::Impl::append() {
             remote[record.source.occurrence] = false;
         }
         if (!ownership.active()) {
-            auto now = std::time(nullptr);
-            std::tm tm{};
-            localtime_r(&now, &tm);
-            char title[64];
-            std::strftime(title, sizeof title, "Before YeneY %Y-%m-%d %H:%M", &tm);
+            std::string title;
+            if (backup.enabled) {
+                auto now = std::time(nullptr);
+                std::tm tm{};
+                char timestamp[32];
+                if (!localtime_r(&now, &tm) ||
+                    !std::strftime(timestamp, sizeof timestamp, "%Y-%m-%d %H:%M", &tm))
+                    throw std::runtime_error("queue-backup-time-unavailable");
+                title = "Before YeneY (" + room.name + ") " + timestamp;
+            }
             queueSelectedForAdmission = false;
-            ownership.acquire(title, true);
+            ownership.acquire(title);
             logQueue("ownership acquired");
             publish();
         }
@@ -601,9 +594,6 @@ void QueueRoom::Impl::append() {
             waitingForPlay = true;
             fastPoll();
             started = true;
-            // Retention is maintenance, after the renderer can begin fetching
-            // PCM. Finish it here so later navigation never inherits its RPCs.
-            ownership.pruneBackups();
         }
     }
 }

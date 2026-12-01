@@ -167,6 +167,9 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
         if (remotePlaybackSource(track.id, track.remote, track.url) && track.finiteRemote())
             queue.estimate(id, track.duration, track.startOffsetMs);
     };
+    logQueue(std::string(backup.source) == "invalid"
+        ? "WARNING invalid YENEY_QUEUE_BACKUP; using 1 source=invalid"
+        : "YENEY_QUEUE_BACKUP=" + std::to_string(backup.enabled) + " source=" + backup.source);
     logQueue("settings poll_ms=" + std::to_string(pollMs));
     queue.useSpeakerClock();
     queue.windowRetention(queue_audio::QueueWindow::historyCount, queue_audio::QueueWindow::upcomingCount, true);

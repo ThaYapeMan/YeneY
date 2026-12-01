@@ -250,7 +250,7 @@ class CLI(socketserver.ThreadingTCPServer):
     def close(self): self.shutdown();self.server_close();self.worker.join()
 
 class Binary:
-    def __init__(self, codec='f', rates=(44100,)*4, fade=False, binary=None, slow=False, initial_stop=False, fail_add=False, albums=None, expected_albums=None, stopped_play=False, seconds=24, resume_restart=False, resume_changed=False, partial_source=False, grouped=False, member=False, mode="queue", consume_stream=False, remote_sources=False, remote_duration=0, titles=None, queue_title_prefix=None, initial_foreign=None, crossfade_fault=None, crossfade_race=False, player_options=(), queue_disk_mib=64, partial_bytes=14000, legacy_queue_urls=False):
+    def __init__(self, codec='f', rates=(44100,)*4, fade=False, binary=None, slow=False, initial_stop=False, fail_add=False, albums=None, expected_albums=None, stopped_play=False, seconds=24, resume_restart=False, resume_changed=False, partial_source=False, grouped=False, member=False, mode="queue", consume_stream=False, remote_sources=False, remote_duration=0, titles=None, queue_title_prefix=None, initial_foreign=None, crossfade_fault=None, crossfade_race=False, player_options=(), queue_disk_mib=64, partial_bytes=14000, legacy_queue_urls=False, room="Study", backup=None, backup_config=None, configure_speaker=None):
         self.titles=titles or [f'Title & {i}' for i in range(len(rates))]
         self.remote_sources=remote_sources
         self.remote_duration=remote_duration
@@ -261,6 +261,8 @@ class Binary:
         self.tmp=tempfile.TemporaryDirectory(prefix='yeney-binary-');self.base=Path(self.tmp.name)
         # Coordinator initialization is reused, but bind the production Sonos port.
         self.sonos=Coordinator(('127.0.0.1',1400),Device)
+        self.sonos.room_name = room
+        self.sonos.require_backup = backup == "1"
         self.sonos.legacy_queue_urls=legacy_queue_urls
         if initial_foreign:
             self.sonos.uri=initial_foreign
@@ -275,12 +277,20 @@ class Binary:
         self.sonos.fail_add=fail_add
         self.sonos.follow_controls=True
         self.sonos.expected_albums=self.albums if expected_albums is None else expected_albums
+        if configure_speaker:
+            configure_speaker(self.sonos)
         self.cli=CLI(self);self.lms=LMS();self.log=open(self.base/'bridge.log','w')
         env=dict(os.environ,YENEY_PLAYBACK_MODE=mode,YENEY_POLL='events',YENEY_QUEUE_DISK_MIB=str(queue_disk_mib),STATE_DIRECTORY=str(self.base))
         if not remote_sources:
             # Local fixture positions can cross a row faster than real time.
             env.setdefault('YENEY_QUEUE_PACING', 'off')
-        self.proc=subprocess.Popen([str(binary or ROOT/'yeney'),'--room=Study','--ip=127.0.0.1',
+        if backup is not None:
+            env['YENEY_QUEUE_BACKUP'] = backup
+        if backup_config is not None:
+            config = self.base/'config'
+            config.write_text(backup_config)
+            env['YENEY_CONFIG'] = str(config)
+        self.proc=subprocess.Popen([str(binary or ROOT/'yeney'),'--room='+room,'--ip=127.0.0.1',
                                    '--server=127.0.0.1:'+str(self.lms.listener.getsockname()[1])]+list(player_options),stdout=self.log,stderr=self.log,env=env)
         try:
             hello=self.lms.accept()

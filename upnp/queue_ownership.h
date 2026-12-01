@@ -14,13 +14,10 @@ struct SavedQueue {
     uint64_t created = 0;
 };
 struct QueueOwnershipIO {
-    std::string queueTransport;
     std::function<QueueSnapshot()> browse;
     std::function<bool(const std::string &)> owned; // optional exact room-controller identity
     std::function<std::vector<SavedQueue>()> playlists;
     std::function<std::string(const std::string &)> save;
-    std::function<void(const std::string &)> deletePlaylist;
-    std::function<std::string()> transport;
     std::function<void()> prepareTransport;
     std::function<bool()> crossfade;
     std::function<void(bool)> setCrossfade;
@@ -33,16 +30,14 @@ struct QueueOwnershipIO {
 // cleanup at the first failure, without retries against an old ordinal snapshot.
 class QueueOwnership {
     QueueOwnershipIO io;
-    std::string session, backupTransport, backupId, backupTitle;
-    std::vector<std::string> backupUris;
+    std::string session;
     bool held = false, restoring = false, savedCrossfade = false;
-    std::vector<SavedQueue> pendingRetention;
     bool owns(const std::string &) const;
 
 public:
     QueueOwnership(QueueOwnershipIO, std::string session);
-    void acquire(const std::string &backupTitle, bool deferRetention = false);
-    void pruneBackups();
+    // An empty title disables playlist backup.
+    void acquire(const std::string &backupTitle);
     void release(bool cleanup = true, std::function<bool(const std::string &)> cleanupOwns = {}, bool stop = false) noexcept;
     bool active() const { return held; }
 };

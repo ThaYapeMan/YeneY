@@ -402,7 +402,7 @@ class Handler(BaseHTTPRequestHandler):
             if s.grouped and int(s.grouped)>1:
                 other += '<ZoneGroupMember UUID="RINCON_SECOND" ZoneName="Second" Location="http://127.0.0.1:'+str(s.server_port)+'/description.xml"/>'
             topology = ('<ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="'+getattr(s,'coordinator_uuid','RINCON_TEST')+'" ID="test">'
-                        '<ZoneGroupMember UUID="RINCON_TEST" ZoneName="Study" Location="http://127.0.0.1:'+str(s.server_port)+
+                        '<ZoneGroupMember UUID="RINCON_TEST" ZoneName='+quoteattr(getattr(s, 'room_name', 'Study'))+' Location="http://127.0.0.1:'+str(s.server_port)+
                         '/description.xml"/>'+other+'</ZoneGroup></ZoneGroups></ZoneGroupState>')
             return {'ZoneGroupState': topology}, None
         if action == 'Browse':
@@ -449,12 +449,12 @@ class Handler(BaseHTTPRequestHandler):
                 return {}, '712'
             if s.uri.startswith('x-sonos-vli:'): return {}, '712'
             if getattr(s, 'crossfade_fault', None): return {}, s.crossfade_fault
-            assert s.verified_save
+            assert not getattr(s, 'require_backup', False) or s.verified_save
             if not s.ignore_crossfade: s.crossfade = a['CrossfadeMode'] == '1'
             return {}, None
         if action == 'RemoveTrackRangeFromQueue':
             if int(a['UpdateID']) != s.update: return {}, '803'
-            assert s.verified_save
+            assert not getattr(s, 'require_backup', False) or s.verified_save
             first, count = int(a['StartingIndex'])-1, int(a['NumberOfTracks'])
             del s.items[first:first+count]; s.update += 1
             s.renumber_current()

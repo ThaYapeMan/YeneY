@@ -67,6 +67,5 @@ public:
     void invalidateIdentity() { identityConfirmed = reuseIdentity = false; }
     QueueSnapshot browse();
     std::vector<SavedQueue> playlists();
-    void destroyPlaylist(const std::string &id);
 };
 } // namespace upnp
