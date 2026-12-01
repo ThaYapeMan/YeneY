@@ -334,27 +334,7 @@ void QueueRoom::Impl::reconcileWindow() {
                     " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *rowOwner.replacementReason(navigationToken));
         }
     }
-    auto superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
-    const auto fallbackStillSelected = [&](const std::string &replacementUri) {
-        if (!speakerSelection || !rejection) return true;
-        // The app can move again while the replacement is being prepared.
-        // Read its URI here because an insertion can renumber the selected row.
-        const auto stamp = std::chrono::steady_clock::now();
-        const auto position = actions.position().response;
-        const auto evidence = speakerChanges->poll(stamp,
-            {{"CurrentTrack", position.value("Track")}, {"CurrentTrackURI", position.value("TrackURI")},
-             {"RelativeTimePosition", position.value("RelTime")}});
-        const auto &uri = evidence.at("CurrentTrackURI");
-        const auto previous = std::find_if(before.begin(), before.end(), [&](const auto &parent) {
-            return parent.token == navigationToken &&
-                std::find(parent.uris.begin(), parent.uris.end(), uri) != parent.uris.end();
-        });
-        if (uri == replacementUri || previous != before.end()) return true;
-        logQueue("window switch skipped lms_index=" + std::to_string(audible->index) +
-                 " reason=speaker-navigation");
-        superseded = true;
-        return false;
-    };
+    const auto superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
     if (lmsNavigation) {
         const auto outgoing = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
             return entry.stream == current;
@@ -364,7 +344,7 @@ void QueueRoom::Impl::reconcileWindow() {
             return entry.uri == target.uri;
         });
         if (!superseded && !rewindEcho && outgoing != items.end() && outgoing->originMs && ready != items.end() &&
-            outgoing->uri != target.uri && fallbackStillSelected(target.uri)) {
+            outgoing->uri != target.uri) {
             // Move once to the declared target before retiring the outgoing
             // seek suffix. History must already be safe when this move commits.
             actions.seekTrack(unsigned(ready - items.begin()) + 1);
@@ -539,7 +519,7 @@ void QueueRoom::Impl::reconcileWindow() {
                     if (after.update == update) throw std::runtime_error("queue window insertion unconfirmed");
                     update = after.update;
                 }
-                if (!rewindEcho && fallbackStillSelected(target->uris.front())) {
+                if (!rewindEcho) {
                     // The speaker's queue already includes the target, while
                     // items still describes the outgoing row at this ordinal.
                     speakerChanges->expectTrack(audible->index, navigationToken, target->uris.front(),
@@ -628,8 +608,6 @@ void QueueRoom::Impl::reconcileWindow() {
             return entry.stream == navigationItem->stream;
         });
         if (target == items.end()) throw std::logic_error("navigation target missing");
-        if (!superseded && !selectedTarget && !rewindEcho)
-            fallbackStillSelected(target->uri);
         if (!superseded) {
             current = target->stream;
             const auto selection = rowOwner.selectionAt(audible->index);
