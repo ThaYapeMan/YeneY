@@ -997,6 +997,7 @@ class Questions:
         self.speaker = speaker
         self.records = records
         self.scale = clock_scale
+        self.ready = threading.Event()
         self.done = threading.Event()
         self.pending = {}
         self.failure = None
@@ -1004,6 +1005,13 @@ class Questions:
     def __enter__(self):
         self.owner = threading.Thread(target=self.run, daemon=True)
         self.owner.start()
+        try:
+            self.ready.wait()
+            self.check()
+        except BaseException:
+            self.done.set()
+            self.owner.join()
+            raise
         return self
 
     def __exit__(self, exc_type, *_):
@@ -1027,6 +1035,7 @@ class Questions:
                     for namespace in ('playback:1', 'playbackMetadata:1'):
                         ws.send(json.dumps([dict(namespace=namespace, command='subscribe', cmdId=namespace,
                                                  groupId=ws.group, householdId=ws.household), {}]).encode())
+                    self.ready.set()
                     self.read(ws, pool)
                 finally:
                     ws.close()
@@ -1036,6 +1045,8 @@ class Questions:
                                      stack=traceback.format_exc())
                     self.failure = exc
                     self.done.set()
+            finally:
+                self.ready.set()
 
     def result(self, protocol, sent, received=None, pos=None, item='', state='', error=''):
         elapsed = None if received is None else received - sent
