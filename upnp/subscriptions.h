@@ -113,7 +113,10 @@ private:
             if (stopping || slot.host != desired[serviceIndex(event.service)] || slot.sid.empty() || slot.sid != event.sid || StateClock::now() >= slot.schedule.expires) return false;
             if (slot.first) {
                 slot.first = false;
-                printf("yeney: first NOTIFY %s body=%s\n", serviceName(event.service), logValue(event.body).c_str());
+                if (event.service == Service::AVTransport)
+                    printf("yeney: first NOTIFY AVTransport bytes=%zu\n", event.body.size());
+                else
+                    printf("yeney: first NOTIFY %s body=%s\n", serviceName(event.service), logValue(event.body).c_str());
             }
         }
         return handler(event);

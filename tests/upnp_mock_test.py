@@ -354,6 +354,8 @@ def event_run(mode, command):
                 assert server.counts['GetZoneGroupState'] == 2, server.counts
                 assert server.counts['GetVolume'] == 1 if mode == 'events' else server.counts['GetVolume'] >= 3
                 assert result.stdout.count('yeney: first NOTIFY') == len(server.services)
+                assert 'yeney: first NOTIFY AVTransport bytes=' in result.stdout
+                assert 'yeney: first NOTIFY AVTransport body=' not in result.stdout
                 assert 'yeney: monitor events' in result.stdout if mode == 'events' else 'yeney: monitor polling RenderingControl reason=HTTP-503' in result.stdout
                 assert len(server.unsubscriptions) == len(server.services)
             elif mode == 'lifecycle':

@@ -333,8 +333,9 @@ one second, then every five seconds. Each renewal checks the local address towar
 the speaker; an address change creates a new subscription. Coordinator changes
 move only AVTransport. The listener shares the HTTP stream port on `0.0.0.0`, selecting the first
 available port from 1400 through 1409. Use the stream URL port for packet captures.
-The first NOTIFY body after each subscription or renewal is logged per service,
-on one line, truncated to 4 KB, to collect real device fixtures.
+The first NOTIFY after each subscription or renewal is logged per service.
+For AVTransport the log records the body size to keep source tokens out of the
+journal. Other services log the body on one line, truncated to 4 KB.
 
 With all three subscriptions active, the YeneY layer polls only position while PLAYING or
 TRANSITIONING (at most once per second), plus a transport sanity check every
