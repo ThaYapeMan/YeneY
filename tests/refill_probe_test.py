@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Loopback exercise of the refill probe, including its cleanup paths."""
 import contextlib
+import errno
 import hashlib
 import json
 import io
@@ -535,7 +536,7 @@ def check_named_waits(work):
             raise AssertionError('speaker timeout did not surface')
 
 
-def run():
+def run(transport_fault=None):
     check_millisecond_figures()
     check_prediction()
     check_seek_verdict()
@@ -605,6 +606,9 @@ def run():
                 assert new().check('test-unit') == 1
                 renderer.crossfade = False
                 assert not renderer.mode_changes
+                if transport_fault:
+                    exercise_transport_fault(experiment, api, work, transport_fault)
+                    return
                 experiment.run('test-unit')
                 assert renderer.play_mode == 'SHUFFLE' and renderer.mode_changes == ['NORMAL', 'SHUFFLE']
                 assert len(experiment.results) == 11 and all('error' not in row for row in experiment.results), experiment.results
@@ -654,6 +658,57 @@ def run():
             api.close()
             renderer.close()
     print('PASS refill probe')
+
+
+def exercise_transport_fault(experiment, api, work, fault):
+    connect = experiment.speaker.socket
+    phase = 0
+
+    def connect_with_fault():
+        nonlocal phase
+        ws = connect()
+        recv = ws.socket.recv
+
+        def receive(size):
+            nonlocal phase
+            if phase == 1:
+                phase = 2
+                raise BlockingIOError(errno.EAGAIN, 'Resource temporarily unavailable')
+            if phase == 0 and size > 1 and len(api.commands) >= 20:
+                if fault == 'retry':
+                    phase = 1
+                    return recv(1)
+                phase = 2
+                api.disconnect()
+            return recv(size)
+
+        ws.socket.recv = receive
+        return ws
+
+    with mock.patch.object(experiment.speaker, 'socket', connect_with_fault):
+        if fault == 'retry':
+            experiment.run('test-unit')
+            experiment.archive(work / 'retry.tar.gz')
+            assert phase == 2, 'retryable read error was never injected'
+            assert len(experiment.results) == 11 and all(
+                'start_advancing_ms' in row and 'join_gap_ms' in row
+                for row in experiment.results), experiment.results
+            print('PASS retryable WebSocket read after a partial frame read preserves all 11 cases')
+        else:
+            try:
+                experiment.run('test-unit')
+            except EOFError as exc:
+                assert str(exc) == 'WebSocket closed', str(exc)
+            else:
+                raise AssertionError('the probe continued after the speaker closed the WebSocket')
+            path = work / 'close.tar.gz'
+            experiment.archive(path)
+            assert phase == 2 and len(experiment.results) == 1, experiment.results
+            with tarfile.open(path) as archive:
+                rows = [json.loads(line) for line in archive.extractfile('speaker.jsonl')]
+            assert any(row.get('error') == 'WebSocket closed' and
+                       'EOFError: WebSocket closed' in row.get('stack', '') for row in rows), rows
+            print('PASS speaker WebSocket close aborts the first case and archives the transport traceback')
 
 
 LISTEN_CHECKSUMS = {
@@ -1069,6 +1124,8 @@ if __name__ == '__main__':
 
     if sys.argv[1:] == ['--field-joins']:
         check_field_joins()
+    elif sys.argv[1:] in (['--transport-retry'], ['--transport-close']):
+        run(sys.argv[1].removeprefix('--transport-'))
     elif sys.argv[1:2] == ['--probe05']:
         for test in sys.argv[2:]:
             with tempfile.TemporaryDirectory() as directory:

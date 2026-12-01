@@ -21,6 +21,7 @@ import select
 import secrets
 import signal
 import shutil
+import ssl
 import socket
 import statistics
 import struct
@@ -29,6 +30,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import traceback
 import xml.etree.ElementTree as ET
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urljoin, urlsplit
@@ -997,39 +999,43 @@ class Questions:
         self.scale = clock_scale
         self.done = threading.Event()
         self.pending = {}
-        self.lock = threading.Lock()
-        self.ws = speaker.socket()
+        self.failure = None
 
     def __enter__(self):
-        self.ws.socket.settimeout(3)
-        self.send_lock = threading.Lock()
-        send = self.ws.send
-
-        def serialized_send(*args):
-            with self.send_lock:
-                return send(*args)
-
-        self.ws.send = serialized_send
-        for namespace in ('playback:1', 'playbackMetadata:1'):
-            self.ws.send(json.dumps([dict(namespace=namespace, command='subscribe', cmdId=namespace,
-                                          groupId=self.ws.group, householdId=self.ws.household), {}]).encode())
-        self.reader = threading.Thread(target=self.read, daemon=True)
-        self.scheduler = threading.Thread(target=self.schedule, daemon=True)
-        self.reader.start()
-        self.scheduler.start()
+        self.owner = threading.Thread(target=self.run, daemon=True)
+        self.owner.start()
         return self
 
-    def __exit__(self, *_):
+    def __exit__(self, exc_type, *_):
         self.done.set()
-        with contextlib.suppress(OSError):
-            self.ws.socket.shutdown(socket.SHUT_RDWR)
-        self.scheduler.join()
-        self.reader.join()
-        self.ws.close()
-        with self.lock:
-            for sent in self.pending.values():
-                self.result('websocket', sent, error='unanswered')
-            self.pending.clear()
+        self.owner.join()
+        for sent in self.pending.values():
+            self.result('websocket', sent, error='unanswered')
+        self.pending.clear()
+        if exc_type is None:
+            self.check()
+
+    def check(self):
+        if self.failure is not None:
+            raise self.failure
+
+    def run(self):
+        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+            try:
+                ws = self.speaker.socket()
+                try:
+                    for namespace in ('playback:1', 'playbackMetadata:1'):
+                        ws.send(json.dumps([dict(namespace=namespace, command='subscribe', cmdId=namespace,
+                                                 groupId=ws.group, householdId=ws.household), {}]).encode())
+                    self.read(ws, pool)
+                finally:
+                    ws.close()
+            except Exception as exc:
+                if not self.done.is_set():
+                    self.records.add('speaker', protocol='websocket', error=str(exc),
+                                     stack=traceback.format_exc())
+                    self.failure = exc
+                    self.done.set()
 
     def result(self, protocol, sent, received=None, pos=None, item='', state='', error=''):
         elapsed = None if received is None else received - sent
@@ -1038,32 +1044,87 @@ class Questions:
                          latency_ms=None if elapsed is None or elapsed > 2 else elapsed * 1000,
                          position_s=pos, item=item, state=state, error=error)
 
-    def read(self):
-        try:
-            while not self.done.is_set():
-                raw = self.ws.receive()
-                self.records.add('speaker', protocol='websocket', raw=raw)
-                if not isinstance(raw, list) or len(raw) != 2 or not all(isinstance(part, dict) for part in raw):
-                    continue
-                header, body = raw
-                with self.lock:
-                    sent = self.pending.pop(str(header.get('cmdId')), None)
-                    if sent is None:
+    def read(self, ws, pool):
+        start = time.monotonic()
+        serial = 0
+        futures = set()
+
+        def read_exact(size):
+            nonlocal serial, futures
+            out = bytearray()
+            deadline = time.monotonic() + 3
+            want_write = False
+            while len(out) < size:
+                if self.done.is_set():
+                    raise EOFError('WebSocket measurement ended')
+                now = time.monotonic()
+                remaining = deadline - now
+                if remaining <= 0:
+                    raise TimeoutError('timed out after 3 s waiting for a speaker websocket message')
+                due = start + serial * self.scale / 4
+                if now >= due and not want_write:
+                    serial += 1
+                    self.ask(ws, str(serial), now)
+                    if serial % 2:
+                        futures = {future for future in futures if not future.done()}
+                        if len(futures) < 8:
+                            futures.add(pool.submit(self.soap_position, now))
+                        else:
+                            self.result('UPnP', now, error='previous questions still pending')
+                    due = start + serial * self.scale / 4
+                if want_write:
+                    if not select.select([], [ws.socket], [], remaining)[1]:
                         continue
-                    try:
-                        pos = float(body.get('positionMillis')) / 1000
-                        if not math.isfinite(pos) or pos < 0:
-                            pos = None
-                    except (ValueError, TypeError):
-                        pos = None
-                    error = body.get('errorCode') or ('error' if ws_error(raw) else '')
-                    self.result('websocket', sent, time.monotonic(), pos, body.get('itemId', ''),
-                                body.get('playbackState', ''), error)
-        except Exception as exc:
-            if not self.done.is_set():
-                error = ('timed out after 3 s waiting for a speaker websocket message'
-                         if isinstance(exc, TimeoutError) else str(exc))
-                self.records.add('speaker', protocol='websocket', error=error)
+                elif not ws.socket.pending() and not select.select(
+                        [ws.socket], [], [], max(0, min(remaining, due - now)))[0]:
+                    continue
+                try:
+                    data = ws.socket.recv(size - len(out))
+                except ssl.SSLWantWriteError:
+                    want_write = True
+                    continue
+                except (BlockingIOError, InterruptedError, ssl.SSLWantReadError):
+                    want_write = False
+                    continue
+                if not data:
+                    raise EOFError('WebSocket closed')
+                out.extend(data)
+                deadline = time.monotonic() + 3
+                want_write = False
+            return bytes(out)
+
+        # The frame decoder calls this for its header, length and payload.
+        # Retrying here retains both partial reads and the decoder's frame state.
+        ws.read = read_exact
+        while not self.done.is_set():
+            raw = ws.receive()
+            self.records.add('speaker', protocol='websocket', raw=raw)
+            if not isinstance(raw, list) or len(raw) != 2 or not all(isinstance(part, dict) for part in raw):
+                continue
+            header, body = raw
+            sent = self.pending.pop(str(header.get('cmdId')), None)
+            if sent is None:
+                continue
+            try:
+                pos = float(body.get('positionMillis')) / 1000
+                if not math.isfinite(pos) or pos < 0:
+                    pos = None
+            except (ValueError, TypeError):
+                pos = None
+            error = body.get('errorCode') or ('error' if ws_error(raw) else '')
+            self.result('websocket', sent, time.monotonic(), pos, body.get('itemId', ''),
+                        body.get('playbackState', ''), error)
+
+    def ask(self, ws, cid, sent):
+        for key, old in list(self.pending.items()):
+            if sent - old >= 2:
+                self.result('websocket', old, error=(
+                    'timed out after 2 s waiting for speaker websocket playback status'))
+                del self.pending[key]
+        self.pending[cid] = sent
+        header = dict(namespace='playback:1', command='getPlaybackStatus', cmdId=cid,
+                      groupId=ws.group, householdId=ws.household)
+        ws.send(json.dumps([header, {}]).encode())
 
     def soap_position(self, sent):
         try:
@@ -1073,43 +1134,6 @@ class Questions:
             self.result('UPnP', sent, received, position(data.get('RelTime')), data.get('TrackURI', ''))
         except Exception as exc:
             self.result('UPnP', sent, error=str(exc))
-
-    def schedule(self):
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
-            start = time.monotonic()
-            serial = 0
-            futures = set()
-            while not self.done.is_set():
-                due = start + serial * self.scale / 4
-                if self.done.wait(max(0, due - time.monotonic())):
-                    break
-                sent = time.monotonic()
-                serial += 1
-                cid = str(serial)
-                with self.lock:
-                    for key, old in list(self.pending.items()):
-                        if sent - old >= 2:
-                            self.result('websocket', old, error=(
-                                'timed out after 2 s waiting for speaker websocket playback status'))
-                            del self.pending[key]
-                    self.pending[cid] = sent
-                try:
-                    header = dict(namespace='playback:1', command='getPlaybackStatus', cmdId=cid,
-                                  groupId=self.ws.group, householdId=self.ws.household)
-                    self.ws.send(json.dumps([header, {}]).encode())
-                except OSError as exc:
-                    with self.lock:
-                        self.pending.pop(cid, None)
-                        error = ('timed out after 3 s waiting to send speaker websocket playback status'
-                                 if isinstance(exc, TimeoutError) else 'connection closed')
-                        self.result('websocket', sent, error=error)
-                if serial % 2:
-                    futures = {future for future in futures if not future.done()}
-                    if len(futures) < 8:
-                        futures.add(pool.submit(self.soap_position, sent))
-                    else:
-                        self.result('UPnP', sent, error='previous questions still pending')
-
 
 def track(host, port, track_id, path, log=lambda message: print(message, flush=True)):
     limit = 120
@@ -1282,6 +1306,7 @@ class Experiment:
     def __init__(self, args, work, speaker, records, scale=1, lms_port=9000, minimum=180):
         self.args = args
         self.work = work
+        self.poller = None
         self.speaker = speaker
         self.records = records
         self.scale = scale
@@ -1425,10 +1450,17 @@ class Experiment:
         return state, data.get('CurrentTransportStatus', '')
 
     def t(self):
+        if self.poller is not None:
+            self.poller.check()
         return time.monotonic() - self.records.clock
 
     def wait(self, since, seconds):
-        time.sleep(max(0, since + seconds * self.scale - self.t()))
+        remaining = max(0, since + seconds * self.scale - self.t())
+        if self.poller is None:
+            time.sleep(remaining)
+        else:
+            self.poller.done.wait(remaining)
+            self.poller.check()
 
     def questions(self, since, until, protocol=None):
         return [row for row in list(self.records.rows) if row['kind'] == 'questions'
@@ -2032,6 +2064,16 @@ class Experiment:
         return '\n'.join([*table, closing]) + '\n'
 
     def run(self, name):
+        try:
+            self.run_cases(name)
+        except Exception:
+            if self.poller is not None:
+                self.poller.check()
+            raise
+        finally:
+            self.poller = None
+
+    def run_cases(self, name):
         if self.listen_set or self.mix_set:
             count = len(self.args.cases) * self.args.repeats
             seconds = (sum(MIX_ACTIONS[MIX_CASES[case][0]][1] + 10 for case in self.args.cases)
@@ -2081,9 +2123,10 @@ class Experiment:
                     count = len(self.args.cases) * self.args.repeats
                     if not (self.seek_set or self.listen_set or self.mix_set):
                         self.records.log(f'{count} cases, expected duration about {count * 145 / 60:.0f} min')
-                    with Questions(self.speaker, self.records, self.scale):
+                    with Questions(self.speaker, self.records, self.scale) as self.poller:
                         for repeat in range(1, self.args.repeats + 1):
                             for case in self.args.cases:
+                                self.poller.check()
                                 result = dict(case=case, repeat=repeat)
                                 self.results.append(result)
                                 if not (self.listen_set or self.mix_set):
@@ -2097,14 +2140,18 @@ class Experiment:
                                         self.mix(result, count)
                                     else:
                                         self.measure(result)
+                                    self.poller.check()
                                 except Exception as exc:
+                                    if self.poller.failure is not None:
+                                        result['error'] = error_text(self.poller.failure)
+                                        self.poller.check()
                                     result['error'] = error_text(exc)
                                     if self.listen_set or self.mix_set:
                                         raise
                                     self.records.log(f'{case}: FAIL {result["error"]}')
                                 finally:
                                     if self.measurements and self.measurements[-1]['result'] is result:
-                                        self.measurements[-1]['end'] = self.t()
+                                        self.measurements[-1]['end'] = time.monotonic() - self.records.clock
                                     self.reset(source)
                 finally:
                     self.server.closing.set()
