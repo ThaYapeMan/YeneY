@@ -9,6 +9,7 @@
 #include "queue_uri_log.h"
 #include "podcast_settings.h"
 #include "queue_backup.h"
+#include "converted_join.h"
 #include <mutex>
 #include <sstream>
 #include <string>
@@ -23,6 +24,7 @@ struct ModeStatus {
     std::string positionLink = "unavailable";
     std::optional<double> positionPrecisionMs, positionLastTrustedAnswer;
     QueueBackupSetting queueBackup;
+    ConvertedJoinSetting convertedJoin;
     bool owned = false;
     uint64_t occurrence = 0;
     uint64_t speakerSilentMs = 0;
@@ -75,7 +77,9 @@ public:
             << ",\"lms_volume_source\":" << q(volume.source) << ",\"volume_max\":" << volume.maximum;
         if (v.active == "queue")
             out << ",\"queue_backup\":" << (v.queueBackup.enabled ? 1 : 0)
-                << ",\"queue_backup_source\":" << q(v.queueBackup.source);
+                << ",\"queue_backup_source\":" << q(v.queueBackup.source)
+                << ",\"converted_join\":" << q(v.convertedJoin.name())
+                << ",\"converted_join_source\":" << q(v.convertedJoin.source);
         for (const auto &setting : roomPodcastSettings())
             out << "," << q(setting.key) << ":" << q(setting.enabled ? "yes" : "no")
                 << "," << q(std::string(setting.key)+"_source") << ":" << q(setting.source);

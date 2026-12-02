@@ -245,6 +245,9 @@ feed menu name and settings; omit source URLs, tokens and descriptions.
   single speaker switch. Seek-partial history uses a deferred frame-zero route;
   it never serves its old seek position on Back. Pairing failure must not stop
   the room or drop HTTP. Each navigation logs paired or re-produced with a reason.
+  For converted followers, `separate` produces the same frame-zero PCM
+  regardless of predecessor or successor. In `exact`, inherited history and
+  phase can cause PCM verification to reject a fresh rendition.
 
 - I4: A seek never replaces a queue row whose immutable WAV holds the seek point.
   The renderer seeks inside that WAV; the new LMS producer attaches at its true
@@ -420,9 +423,12 @@ so the first row's frame-zero conversion prefix remains unchanged on Back.
 
 Publish known relay-source classification at producer admission, including
 producers paired to retained rows. A paired producer bypasses append's new-row
-path; leaving it unknown incorrectly applies the core's remote lookahead delay
-to a local converted file and can withhold the successor needed for its final
-FIR frames. Explicit finite-remote played-end rules remain unchanged.
+path. Leaving the classification unknown incorrectly applies the core's remote
+successor delay to a local file. With `YENEY_CONVERTED_JOIN=exact` that delay can
+also withhold the successor needed for the final FIR frames of a converted
+track. With `separate`, the default, each converted track starts at phase zero
+with empty filter history and pads its end without requesting successor
+samples. Explicit finite-remote played-end rules remain unchanged.
 
 Admission fences cannot make LMS's shared `/stream.mp3?player=...` endpoint
 immutable: LMS can switch sources after a metadata read and before the old

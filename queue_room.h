@@ -22,6 +22,7 @@ public:
     void command(const yeney::Command &);
     void refusePlayback(bool member);
     bool queueActive() const;
+    bool joinConvertedTracks() const;
     int streamMetadataIndex() const;
     bool remoteSource(uint64_t occurrence) const;
     bool deferStart();

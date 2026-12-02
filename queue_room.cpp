@@ -170,6 +170,8 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
     logQueue(std::string(backup.source) == "invalid"
         ? "WARNING invalid YENEY_QUEUE_BACKUP; using 1 source=invalid"
         : "YENEY_QUEUE_BACKUP=" + std::to_string(backup.enabled) + " source=" + backup.source);
+    logQueue(std::string(convertedJoin.invalid ? "WARNING invalid value; using " : "") +
+             "YENEY_CONVERTED_JOIN=" + convertedJoin.name() + " source=" + convertedJoin.source);
     logQueue("settings poll_ms=" + std::to_string(pollMs));
     queue.useSpeakerClock();
     queue.windowRetention(queue_audio::QueueWindow::historyCount, queue_audio::QueueWindow::upcomingCount, true);
@@ -241,6 +243,7 @@ void QueueRoom::refusePlayback(bool member) {
     impl->changed.notify_all();
 }
 bool QueueRoom::queueActive() const { return impl->paths.isRelay(); }
+bool QueueRoom::joinConvertedTracks() const { return impl->convertedJoin.exact; }
 int QueueRoom::streamMetadataIndex() const { return impl->metadataIndex; }
 bool QueueRoom::deferStart() { return impl->selectionDeferred; }
 std::unique_ptr<yeney::Decoder> QueueRoom::decoder(const yeney::DecoderConfig &config) {
@@ -310,6 +313,7 @@ void runQueueCoreClient(const char *server, const uint8_t *mac, const char *name
     };
     std::copy(mac, mac + 6, config.mac.begin());
     config.startOnSubmit = true;
+    config.joinConvertedTracks = room.joinConvertedTracks();
     config.observeCommand = [&room](const auto &c) { room.command(c); };
     config.deferQueueStart = [&room] { return room.deferStart(); };
     config.decoderFactory = [&room](const auto &c) { return room.decoder(c); };

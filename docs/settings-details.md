@@ -250,6 +250,41 @@ verify the save, it leaves the queue in place. Automatic removal of older
 backups is pending, so multiple backups can accumulate. YeneY leaves
 playlists made by earlier builds in place.
 
+## Converted tracks
+
+Set `YENEY_CONVERTED_JOIN=exact` in `/etc/yeney/config` for all rooms, or
+`room.Sonos Port.YENEY_CONVERTED_JOIN=exact` for Sonos Port. On startup the
+room checks its process environment first, then its room setting, then the
+global setting. The default is `separate`. An invalid value logs one warning
+and uses the default. Restart the room after changing the setting.
+
+The default changed to `separate` in this build. It applies when a queue
+track is converted from 88.2 or 176.4 kHz to 44.1 kHz, or from 96 or 192 kHz
+to 48 kHz. Each track starts its own sample grid and finishes once its own
+audio is converted. This gives the same audio when navigating back to a
+track, so a change of neighbour no longer forces a restart after Next or
+Back. Tracks at 44.1 or 48 kHz keep their existing playback.
+
+On a gapless high-rate album the tracks still meet end to end. In
+`separate`, the last and first samples of adjoining tracks are shaped
+independently, as if each track started and ended in silence. When both
+sample grids line up, the filter reaches up to 160 frames (3.63 ms) on
+either side at 44.1 kHz, and 128 frames (2.67 ms) at 48 kHz. In tests
+with aligned cuts, the generated 16- and 24-bit signals differed in
+105 to 141 frames per side. Their peak differences were 507,935 to
+1,158,045 steps on the 24-bit scale (−24.36 to −17.20 dBFS).
+Two music excerpts at 96 kHz differed in 89 to 101 frames per side.
+Their peaks were 35,892 and 82,279 steps (−47.37 and −40.17 dBFS).
+When track lengths do not line up with the conversion factor, restarting
+the sample grid can also change samples throughout the next track.
+
+`exact` keeps the earlier behaviour for comparison by ear. It uses
+neighbouring audio and carries the sample grid across a gapless join.
+The converted audio can differ when a track is reached by Next or Back,
+which can make the bridge replace the row and restart it. A track can
+also wait for its successor before it completes, so a warm row may be
+served in fixed form and its position may take longer to become trusted.
+
 ## Queue audio format
 
 Choose `flac-fixed-packed` (the default), `flac-fixed`, or `wav` with

@@ -92,6 +92,7 @@ struct QueueRoom::Impl {
     void speakerAnswered();
     upnp::QueueActions actions;
     std::set<std::string> owned;
+    const ConvertedJoinSetting convertedJoin = convertedJoinSetting(room.name);
     const QueueBackupSetting backup = queueBackupSetting(room.name);
     upnp::QueueOwnership ownership;
     RoomStatus status;

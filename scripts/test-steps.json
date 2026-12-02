@@ -6129,6 +6129,7 @@
       "target": "main",
       "command": "python3 tests/real_lms_test.py",
       "environment": {
+        "YENEY_CONVERTED_JOIN": "exact",
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
         "YENEY_VOLUME_MAX": "100",

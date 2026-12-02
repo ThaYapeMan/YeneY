@@ -218,6 +218,7 @@ artwork, the Material Skin icon and the older debug names are explained in
 |---|---|---|
 | `YENEY_PLAYBACK_MODE` | `queue`: source-aware relay/stream on the coordinator · `stream`: explicit continuous transport · `auto`: stream, logged as `auto-phase4` | `queue` |
 | `YENEY_QUEUE_FORMAT` | `flac-fixed-packed`, `flac-fixed`, or `wav` for queue rows. Use `yeney-format` to switch a room. | `flac-fixed-packed` |
+| `YENEY_CONVERTED_JOIN` | `separate` converts each high-rate queue track on its own. The track finishes as soon as its own audio is ready, and Next or Back can reuse its audio. `exact` keeps shaping across gapless joins and can still cause restarts or delayed completion. Set it globally or per room. The default changed in this build. | `separate` |
 | `YENEY_QUEUE_BACKUP` | `0` replaces the Sonos queue when LMS starts music, as the Sonos app's Replace queue does. `1` saves a dated Sonos playlist for the room before replacing its queue. Earlier builds always saved a backup. | `0` |
 | `YENEY_QUEUE_PACE_TAIL_MS` | Milliseconds at the end of each queue row exempt from the delivery rate limit | `0` |
 | `YENEY_QUEUE_PACING` | Limit the delivery rate of queue audio. Set to `off` to disable. | `on` |

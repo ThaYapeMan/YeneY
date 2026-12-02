@@ -23,6 +23,7 @@ void QueueRoom::Impl::publish() {
     queue.protectWindow(std::move(retained), std::move(preferred));
     ModeStatus v;
     v.queueBackup = backup;
+    v.convertedJoin = convertedJoin;
     v.requested = v.active = "queue";
     v.reason = pathReason;
     v.path = pathReason == "remote-source" ? "stream" : "relay";
