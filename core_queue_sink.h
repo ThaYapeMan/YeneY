@@ -164,6 +164,7 @@ public:
     std::optional<yeney::EncodedSpool> encodedSpool(uint64_t) override;
     bool queueEndRequiresPlayed(uint64_t) const override;
     bool queueItemProduced(uint64_t) const override;
+    bool queueItemSealed(uint64_t) const override;
     bool queuePrefixProduced(uint64_t, uint64_t) const override;
     void failQueueTrack() {
         queueFailed = true;

@@ -952,6 +952,19 @@ bool CoreQueueSink::queueItemProduced(uint64_t id) const {
         return false;
     }
 }
+bool CoreQueueSink::queueItemSealed(uint64_t id) const {
+    std::shared_ptr<Item> item;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (const auto it = records.find(id); it != records.end())
+            item = it->second.item;
+    }
+    try {
+        return item && item->finished();
+    } catch (const ItemCancelled &) {
+        return false;
+    }
+}
 bool CoreQueueSink::queuePrefixProduced(uint64_t id, uint64_t frames) const {
     std::shared_ptr<Item> item;
     {

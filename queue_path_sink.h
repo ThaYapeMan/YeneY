@@ -122,6 +122,7 @@ public:
     std::optional<yeney::EncodedSpool> encodedSpool(uint64_t id) override { return relay.encodedSpool(id); }
     bool queueEndRequiresPlayed(uint64_t id) const override { return target().queueEndRequiresPlayed(id); }
     bool queueItemProduced(uint64_t id) const override { return target().queueItemProduced(id); }
+    bool queueItemSealed(uint64_t id) const override { return target().queueItemSealed(id); }
     bool takeAudibleStart(yeney::AudibleStart &s) override {
         if (!relayPath || !relay.takeAudibleStart(s)) return false;
         elapsedOrigins[s.occurrence] = relay.audibleElapsedMs(s.occurrence).value_or(0);

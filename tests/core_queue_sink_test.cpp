@@ -433,6 +433,10 @@ int main() {
         assert(sink.write(pcm.data() + 50, 50, false) == 50);
         sink.waitIdle();
         assert(sink.queueItemProduced(1));
+        assert(!sink.queueItemSealed(1));
+        sink.resolvedItemBoundary({1, 0, 100, 0, "no-transition"});
+        sink.waitIdle();
+        assert(sink.queueItemSealed(1));
         assert(!sink.takeQueueFailure());
         sink.failQueueTrack();
         assert(sink.takeQueueFailure() && !sink.takeQueueFailure());
