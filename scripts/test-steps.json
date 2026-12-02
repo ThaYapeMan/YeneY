@@ -2631,6 +2631,36 @@
       }
     },
     {
+      "name": "queue-backup-cleanup",
+      "target": "main",
+      "command": "python3 tests/queue_backup_cleanup_test.py",
+      "environment": {
+        "YENEY_DEBUG": "",
+        "YENEY_LMS_VOLUME": "off",
+        "YENEY_VOLUME_MAX": "100",
+        "YENEY_LMS_ICON": "",
+        "YENEY_STREAM_PACING": "wall",
+        "YENEY_PLAYBACK_MODE": "stream",
+        "YENEY_START_LEAD_MS": "0",
+        "YENEY_TIMING_PROBE": "0",
+        "YENEY_TIMING_RAW": "0",
+        "YENEY_TIMING_PRIOR": "1",
+        "YENEY_TIMING_PUBLISH": "0",
+        "YENEY_TIMING_LOCKED_EVERY_S": "5",
+        "YENEY_AUDIBLE_OFFSET_MS": "0",
+        "YENEY_TIMING_STALE_S": "60"
+      },
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "Tests saved playlist cleanup and unanswered SOAP requests with a loopback speaker.",
+      "modes": [
+        "full"
+      ],
+      "label": "queue-backup-cleanup"
+    },
+    {
       "name": "t0050",
       "target": "main",
       "command": "python3 tests/queue_group_test.py",

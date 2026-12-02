@@ -24,6 +24,7 @@
 #include <csignal>
 #include <ctime>
 #include <deque>
+#include <future>
 #include <set>
 #include <thread>
 extern "C" void yeney_queue_stream_handoff();
@@ -94,6 +95,12 @@ struct QueueRoom::Impl {
     std::set<std::string> owned;
     const ConvertedJoinSetting convertedJoin = convertedJoinSetting(room.name);
     const QueueBackupSetting backup = queueBackupSetting(room.name);
+    std::future<void> backupCleanup;
+    // Odd identifies an observed rest. Leaving it invalidates every pending
+    // cleanup request from that rest even if another rest begins immediately.
+    std::atomic<uint64_t> backupRest{0};
+    uint64_t cleanedRest = 0;
+    void updateBackupRest();
     upnp::QueueOwnership ownership;
     RoomStatus status;
     std::shared_ptr<SpeakerChanges> speakerChanges = std::make_shared<SpeakerChanges>();

@@ -28,6 +28,7 @@ class QueueCoordinator {
     std::function<void(const QueueReadUnanswered &)> waitForRead;
     std::function<void()> answered;
     std::function<unsigned(unsigned)> readDeadline;
+    std::function<bool()> cleanupActive;
     void discover();
     SoapResult raw(const std::string &, const std::string &, const SoapArguments &);
     SoapResult request(const std::string &, const std::string &, const SoapArguments &, bool readOnly);
@@ -67,5 +68,7 @@ public:
     void invalidateIdentity() { identityConfirmed = reuseIdentity = false; }
     QueueSnapshot browse();
     std::vector<SavedQueue> playlists();
+    // Use a separate coordinator with no room read recovery for this pass.
+    void prunePlaylists(std::function<bool()> atRest);
 };
 } // namespace upnp

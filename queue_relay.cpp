@@ -238,6 +238,10 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
     if (c == 'q') {
         rowOwner.clearAdmissions();
         if (!navigationTimeout && started && !externalReleased && !sourceAway) {
+            if (backup.enabled) {
+                std::lock_guard<std::mutex> lock(mutex);
+                if (backupRest.load() & 1) ++backupRest;
+            }
             // A controller navigation starts a fresh producer (q+s), unlike
             // decode-ahead's natural s. Wait for the paired start; its status
             // read verifies the target before any speaker edit.
@@ -650,6 +654,46 @@ void QueueRoom::Impl::trimHistory() {
     if (!started || lmsNavigation) return;
     for (size_t row = 0; row < items.size(); ++row) discardEvicted(row);
 }
+void QueueRoom::Impl::updateBackupRest() {
+    if (!backup.enabled) return;
+    const auto atRest = [this] {
+        const auto info = speaker->transportInfo();
+        return info.available && (info.state == "STOPPED" || info.state == "PAUSED_PLAYBACK") &&
+            speaker->speaker().coordinator == room.name;
+    };
+    std::unique_lock<std::mutex> lock(mutex);
+    // Path selection can finish while the first producer is still opening.
+    // Until the first Play, both stoppedPlay and started are false.
+    const bool idle = !closing && !roomStopped && !faulted && !selecting && !selectionDeferred &&
+        (stoppedPlay || started || externalReleased) &&
+        !waitingForPlay && handoffAt == Clock::time_point{} &&
+        !lmsNavigation && !navigationSelecting && navigationDeadline == Clock::time_point{} &&
+        deferredStop == Clock::time_point{} && !rowOwner.waitingForSelectionPublication() &&
+        state != "PLAYING" && expectedState != "PLAYING" && atRest();
+    if (idle != bool(backupRest.load() & 1)) ++backupRest;
+    const auto rest = backupRest.load();
+    if (!idle || cleanedRest == rest || !commands.empty() ||
+        (backupCleanup.valid() && backupCleanup.wait_for(std::chrono::seconds(0)) != std::future_status::ready))
+        return;
+    cleanedRest = rest;
+    lock.unlock();
+    try {
+        // The room worker never waits on playlist I/O, including a lost reply.
+        backupCleanup = std::async(std::launch::async, [this, atRest, rest] {
+            try {
+                upnp::QueueCoordinator cleanup(room, logQueue);
+                cleanup.prunePlaylists([&] {
+                    return backupRest == rest && !selectionDeferred && atRest();
+                });
+            } catch (const std::exception &e) {
+                logQueue("queue backup cleanup deferred: " + std::string(e.what()));
+            }
+        });
+    } catch (const std::exception &e) {
+        logQueue("queue backup cleanup unavailable: " + std::string(e.what()));
+    }
+}
+
 void QueueRoom::Impl::run() {
     for (;;) {
         std::deque<std::pair<char, uint64_t>> pending;
@@ -734,6 +778,7 @@ void QueueRoom::Impl::run() {
             advanceSelections();
             trimHistory();
             reconcileWindow();
+            updateBackupRest();
         } catch (const QueueRoomClosing &) {
             break;
         } catch (const SpeakerUnreachable &) {

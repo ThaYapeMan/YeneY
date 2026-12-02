@@ -246,9 +246,12 @@ replaces it. Existing Sonos playlists are left alone.
 
 At `1`, each takeover saves the existing queue as a new Sonos playlist named
 `Before YeneY (<room>) YYYY-MM-DD HH:MM` in local time. If the bridge cannot
-verify the save, it leaves the queue in place. Automatic removal of older
-backups is pending, so multiple backups can accumulate. YeneY leaves
-playlists made by earlier builds in place.
+verify the save, it leaves the queue in place. While the room is at rest,
+YeneY keeps the newest backup and removes older backups with that room's
+exact title format. It keeps all backups from the newest minute. To keep an
+older backup, rename it or change its tracks while keeping it nonempty.
+An older backup with the exact title format is eligible for removal if
+it is empty. YeneY leaves backup titles from earlier versions alone.
 
 ## Converted tracks
 

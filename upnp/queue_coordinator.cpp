@@ -10,6 +10,32 @@
 #include <stdexcept>
 namespace upnp {
 namespace {
+struct CleanupDeferred {};
+struct SoapFailure : std::runtime_error {
+    std::string code;
+    SoapFailure(const std::string &message, std::string fault)
+        : std::runtime_error(message), code(std::move(fault)) {}
+};
+
+std::string backupMinute(const std::string &title, const std::string &prefix) {
+    if (title.compare(0, prefix.size(), prefix) || title.size() != prefix.size() + 16)
+        return {};
+    const auto minute = title.substr(prefix.size());
+    for (size_t i = 0; i < minute.size(); ++i) {
+        const char separator = i == 4 || i == 7 ? '-' : i == 10 ? ' ' : i == 13 ? ':' : 0;
+        if (separator ? minute[i] != separator : minute[i] < '0' || minute[i] > '9')
+            return {};
+    }
+    const auto digits = [&](size_t i) { return (minute[i] - '0') * 10 + minute[i+1] - '0'; };
+    const int year = digits(0) * 100 + digits(2), month = digits(5), day = digits(8);
+    constexpr int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    if (!year || month < 1 || month > 12 || day < 1 ||
+        day > days[month-1] + (month == 2 && leap) || digits(11) > 23 || digits(14) > 59)
+        return {};
+    return minute;
+}
+
 // Quote diagnostic fields without truncation or embedded log-line boundaries.
 std::string diagnostic(const std::string &text) {
     std::ostringstream out;
@@ -130,6 +156,8 @@ SoapResult QueueCoordinator::raw(const std::string &service, const std::string &
 }
 SoapResult QueueCoordinator::request(const std::string &service, const std::string &action,
                                      const SoapArguments &args, bool readOnly) {
+    if (cleanupActive && !cleanupActive())
+        throw CleanupDeferred{};
     discover();
     const auto &endpoint = services.at(service);
     std::string body = "<?xml version=\"1.0\" encoding=\"utf-8\"?>"
@@ -139,6 +167,8 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
     for (const auto &a : args)
         body += "<" + a.first + ">" + xmlEscape(a.second) + "</" + a.first + ">";
     body += "</u:" + action + "></s:Body></s:Envelope>";
+    if (cleanupActive && !cleanupActive())
+        throw CleanupDeferred{};
     auto http =
         httpPost(endpoint.url,
                  {{"Content-Type", "text/xml"}, {"SOAPACTION", "\"" + endpoint.urn + "#" + action + "\""}},
@@ -156,8 +186,8 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
                        diagnostic(result.faultDescription) + " request=" + diagnostic(body)
                  : ""));
     if (!http.error.empty() || http.status != 200 || !result.ok)
-        throw std::runtime_error("queue-soap-error action=" + action + " fault=" + result.faultCode +
-                                 " error=" + http.error);
+        throw SoapFailure("queue-soap-error action=" + action + " fault=" + result.faultCode +
+                          " error=" + http.error, http.status == 500 && http.error.empty() ? result.faultCode : "");
     return result;
 }
 Speaker QueueCoordinator::currentRoom() {
@@ -261,5 +291,66 @@ std::vector<SavedQueue> QueueCoordinator::playlistsOnce() {
             throw std::runtime_error("queue-incomplete-playlist-browse");
     } while (saved.size() < total);
     return saved;
+}
+void QueueCoordinator::prunePlaylists(std::function<bool()> atRest) {
+    cleanupActive = std::move(atRest);
+    try {
+        const auto prefix = "Before YeneY (" + room.name + ") ";
+        std::string latest;
+        std::vector<std::pair<SavedQueue, std::string>> candidates;
+        for (const auto &playlist : playlists()) {
+            auto minute = backupMinute(playlist.title, prefix);
+            if (minute.empty()) continue;
+            latest = std::max(latest, minute);
+            candidates.emplace_back(playlist, std::move(minute));
+        }
+        for (const auto &[playlist, minute] : candidates) {
+            if (minute == latest) continue;
+            const auto browse = [&](const char *flag) {
+                return raw("ContentDirectory", "Browse",
+                    {{"ObjectID", playlist.id}, {"BrowseFlag", flag}, {"Filter", "*"},
+                     {"StartingIndex", "0"}, {"RequestedCount", "1"}, {"SortCriteria", ""}});
+            };
+            const auto tracks = browse("BrowseDirectChildren");
+            const auto count = number(tracks.response.value("TotalMatches"));
+            const auto update = number(tracks.response.value("UpdateID"));
+            // Read the title as close to the write as possible. The speaker
+            // fences track changes by UpdateID and has no title fence.
+            const auto metadata = didl(browse("BrowseMetadata"));
+            if (metadata.children.size() != 1 || metadata.children.front().attribute("id") != playlist.id)
+                throw std::runtime_error("queue-invalid-playlist-metadata");
+            const auto leave = [&](const std::string &reason) {
+                if (log) log("queue backup kept id=" + diagnostic(playlist.id) + " reason=" + reason);
+            };
+            if (metadata.children.front().value("title") != playlist.title) {
+                leave("renamed");
+                continue;
+            }
+            if (count && update) {
+                leave("tracks-changed");
+                continue;
+            }
+            if (count) {
+                std::string indices = "0";
+                for (uint32_t i = 1; i < count; ++i)
+                    indices += "," + std::to_string(i);
+                try {
+                    raw("AVTransport", "ReorderTracksInSavedQueue",
+                        {{"InstanceID", "0"}, {"ObjectID", playlist.id}, {"UpdateID", "0"},
+                         {"TrackList", indices}, {"NewPositionList", std::string(count-1, ',')}});
+                } catch (const SoapFailure &e) {
+                    if (e.code != "1028") throw;
+                    leave("tracks-changed-during-cleanup");
+                    continue;
+                }
+            }
+            raw("ContentDirectory", "DestroyObject", {{"ObjectID", playlist.id}});
+        }
+    } catch (const CleanupDeferred &) {
+        // A start or move took priority. Re-read playlists at the next rest.
+    } catch (const std::exception &e) {
+        if (log) log("queue backup cleanup deferred: " + std::string(e.what()));
+    }
+    cleanupActive = {};
 }
 } // namespace upnp

@@ -349,11 +349,15 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     if getattr(s, 'all_soap_delay', 0): time.sleep(s.all_soap_delay)
                     elif action in ('Browse', 'GetZoneGroupState') and s.soap_delay: time.sleep(s.soap_delay)
-                    if s.read_fault_once and s.read_fault_once[0] == action:
+                    before = getattr(s, 'before_action', lambda *_: None)(action, args)
+                    if before is not None:
+                        result, fault = before
+                    elif s.read_fault_once and s.read_fault_once[0] == action:
                         result, fault = {}, s.read_fault_once[1]
                         s.read_fault_once = None
                     else:
                         result, fault = self.action(service, action, args)
+                    silent = getattr(s, 'drop_reply', lambda *_: False)(action, args)
                     if action == 'Seek' and s.soap_delay and not getattr(s, 'fullq_audio', False):
                         s.read_audio(sum(int(v)*w for v,w in zip(args['Target'].split(':'),(3600,60,1))) if args.get('Unit') == 'REL_TIME' else None)
                     s.busy -= 1
@@ -392,7 +396,8 @@ class Handler(BaseHTTPRequestHandler):
     def action(self, service, action, a):
         s = self.server
         writes = {'SetAVTransportURI','AddURIToQueue','AddMultipleURIsToQueue','Play','Pause','Stop','Seek',
-                  'RemoveTrackRangeFromQueue','SetCrossfadeMode','SaveQueue','DestroyObject'}
+                  'RemoveTrackRangeFromQueue','SetCrossfadeMode','SaveQueue','DestroyObject',
+                  'ReorderTracksInSavedQueue'}
         if getattr(s, 'reject_writes', False) and action in writes: return {}, '712'
         if action == 'SetCrossfadeMode' and a['CrossfadeMode'] == '1' and getattr(s, 'restore_fault', ''):
             return {}, s.restore_fault
@@ -412,11 +417,19 @@ class Handler(BaseHTTPRequestHandler):
                     s.race_page = False; s.update += 1
                 entries, revision, saved = s.items, s.update, False
             else:
-                assert service == 'ContentDirectory' and a['ObjectID'] == 'SQ:'
-                assert a['BrowseFlag'] == 'BrowseDirectChildren'
-                entries = [p for p in s.saved if not (s.hide_save and p['id'] == s.last_save)]
-                revision, saved = s.saved_update, True
-                if any(p['id'] == s.last_save for p in entries): s.verified_save = True
+                assert service == 'ContentDirectory'
+                if a['ObjectID'] == 'SQ:':
+                    assert a['BrowseFlag'] == 'BrowseDirectChildren'
+                    entries = [p for p in s.saved if not (s.hide_save and p['id'] == s.last_save)]
+                    revision, saved = s.saved_update, True
+                    if any(p['id'] == s.last_save for p in entries): s.verified_save = True
+                else:
+                    item = next((p for p in s.saved if p['id'] == a['ObjectID']), None)
+                    if item is None: return {}, '701'
+                    saved = a['BrowseFlag'] == 'BrowseMetadata'
+                    assert saved or a['BrowseFlag'] == 'BrowseDirectChildren'
+                    entries = [item] if saved else s.snapshots[item['id']]
+                    revision = item.get('update', 0)
             start, count = int(a['StartingIndex']), int(a['RequestedCount'])
             page = entries[start:start+count]
             return dict(Result=didl(page, saved), NumberReturned=len(page), TotalMatches=len(entries), UpdateID=revision), None
@@ -429,10 +442,23 @@ class Handler(BaseHTTPRequestHandler):
             s.last_save, s.verified_save = item['id'], False
             s.snapshots[item['id']] = copy.deepcopy(s.items)
             return {'AssignedObjectID': item['id']}, None
+        if action == 'ReorderTracksInSavedQueue':
+            item = next(p for p in s.saved if p['id'] == a['ObjectID'])
+            update = item.get('update', 0)
+            if int(a['UpdateID']) != update: return {}, '1028'
+            rows = s.snapshots[item['id']]
+            indices = list(map(int, a['TrackList'].split(',')))
+            assert a['NewPositionList'].split(',') == [''] * len(indices)
+            assert len(set(indices)) == len(indices) and all(0 <= i < len(rows) for i in indices)
+            for index in sorted(indices, reverse=True):
+                del rows[index]
+            item['update'] = update + 1
+            return {'NewUpdateID': update + 1}, None
         if action == 'DestroyObject':
             item = next(p for p in s.saved if p['id'] == a['ObjectID'])
-            assert item['title'].startswith('Before YeneY ') and s.verified_save
+            assert not s.snapshots[item['id']]
             s.saved.remove(item); s.saved_update += 1
+            del s.snapshots[item['id']]
             return {}, None
         if action == 'GetMediaInfo': return {'CurrentURI': s.uri, 'NrTracks': str(len(s.items))}, None
         if action == 'GetTransportSettings': return {'PlayMode': s.play_mode}, None

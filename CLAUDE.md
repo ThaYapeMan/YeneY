@@ -552,8 +552,13 @@ but exposed this removed fallback contract; it exited 2 after 2474.540 seconds.
 Queue backup defaults to off. A takeover uses the existing UpdateID-fenced
 removal. With `YENEY_QUEUE_BACKUP=1`, it first saves a fresh room-named playlist,
 verifies the returned ID and title, and rechecks the queue revision and rows.
-Playback admission does not sort playlists or delete them. Automatic cleanup
-is pending a decision on concurrent playlist edits.
+At rest, a separate worker keeps the newest backup (including any ties in
+the title's minute) and removes eligible older backups with the exact title
+format for that room. Rename a backup or edit its tracks while leaving it
+nonempty to preserve it. Earlier versions' backup titles are left alone.
+Cleanup empties a nonempty backup with UpdateID 0 before destroying it.
+If a cleanup request fails or goes unanswered, the next rest starts with
+a fresh read. Transport commands continue on the room worker.
 
 Repeat wrap also checks eviction at the append point of use. After an HTTP
 response closes, quota eviction can precede periodic row cleanup; a new

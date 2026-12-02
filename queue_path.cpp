@@ -80,11 +80,16 @@ void QueueRoom::Impl::received(const yeney::Command &c) {
         }
         if (!selectionDeferred.exchange(true)) {
             std::lock_guard<std::mutex> lock(mutex);
+            if (backup.enabled && (backupRest.load() & 1)) ++backupRest;
             requestedCommand = c;
             commands.push_back({'I', rowOwner.nextRequest()});
             changed.notify_all();
         }
     } else {
+        if (backup.enabled && c.letter == 'u') {
+            std::lock_guard<std::mutex> lock(mutex);
+            if (backupRest.load() & 1) ++backupRest;
+        }
         if (c.letter == 'q') {
             bool unopened = false;
             const auto latest = queue.latestOccurrence();

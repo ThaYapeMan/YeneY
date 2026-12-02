@@ -221,9 +221,11 @@ void QueueRoom::Impl::shutdown() {
         if (closing)
             return;
         closing = true;
+        if (backupRest.load() & 1) ++backupRest;
     }
     changed.notify_all();
     worker.join();
+    if (backupCleanup.valid()) backupCleanup.wait();
     speaker->queueEvents({});
     setRoomStatus(nullptr);
 }
