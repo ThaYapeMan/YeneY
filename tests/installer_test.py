@@ -166,11 +166,14 @@ class InstallerTests(unittest.TestCase):
         for i, value in enumerate(('yes', '1', 'TRUE', 'On', 'no', '0', 'FALSE', 'OFF', 'nonsense', '', 'yes # comment')):
             text += f'room.Room {i}={value}\n'
         text += 'room. Room with edge spaces = true \nroom.Bad=perhaps\nroom.Bad=off\n'
+        text += 'room.Sonos Port.YENEY_CONVERTED_JOIN=exact\n'
         rooms = installer.parse_rooms(text, warnings.append)
         self.assertTrue(rooms['Sonos Port'])
         self.assertTrue(rooms[' Room with edge spaces '])
         self.assertNotIn('Comment', rooms)
         self.assertNotIn('Other', rooms)
+        self.assertNotIn('Sonos Port.YENEY_CONVERTED_JOIN', rooms)
+        self.assertEqual(installer.merge_config(text, ['Sonos Port'], [])[0], text)
         self.assertEqual([rooms[f'Room {i}'] for i in range(11)], [True]*4 + [False]*7)
         self.assertFalse(rooms['Bad'])
         self.assertEqual(sum('Unknown value' in warning for warning in warnings), 4)
