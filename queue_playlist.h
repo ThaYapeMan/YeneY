@@ -25,9 +25,17 @@ struct PlaylistEntry {
         return title;
     }
     bool finiteRemote() const { return std::isfinite(duration) && duration > 0 && liveEdge < 0; }
-    std::string artwork(const std::string &host) const {
-        return bridge::lmsArtwork(host, id, artworkUrl, bridge::remoteArtworkTrack(id, remote, url));
+    std::string artwork(const std::string &host, const std::string &fallback) const {
+        const bool isRemote = bridge::remoteArtworkTrack(id, remote, url);
+        if (bridge::hasLmsArtwork(coverId, artworkUrl, isRemote)) {
+            const auto url = bridge::lmsArtwork(host, id, artworkUrl, isRemote);
+            if (!url.empty()) return url;
+        }
+        return fallback;
     }
+private:
+    friend class PlaylistReader;
+    std::string coverId;
 };
 struct PlaylistSnapshot {
     unsigned index = 0, timeMs = 0;
@@ -97,6 +105,8 @@ public:
                     entry->url = value;
                 else if (key == "artwork_url")
                     entry->artworkUrl = value;
+                else if (key == "coverid")
+                    entry->coverId = value;
                 else if (key == "duration")
                     entry->duration = std::stod(value);
                 else if (key == "live_edge")
@@ -119,7 +129,7 @@ public:
     PlaylistSnapshot read(const std::string &host, const std::string &mac, unsigned port = 9090,
                           unsigned timeoutMs = 0) {
         std::string reply;
-        if (!controlLms(host, mac, "status 0 60000 tags:alKudVT", port, &reply, timeoutMs))
+        if (!controlLms(host, mac, "status 0 60000 tags:alKudVTc", port, &reply, timeoutMs))
             throw std::runtime_error("playlist-cli-unavailable");
         return parse(reply);
     }

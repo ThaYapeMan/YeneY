@@ -962,7 +962,8 @@ QueueRoom::Impl::Entry QueueRoom::Impl::makeRow(const queue_audio::QueueWindow::
     metadata.bits = format == queue_audio::Format::Flac ?
         (produced ? produced->item->descriptor().bits : bits) : 24;
     if (route.canPack(format)) lazy->setPackedDepth(metadata.bits);
-    metadata.url = speaker->controllerUri() + route.publishDeferred(1, "lazy-" + std::to_string(slot.token) + "-" + std::to_string(++lazySerial),
+    const auto controller = speaker->controllerUri();
+    metadata.url = controller + route.publishDeferred(1, "lazy-" + std::to_string(slot.token) + "-" + std::to_string(++lazySerial),
         [lazy, token = slot.token](upnp::StreamRequest &request) {
             const auto start = std::chrono::steady_clock::now();
             auto item = lazy->resolve(request, std::chrono::seconds(3));
@@ -980,7 +981,7 @@ QueueRoom::Impl::Entry QueueRoom::Impl::makeRow(const queue_audio::QueueWindow::
         });
     metadata.session = session + "-" + std::to_string(slot.token);
     metadata.title = slot.track.title; metadata.artist = slot.track.artist; metadata.album = slot.track.album;
-    metadata.artwork = slot.track.artwork(host);
+    metadata.artwork = slot.track.artwork(host, controller + upnp::iconUri);
     metadata.rate = 1; // Duration scale only; deferred DIDL omits sampleFrequency.
     metadata.frames = uint64_t(slot.track.duration);
     metadata.deferred = true;

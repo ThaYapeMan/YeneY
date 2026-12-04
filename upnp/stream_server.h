@@ -52,6 +52,7 @@ public:
     virtual bool aborted() const { return false; }
     virtual std::string serverName() const = 0;
 };
+inline constexpr char iconUri[] = "/images/pulseaudio.png?id=2.13.2";
 struct StreamResource { std::string uri, iconUri; };
 class StreamServer {
 public:

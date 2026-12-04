@@ -307,7 +307,7 @@ void HttpServer::shutdown() { impl->stop(); }
 StreamResource HttpServer::registerStream(const std::string& name, const std::string& path, const std::string&,
     const std::string&, const std::string&, Handler handler) {
     std::lock_guard<std::mutex> lock(impl->routesMutex);
-    auto& route = impl->routes[name]; route.resource = {path, "/images/pulseaudio.png?id=2.13.2"}; route.handler = std::move(handler);
+    auto& route = impl->routes[name]; route.resource = {path, iconUri}; route.handler = std::move(handler);
     return route.resource;
 }
 StreamResource HttpServer::resource(const std::string& name) {

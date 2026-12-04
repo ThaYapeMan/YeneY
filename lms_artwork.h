@@ -8,6 +8,9 @@ inline bool remoteArtworkTrack(const std::string &id, const std::string &remote,
     return remote == "1" || (!id.empty() && id.front() == '-') ||
            (remote.empty() && url.find(':') != std::string::npos && url.compare(0, 5, "file:"));
 }
+inline bool hasLmsArtwork(const std::string &coverId, const std::string &artwork, bool remote) {
+    return !artwork.empty() || (!remote && !coverId.empty() && coverId != "0");
+}
 inline std::string lmsArtwork(const std::string &host, const std::string &id, const std::string &artwork,
                               bool remote) {
     const std::string base = "http://" + host + ":9000";

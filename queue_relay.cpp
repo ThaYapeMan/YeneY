@@ -491,8 +491,9 @@ void QueueRoom::Impl::append() {
         upnp::QueueMetadata metadata;
         // Fixed legacy route namespace, not a playback epoch. Stream
         // occurrence IDs are unique for the lifetime of this connection.
+        const auto controller = speaker->controllerUri();
         try {
-            metadata.url = speaker->controllerUri() + route.publish(room.name, 1, 1, record.item);
+            metadata.url = controller + route.publish(room.name, 1, 1, record.item);
         } catch (const queue_audio::ItemCancelled &) {
             continue;
         }
@@ -500,7 +501,7 @@ void QueueRoom::Impl::append() {
         metadata.title = track.title;
         metadata.artist = track.artist;
         metadata.album = track.album;
-        metadata.artwork = track.artwork(host);
+        metadata.artwork = track.artwork(host, controller + upnp::iconUri);
         const auto &descriptor = record.item->descriptor();
         metadata.frames = (*length - 44) / 6;
         metadata.rate = descriptor.rate;

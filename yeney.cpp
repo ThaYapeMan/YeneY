@@ -478,7 +478,7 @@ static TrackInfo fetchLmsTrackInfo(const std::string& server, const uint8_t* mac
 
     info.duration = duration;
     info.remote = bridge::remoteArtworkTrack(info.id, remote, sourceUrl);
-    if (info.remote || !artwork.empty() || (!coverId.empty() && coverId != "0"))
+    if (bridge::hasLmsArtwork(coverId, artwork, info.remote))
         info.artworkUrl = bridge::lmsArtwork(host, info.id, artwork, info.remote);
 
     return info;
