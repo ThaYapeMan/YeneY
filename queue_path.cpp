@@ -91,6 +91,7 @@ void QueueRoom::Impl::received(const yeney::Command &c) {
             if (backupRest.load() & 1) ++backupRest;
         }
         if (c.letter == 'q') {
+            exactPosition.supersede();
             bool unopened = false;
             const auto latest = queue.latestOccurrence();
             rowOwner.cancelSourceThrough(latest);
@@ -398,6 +399,12 @@ void QueueRoom::Impl::selectPath() {
             selecting = false;
             return;
         }
+        const auto selection = selectedIndex < 0 ? std::nullopt : rowOwner.selectionAt(unsigned(selectedIndex));
+        if (selectedLocal && !switching && lmsNavigation && navigationSelecting &&
+            selectedIndex == int(navigationFrom) && selectedTrack.startOffsetMs &&
+            (!selection || (selection->phase != Selection::Producing && !selection->rewindMs)))
+            exactPosition.arm(selectedRequest, selectedIndex, selectedTrack.id, selectedTrack.url,
+                              queue_audio::QueueWindow::settleMs);
         paths.select(selectedLocal, switching, selectedCommand);
         selectionDeferred = false;
     }

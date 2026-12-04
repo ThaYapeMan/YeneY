@@ -22,6 +22,14 @@ through SlimProto SETD. Startup logs show both names and the setting source;
 the room status publishes `true_name`, `display_name` and `mac`. Tools select by
 MAC and use the true name for reporting, independently of the LMS display name.
 
+## Exact Position
+
+Exact Position is an optional LMS plugin. With answer format 2, available in
+Exact Position 0.3.0, YeneY can use LMS's offset for the new playback run
+when you seek within the current Sonos queue item from LMS. YeneY uses its
+normal LMS time reading when it cannot match an answer to that seek.
+[Exact Position installation and compatibility](https://github.com/ThaYapeMan/lms-exact-position)
+
 ## Volume
 
 Volume control also works when starting the binary directly:

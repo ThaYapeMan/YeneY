@@ -7,6 +7,7 @@
 #include "lms_icon.h"
 #include "queue_path_sink.h"
 #include "queue_playlist.h"
+#include "queue_exact_position.h"
 #include "queue_protocol.h"
 #include "queue_room.h"
 #include "queue_lms_commands.h"
@@ -50,6 +51,7 @@ struct QueueRoom::Impl {
     std::shared_ptr<upnp::OwnSpeakerControl> speaker;
     queue_audio::CoreQueueSink queue;
     QueuePathSink paths;
+    QueueExactPosition exactPosition;
     std::atomic_bool selectionDeferred{false};
     std::atomic<int> metadataIndex{-1};
     int selectedIndex = -1;

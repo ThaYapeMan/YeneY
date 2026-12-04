@@ -220,6 +220,10 @@ default (an invalid queue disk quota stops queue mode). Player name, volume,
 artwork, the Material Skin icon and the older debug names are explained in
 [Settings in detail](docs/settings-details.md).
 
+The optional Exact Position 0.3.0 LMS plugin improves seek accuracy when you
+seek from LMS inside the current Sonos queue item.
+[Exact Position](https://github.com/ThaYapeMan/lms-exact-position)
+
 | Setting | Values | Default |
 |---|---|---|
 | `YENEY_PLAYBACK_MODE` | `queue`: source-aware relay/stream on the coordinator · `stream`: explicit continuous transport · `auto`: stream, logged as `auto-phase4` | `queue` |

@@ -161,11 +161,17 @@ void QueueRoom::Impl::reconcileWindow() {
             // The admission status can precede LMS installing the new HTTP
             // stream's seek clock. Use the post-decode status while LMS still
             // waits for playback; it names this same audible occurrence.
-            const auto seekMs = rewind ? uint32_t(*selection->rewindMs) :
+            const auto statusSeekMs = rewind ? uint32_t(*selection->rewindMs) :
                 snapshot.waitingToPlay && snapshot.index == audible->index ?
                     snapshot.timeMs : producer->seekPositionMs;
-            const auto rendererMs = target.size() == 1 ?
-                rowOwner.seekWithin(target.front(), *producer, seekMs) : std::nullopt;
+            const auto statusRendererMs = target.size() == 1 ?
+                rowOwner.seekWithin(target.front(), *producer, statusSeekMs) : std::nullopt;
+            const auto exact = !rewind && statusRendererMs ?
+                exactPosition.take(producer->source.occurrence) : std::nullopt;
+            const auto exactRendererMs = exact ?
+                rowOwner.seekWithin(target.front(), *producer, *exact) : std::nullopt;
+            const auto seekMs = exactRendererMs ? *exact : statusSeekMs;
+            const auto rendererMs = exactRendererMs ? exactRendererMs : statusRendererMs;
             if (rendererMs) {
                 auto retained = std::find_if(items.begin(), items.end(), [&](const auto &e) {
                     return e.uri == target.front().uri;
@@ -218,6 +224,7 @@ void QueueRoom::Impl::reconcileWindow() {
                 " decision=fallback reason=" + producer->seekReason + " lms_commands=0");
         }
     }
+    if (lmsNavigation) exactPosition.supersede();
     bool reused = false, bound = false, deferredUpcoming = false;
     bool selectedTarget = false, seekSent = false;
     std::optional<queue_audio::QueueRowOwner::RejectedRow> rejectedCandidate;

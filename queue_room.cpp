@@ -36,7 +36,7 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
           auto config = queue_audio::Config::environment();
           config.packRows = format == queue_audio::Format::FlacPacked;
           return config;
-      }(), 60), paths(queue, rawMac), window(queueRows(room.name)),
+      }(), 60), paths(queue, rawMac), exactPosition(mac, logQueue), window(queueRows(room.name)),
       route(room.name, session, format), coordinator(room, logQueue),
       actions([this](const auto &name, const auto &args) {
           return coordinator.read([&] {
@@ -156,6 +156,7 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
     relayEvents(true);
     paths.describeSource = [this](uint64_t id) {
         const auto source = rowOwner.sourceForStart();
+        exactPosition.source(source->request, id);
         const auto &track = source->track;
         std::lock_guard<std::mutex> lock(sourceMutex);
         rowOwner.recordSource(id, source);
@@ -166,6 +167,9 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
         queue.sourceIdentity(id, source->token, track.url, track.startOffsetMs, source->gain);
         if (remotePlaybackSource(track.id, track.remote, track.url) && track.finiteRemote())
             queue.estimate(id, track.duration, track.startOffsetMs);
+    };
+    paths.describeConnected = [this](uint64_t id, uint32_t reading) {
+        exactPosition.streamConnected(id, reading);
     };
     logQueue(std::string(backup.source) == "invalid"
         ? "WARNING invalid YENEY_QUEUE_BACKUP; using 1 source=invalid"
@@ -283,6 +287,7 @@ std::unique_ptr<yeney::Decoder> QueueRoom::decoder(const yeney::DecoderConfig &c
 void QueueRoom::sourcePeer(const std::string &peer) {
     std::lock_guard<std::mutex> lock(impl->sourceMutex);
     impl->nativeHost = peer;
+    impl->exactPosition.connected(peer);
 }
 std::optional<yeney::FlacSourceInfo> QueueRoom::flacSourceInfo(uint64_t id,
                                                                std::optional<yeney::FlacSourceInfo> info) {

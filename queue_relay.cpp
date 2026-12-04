@@ -102,6 +102,7 @@ void QueueRoom::Impl::releaseWindowParent(uint64_t token, uint64_t before) {
         queue.releaseParent(source);
 }
 void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker) {
+    exactPosition.supersede();
     finishSnapshotRefusal("released");
     queue.extrapolateSpeakerClock(false);
     const auto &items = rowOwner.layout();

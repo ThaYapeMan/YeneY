@@ -20,6 +20,7 @@ class QueuePathSink : public yeney::Sink {
 
 public:
     std::function<void(uint64_t)> describeSource;
+    std::function<void(uint64_t, uint32_t)> describeConnected;
     explicit QueuePathSink(queue_audio::CoreQueueSink &q, const uint8_t *mac) : relay(q), stream(mac) {}
     void setProgressCallback(const std::function<void()> &callback) override {
         yeney::Sink::setProgressCallback(callback);
@@ -85,6 +86,9 @@ public:
     }
     bool paced() const override { return false; }
     void trackDescriptor(const yeney::TrackDescriptor &d) override { target().trackDescriptor(d); }
+    void streamConnected(uint64_t occurrence, uint32_t reading) override {
+        if (relayPath && describeConnected) describeConnected(occurrence, reading);
+    }
     void resolvedItemBoundary(const yeney::ItemBoundary &b) override { target().resolvedItemBoundary(b); }
     void coreEvent(const std::string &e, uint64_t id, uint64_t frame) override {
         if (e == "strm" && describeSource)
