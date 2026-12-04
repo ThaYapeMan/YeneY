@@ -435,7 +435,7 @@ static TrackInfo fetchLmsTrackInfo(const std::string& server, const uint8_t* mac
     std::string position = "-";
     if (!current && gQueueRoom && !gQueueRoom->queueActive() && gQueueRoom->streamMetadataIndex() >= 0)
         position = std::to_string(gQueueRoom->streamMetadataIndex());
-    std::string query = std::string(macFmt) + " status " + position + " 1 tags:aAlKuj\n";
+    std::string query = std::string(macFmt) + " status " + position + " 1 tags:aAlKujc\n";
     send(fd, query.c_str(), query.size(), 0);
 
     std::string response;
@@ -448,7 +448,7 @@ static TrackInfo fetchLmsTrackInfo(const std::string& server, const uint8_t* mac
 
     // Each space-separated token is URL-encoded "key:value"
     std::string playlistTimestamp, playlistIndex, time, duration, mode;
-    std::string artwork, remote, sourceUrl;
+    std::string artwork, coverId, remote, sourceUrl;
     std::istringstream ss(response);
     std::string token;
     while (ss >> token) {
@@ -462,6 +462,7 @@ static TrackInfo fetchLmsTrackInfo(const std::string& server, const uint8_t* mac
         else if (key == "album")  info.album = val;
         else if (key == "id")     info.id = val;
         else if (key == "artwork_url") artwork = val;
+        else if (key == "coverid") coverId = val;
         else if (key == "remote") remote = val;
         else if (key == "url") sourceUrl = val;
         else if (key == "playlist_timestamp") playlistTimestamp = val;
@@ -477,7 +478,8 @@ static TrackInfo fetchLmsTrackInfo(const std::string& server, const uint8_t* mac
 
     info.duration = duration;
     info.remote = bridge::remoteArtworkTrack(info.id, remote, sourceUrl);
-    info.artworkUrl = bridge::lmsArtwork(host, info.id, artwork, info.remote);
+    if (info.remote || !artwork.empty() || (!coverId.empty() && coverId != "0"))
+        info.artworkUrl = bridge::lmsArtwork(host, info.id, artwork, info.remote);
 
     return info;
 }
@@ -779,7 +781,7 @@ static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)
         TrackInfo track = fetchLmsTrackInfo(gServer, gMac);
         displayLmsTrack(track);
         std::string title = track.title.empty() ? "Squeezebox" : track.title;
-        std::string artUrl = track.artworkUrl.empty() && !track.remote
+        std::string artUrl = track.artworkUrl.empty()
             ? gPlayer->controllerUri() + res.iconUri : track.artworkUrl;
         const auto changed = upnp::sanitizeXmlFields({{"title", &title}, {"artist", &track.artist},
                                                        {"album", &track.album}, {"artwork", &artUrl}});

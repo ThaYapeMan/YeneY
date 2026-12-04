@@ -12,7 +12,7 @@ import sys
 import tempfile
 tempfile.tempdir = (os.environ.get('TMPDIR') or '/var/tmp')
 import threading
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,7 +33,9 @@ common = dict(title='Title & <one>', artist='Artist & two', album='Album <three>
 absolute = 'https://images.example/art%20one.jpg?size=Large&v=2'
 cases = [
     ('podcast', podcast, BASE+podcast_art),
-    ('local', fields(id='123', remote='0', url='file:///local.flac', **common), BASE+'/music/123/cover.jpg'),
+    ('local', fields(id='123', remote='0', coverid='12ab34cd', url='file:///local.flac', **common), BASE+'/music/123/cover.jpg'),
+    ('local-no-cover', fields(id='124', remote='0', url='file:///local.flac', **common),
+     BASE+'/music/124/cover.jpg'),
     ('absolute', fields(id='-2', remote='1', artwork_url=absolute, **common),
      BASE+'/imageproxy/'+quote(absolute, safe='')+'/image.jpg'),
     ('radio', fields(id='-3', remote='1', artwork_url='plugins/Radio/icon.png?x=1&y=2', **common),
@@ -69,7 +71,7 @@ class Client(socketserver.StreamRequestHandler):
                 self.wfile.write((line+'\n').encode())
                 self.wfile.flush()
                 continue
-            assert command == 'status - 1 tags:aAlKuj', line
+            assert command == 'status - 1 tags:aAlKujc', line
             self.server.commands.append(command)
             self.wfile.write((line+' '+self.server.record+'\n').encode())
             self.wfile.flush()
@@ -113,7 +115,12 @@ with tempfile.TemporaryDirectory(prefix='yeney-artwork-') as directory:
                 soap = next(wire for action, wire in run.device.requests if action=='SetAVTransportURI')
                 root = ET.fromstring(soap)
                 didl = next(n.text for n in root.iter() if n.tag.rsplit('}', 1)[-1]=='CurrentURIMetaData')
-                check(didl, record, artwork)
+                stream_artwork = artwork
+                if name in ('local-no-cover', 'missing'):
+                    resource = next(n.text for n in ET.fromstring(didl).iter() if n.tag.endswith('}res'))
+                    stream = urlsplit(resource)
+                    stream_artwork = f'http://{stream.netloc}/images/pulseaudio.png?id=2.13.2'
+                check(didl, record, stream_artwork)
                 assert cli.commands, cli.commands
             finally:
                 cli.tearing_down = True

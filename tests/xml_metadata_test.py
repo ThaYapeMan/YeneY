@@ -69,7 +69,7 @@ class Client(socketserver.StreamRequestHandler):
             if command in ('pause 1', 'stop'):
                 reply = line
             else:
-                assert command == 'status - 1 tags:aAlKuj', line
+                assert command == 'status - 1 tags:aAlKujc', line
                 self.server.commands.append(command)
                 reply = line+' '+self.server.record
             self.wfile.write((reply+'\n').encode()); self.wfile.flush()
