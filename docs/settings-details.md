@@ -64,13 +64,16 @@ or volume/mute writes.
 
 ## Artwork
 
-Artwork in both stream and queue mode comes from LMS. Local library tracks keep
-`http://<lms>:9000/music/<id>/cover.jpg`. Remote tracks (podcasts, internet radio
-and streaming services) use LMS's `artwork_url`: relative paths use the LMS HTTP
-host, and absolute HTTP/HTTPS images go through its image proxy so Sonos fetches
-plain HTTP from LMS. Existing image-proxy paths retain their inner percent
-escapes. Remote tracks without artwork send no album-art element. Stream
-metadata is fetched at stream start; this adds no midstream polling.
+Finite queue rows for local library tracks use
+`http://<lms>:9000/music/<id>/cover.jpg`, where LMS supplies its default image
+when the track has no cover. In stream mode, YeneY uses that same URL when LMS
+reports a cover ID or artwork URL for a local track. Remote tracks (podcasts,
+internet radio and streaming services) use LMS's `artwork_url`. Relative paths
+use the LMS HTTP host, and absolute HTTP/HTTPS images go through its image
+proxy so Sonos fetches plain HTTP from LMS. Existing image-proxy paths retain
+their inner percent escapes. A stream without artwork uses the YeneY mark.
+Finite queue rows with no artwork URL omit the album-art element. YeneY fetches
+stream metadata at stream start.
 
 ## Queue mode
 

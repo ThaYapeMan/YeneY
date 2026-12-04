@@ -1,4 +1,10 @@
-# YeneY — play Lyrion Music Server (LMS) on Sonos
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/yeney-dark.svg">
+  <img src="assets/yeney-light.svg" width="32" height="32" alt="">
+</picture>
+YeneY — play Lyrion Music Server (LMS) on Sonos
+</h1>
 
 **YeneY turns every Sonos speaker into a real Lyrion Music Server player.** Lyrion
 Music Server (LMS) was formerly called Logitech Media Server or Squeezebox Server.
