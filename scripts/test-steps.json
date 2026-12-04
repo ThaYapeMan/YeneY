@@ -135,6 +135,14 @@
   },
   "steps": [
     {
+      "name": "yeney-generated-artwork",
+      "target": "main",
+      "command": "python3 scripts/make-icon.py --check",
+      "environment": {},
+      "phase": "prepare",
+      "modes": ["fast", "full"]
+    },
+    {
       "name": "work-driven-room-isolation",
       "target": "main",
       "command": "python3 tests/work_driven_rooms.py",
@@ -7853,6 +7861,7 @@
   ],
   "orders": {
     "full": [
+      "yeney-generated-artwork",
       "queue-body-pacing",
       "work-driven-room-isolation",
       "queue-flac-writer",
@@ -8100,6 +8109,7 @@
       "reach-upnp-answered-fault"
     ],
     "fast": [
+      "yeney-generated-artwork",
       "queue-packed-quota-album",
       "queue-body-pacing",
       "queue-flac-writer",
