@@ -29,7 +29,7 @@ def instrument_lms(source, directory):
             Slim::Player::Playlist::addTracks($client, \\@first, 0);
             Slim::Player::Playlist::reshuffle($client, 1);
             my $snapshot = Slim::Control::Request->new($client->id(),
-                ['status', '0', '60000', 'tags:alKudVT'], 1);
+                ['status', '0', '60000', 'tags:alKudVTc'], 1);
             $snapshot->execute();
             my @fields = $snapshot->renderAsArray();
             my $wire = Slim::Control::Stdio::array_to_string($snapshot->clientid(), \\@fields);

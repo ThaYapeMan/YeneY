@@ -265,6 +265,7 @@ study_pacing = os.environ.get('YENEY_QUEUE_PACING_STUDY')
 mixed_rows = os.environ.get('YENEY_QUEUE_MIXED_REAL_LMS') == '1'
 depth_rows = os.environ.get('YENEY_QUEUE_DEPTH_REAL_LMS') == '1'
 packed_rows = os.environ.get('YENEY_QUEUE_PACKED_REAL_LMS')
+cover_rows = os.environ.get('YENEY_QUEUE_COVER_REAL_LMS')
 nav_media = os.environ.get('YENEY_NAV_MEDIA', '')
 fullq_codec = os.environ.get('YENEY_FULLQ_CODEC', 'flac') if os.environ.get('YENEY_FULLQ') == '1' else 'flac'
 assert fullq_codec in ('flac', 'alac', 'wav', 'converted-flac')
@@ -275,6 +276,9 @@ playqueue_case = os.environ.get('YENEY_PLAYQUEUE_CASE')
 fixture_count = 20 if playqueue_case else 4 if scale_mb else 12 if os.environ.get('YENEY_FULLQ') == '1' else 8
 rates = (48000,) * fixture_count if packed_rows == 'pressure' else (
     (44100,) * fixture_count if nav_media or scale_mb else (44100, 48000) * (fixture_count // 2))
+if cover_rows:
+    from queue_cover_real_lms import make_cover
+    make_cover(base/'cover.png')
 for i,rate in enumerate(rates):
     path=base/f'input-{i}.wav'
     seconds = 360 if os.environ.get('YENEY_WS_LIFECYCLE') == '1' and i < 2 else 180 if (os.environ.get('YENEY_TIMING_03') == '1' or os.environ.get('YENEY_TIMING_03D') == '1') and i < 2 else 61 if nav_media else 90 if os.environ.get('YENEY_NAV_CASE') in ('S4b', 'S4c', 'S4d') else 24
@@ -309,8 +313,9 @@ for i,rate in enumerate(rates):
         struct.pack_into('<I', source, 40, len(packed))
     path.write_bytes(source)
     depth_tags = ['-T', 'REPLAYGAIN_TRACK_GAIN=-4.40 dB', '-T', 'REPLAYGAIN_TRACK_PEAK=1.000000'] if depth_rows and i == 2 else []
-    subprocess.run(['flac', *depth_tags,'-s','-f','-T',f'TITLE=Title & {i}','-T','ARTIST=Artist <one>',
-                    '-T', 'ALBUM=Other album' if playqueue_case and i == 19 else 'ALBUM=Album & fixture',
+    picture = ['--picture='+str(base/'cover.png')] if cover_rows and i < 4 else []
+    subprocess.run(['flac', *depth_tags,*picture,'-s','-f','-T',f'TITLE=Title & {i}','-T','ARTIST=Artist <one>',
+                    '-T', 'ALBUM=Other album' if (playqueue_case and i == 19 or cover_rows and i >= 4) else 'ALBUM=Album & fixture',
                     '-T',f'TRACKNUMBER={i+1}', '-o',str(base/f'library/{i}.flac'),str(path)],check=True)
 if fullq_codec in ('alac', 'wav', 'converted-flac'):
     for i in range(fixture_count):
@@ -477,7 +482,7 @@ try:
     sonos.require_backup=True
     sonos.volume=20;sonos.muted=0
     sonos.expected_title_prefix='';sonos.expected_albums=['Album & fixture','No Album','',None,'Audiophile Recordings volume 3','The Absence']+[f'Native {k} {r}' for k in ('flac','alac') for r in (88200,96000)]
-    if playqueue_case:
+    if playqueue_case or cover_rows:
         sonos.expected_albums.append('Other album')
     tap=Tap()
     env=dict(os.environ,YENEY_QUEUE_BACKUP='1',YENEY_LMS_VOLUME='off',YENEY_VOLUME_MAX='100',YENEY_PLAYBACK_MODE='queue',YENEY_STREAM_PACING='sonos',YENEY_START_LEAD_MS='1000',YENEY_TIMING_PROBE='1',YENEY_POLL='events',YENEY_QUEUE_DISK_MIB=os.environ.get('YENEY_FULLQ_QUOTA_MIB', '256' if nav_media else '64'),STATE_DIRECTORY=str(base))
@@ -626,6 +631,10 @@ try:
         text=(base/'bridge.log').read_text()
         assert 'rearm-loop room=' not in text and 'state=drain' not in text,text[-8000:]
         assert all('reason=speaker-' in line for line in text.splitlines() if 'queue LMS mutation ' in line),text[-8000:]
+    if cover_rows:
+        from queue_cover_real_lms import run
+        run(globals(), cover_rows)
+        raise SystemExit(0)
     if os.environ.get('YENEY_REAL_LMS_PODCAST_ONLY')=='1':
         from podcast_real_lms import run
         run(globals())

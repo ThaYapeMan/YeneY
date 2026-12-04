@@ -21,6 +21,7 @@ exec((ROOT/'tests/player_engine_test.py').read_text().split('\nwith tempfile.Tem
 Run, pcm = namespace['Run'], namespace['pcm']
 os.environ['YENEY_TITLE_FORMAT'] = 'artist-title'
 BASE = 'http://127.0.0.1:9000'
+MARK = 'http://127.0.0.1/images/pulseaudio.png?id=2.13.2'
 podcast = (ROOT/'tests/fixtures/remote-podcast-cli.txt').read_text().strip()
 podcast_art = ('/imageproxy/https%3A%2F%2Fwww.omnycontent.com%2Fd%2Fplaylist%2F'
                'fb07d9e2-a1c2-43d8-90e1-b33701153e67%2F54921250-344a-4ad4-a089-b34400e01852%2F'
@@ -35,12 +36,14 @@ cases = [
     ('podcast', podcast, BASE+podcast_art),
     ('local', fields(id='123', remote='0', coverid='12ab34cd', url='file:///local.flac', **common), BASE+'/music/123/cover.jpg'),
     ('local-no-cover', fields(id='124', remote='0', url='file:///local.flac', **common),
-     BASE+'/music/124/cover.jpg'),
+     MARK),
+    ('local-zero-cover-id', fields(id='125', remote='0', coverid='0', url='file:///local.flac', **common),
+     MARK),
     ('absolute', fields(id='-2', remote='1', artwork_url=absolute, **common),
      BASE+'/imageproxy/'+quote(absolute, safe='')+'/image.jpg'),
     ('radio', fields(id='-3', remote='1', artwork_url='plugins/Radio/icon.png?x=1&y=2', **common),
      BASE+'/plugins/Radio/icon.png?x=1&y=2'),
-    ('missing', fields(id='-4', remote='1', **common), ''),
+    ('missing', fields(id='-4', remote='1', coverid='-4', **common), MARK),
     ('remote-positive-id', fields(id='999', remote='1', artwork_url='/remote.png', **common), BASE+'/remote.png'),
     ('url-fallback', fields(id='temporary', url='radio://station', artwork_url='/station.png', **common), BASE+'/station.png'),
     ('local-zero', fields(id='0', remote='0', artwork_url='/ignored.png', **common), BASE+'/music/0/cover.jpg'),
@@ -116,7 +119,7 @@ with tempfile.TemporaryDirectory(prefix='yeney-artwork-') as directory:
                 root = ET.fromstring(soap)
                 didl = next(n.text for n in root.iter() if n.tag.rsplit('}', 1)[-1]=='CurrentURIMetaData')
                 stream_artwork = artwork
-                if name in ('local-no-cover', 'missing'):
+                if artwork == MARK:
                     resource = next(n.text for n in ET.fromstring(didl).iter() if n.tag.endswith('}res'))
                     stream = urlsplit(resource)
                     stream_artwork = f'http://{stream.netloc}/images/pulseaudio.png?id=2.13.2'

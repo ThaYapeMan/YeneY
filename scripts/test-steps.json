@@ -3215,6 +3215,22 @@
       }
     },
     {
+      "name": "queue-cover",
+      "target": "main",
+      "command": "YENEY_QUEUE_COVER_REAL_LMS=missing python3 tests/real_lms_test.py && YENEY_QUEUE_COVER_REAL_LMS=navigation python3 tests/real_lms_test.py",
+      "environment": {
+        "YENEY_LMS_ICON": "",
+        "YENEY_QUEUE_FORMAT": "wav"
+      },
+      "phase": "serial",
+      "reason": "Private LMS scan, loopback speaker artwork fetch, and covered album navigation.",
+      "seconds": 20,
+      "modes": [
+        "full"
+      ],
+      "time_judging": false
+    },
+    {
       "name": "t0064",
       "target": "main",
       "command": "python3 tests/xml_metadata_test.py",
@@ -7958,6 +7974,7 @@
       "t0061",
       "t0062",
       "t0063",
+      "queue-cover",
       "t0064",
       "t0065",
       "t0066",

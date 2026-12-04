@@ -16,6 +16,6 @@ int main() {
     metadata.title = entry.title;
     metadata.artist = entry.artist;
     metadata.album = entry.album;
-    metadata.artwork = entry.artwork("127.0.0.1");
+    metadata.artwork = entry.artwork("127.0.0.1", "http://127.0.0.1/images/pulseaudio.png?id=2.13.2");
     std::cout << upnp::queueDidl(metadata);
 }
