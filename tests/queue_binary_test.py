@@ -179,6 +179,11 @@ class CLI(socketserver.ThreadingTCPServer):
                     deadline=time.monotonic()+2
                     while not hasattr(owner,'mac') and time.monotonic()<deadline:time.sleep(.01)
                     assert mac==owner.mac and '%' not in mac, line
+                    if cmd == 'exactposition ?':
+                        owner.exact_position_probes += 1
+                        self.wfile.write((mac+' exactposition %3F\n').encode())
+                        self.wfile.flush()
+                        continue
                     owner.commands.append(cmd)
                     if cmd.startswith('mixer '):
                         field='lms_mute' if cmd.startswith('mixer muting ') else 'lms_volume'
@@ -279,6 +284,7 @@ class Binary:
         self.sonos.expected_albums=self.albums if expected_albums is None else expected_albums
         if configure_speaker:
             configure_speaker(self.sonos)
+        self.exact_position_probes = 0
         self.cli=CLI(self);self.lms=LMS();self.log=open(self.base/'bridge.log','w')
         env=dict(os.environ,YENEY_PLAYBACK_MODE=mode,YENEY_POLL='events',YENEY_QUEUE_DISK_MIB=str(queue_disk_mib),STATE_DIRECTORY=str(self.base))
         if not remote_sources:
@@ -388,6 +394,7 @@ def relay_replay():
         h.lms.strm('u');h.until(lambda:len(h.packets('STMr'))==1)
         h.lms.strm('q');h.until(lambda:h.sonos.transport_state=='STOPPED' and not h.items())
         assert all(c.startswith('status ') for c in h.commands),h.commands
+        assert h.exact_position_probes == 1, h.exact_position_probes
         print('PASS relay field replay: q/q/q+s, sanitized album, one enqueue/Play/HELO, synchronous status, pause/resume/stop, no CLI mutation',flush=True)
     finally:h.close()
 
