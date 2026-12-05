@@ -35,12 +35,18 @@ CACHE=Path(os.environ.get('YENEY_TEST_CACHE',Path.home()/'.cache/yeney-test')).e
 CACHE.mkdir(parents=True,exist_ok=True)
 LMS_HOME=Path(os.environ.get('YENEY_REAL_LMS_HOME',CACHE/'real-lms-9.1.1'))
 OWNER_CLI=[]
+# Optional hooks supplied by the Exact Position scenarios.
+exact_position_scenario = globals().get('exact_position_scenario')
+setup_exact_position = globals().get('setup_exact_position')
+bridge_environment = globals().get('bridge_environment', {})
+direct_slimproto = globals().get('direct_slimproto', False)
 URL='https://downloads.lms-community.org/LyrionMusicServer_v9.1.1/lyrionmusicserver-9.1.1.tgz'
 
 class Tap:
     def __init__(self):
         self.listener=socket.socket();self.listener.bind(('127.0.0.1',0));self.listener.listen(2);self.listener.settimeout(.1)
         self.port=self.listener.getsockname()[1];self.closed=False;self.sockets=[];self.records=[];self.errors=[]
+        self.order = None
         self.http_gate = None
         self.replay = os.environ.get('YENEY_FULLQ_PRESSURE_REPLAY') == '1'
         self.hold_control = threading.Event()
@@ -65,7 +71,16 @@ class Tap:
             while not self.closed:
                 try:client,_=self.listener.accept()
                 except socket.timeout:continue
-                peer=socket.create_connection(('127.0.0.1',3483),timeout=3)
+                try:
+                    peer=socket.create_connection(('127.0.0.1',3483),timeout=3)
+                except OSError:
+                    client.close()
+                    if exact_position_scenario:
+                        continue
+                    raise
+                if exact_position_scenario:
+                    for endpoint in (client, peer):
+                        endpoint.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 self.sockets += [client,peer];buffers={client:bytearray(),peer:bytearray()}
                 held_packets = []
                 while not self.closed:
@@ -78,7 +93,7 @@ class Tap:
                         data=source.recv(65536)
                         if not data:ended=True;break
                         target=peer if source is client else client
-                        if source is client or self.http_gate is None:target.sendall(data)
+                        if not exact_position_scenario and (source is client or self.http_gate is None):target.sendall(data)
                         buffer=buffers[source];buffer.extend(data)
                         while len(buffer)>=(8 if source is client else 2):
                             header=8 if source is client else 2
@@ -102,6 +117,11 @@ class Tap:
                                     record['held'] = True
                                     if record['command'] == 's':
                                         self.held_start.set()
+                                else:
+                                    target.sendall(packet)
+                            elif exact_position_scenario:
+                                if self.order:
+                                    self.order.packet(record, packet, target)
                                 else:
                                     target.sendall(packet)
                             self.records.append(record)
@@ -259,6 +279,8 @@ from test_storage import workspace
 base=workspace('real-lms')
 print('REAL LMS transcript directory: '+str(base),flush=True)
 install()
+if setup_exact_position:
+    setup_exact_position(base)
 perl_env=perl_environment(base)
 for name in ('library','prefs/plugin','cache','log','playlists'): (base/name).mkdir(parents=True,exist_ok=True)
 study_pacing = os.environ.get('YENEY_QUEUE_PACING_STUDY')
@@ -349,11 +371,15 @@ if nav_media:
             (base/f'library/nav-{i}.m4a').symlink_to(original)
         else:
             source = base/f'input-{i}.wav'
-            if (i == 0 or i == 1 and nav_media.endswith('mixed')) and nav_media.startswith('converted'):
+            if (i == 0 or nav_media == 'converted-album' or i == 1 and nav_media.endswith('mixed')) and nav_media.startswith('converted'):
                 source_rate = 192000 if nav_media.endswith('192000') or i == 1 else 96000
-                source = base/f'converted-{source_rate}.wav'
+                source = base/f'converted-{i}-{source_rate}.wav'
                 source.write_bytes(hires_wave(hires_pcm(source_rate, 61), source_rate))
-            if i == 0 and nav_media.startswith('converted-flac'):
+            if nav_media == 'flac':
+                subprocess.run(['flac', '-s', '-f', '-T', f'TITLE=Title & {i}',
+                                '-T', 'ARTIST=Artist <one>', '-T', 'ALBUM=Album & fixture',
+                                '-o', str(base/f'library/nav-{i}.flac'), str(source)], check=True)
+            elif i == 0 and nav_media.startswith('converted-flac'):
                 subprocess.run(['flac','-s','-f','--force-raw-format','--endian=little','--sign=signed',
                                 '--channels=2','--bps=24',f'--sample-rate={source_rate}',
                                 '-T',f'TITLE=Title & {i}','-T','ARTIST=Artist <one>',
@@ -361,7 +387,7 @@ if nav_media:
                                 '-o',str(base/f'library/nav-{i}.flac'),'-'],input=source.read_bytes()[44:],check=True)
             else:
                 encode(source, base/f'library/nav-{i}.m4a', i, trim=nav_media == 'trim',
-                       bits=24 if (i == 0 or i == 1 and nav_media.endswith('mixed')) and nav_media.startswith('converted') else 16)
+                       bits=24 if (i == 0 or nav_media == 'converted-album' or i == 1 and nav_media.endswith('mixed')) and nav_media.startswith('converted') else 16)
 for i,rate in ((4,44100),(5,48000)):
     cookie,packets=alac_parts(alac(24))
     cookie=cookie[:20]+struct.pack('!I',rate)
@@ -465,7 +491,7 @@ try:
     alac_ids=[t['id'] for t in tracks if t.get('url','').rsplit('/',1)[-1] in ('4.m4a','5.m4a')]
     assert len(ids)==4 and len(alac_ids)==2,tracks
     if nav_media:
-        window_ids = [next(t['id'] for t in tracks if t.get('url','').endswith(f'/nav-{i}.flac' if i == 0 and nav_media.startswith('converted-flac') else f'/nav-{i}.m4a')) for i in range(8)]
+        window_ids = [next(t['id'] for t in tracks if t.get('url','').endswith(f'/nav-{i}.flac' if nav_media == 'flac' or i == 0 and nav_media.startswith('converted-flac') else f'/nav-{i}.m4a')) for i in range(8)]
     if fullq_codec in ('alac', 'wav', 'converted-flac'):
         extension = 'm4a' if fullq_codec == 'alac' else 'flac' if fullq_codec == 'converted-flac' else 'wav'
         window_ids = [next(t['id'] for t in tracks if t.get('url', '').endswith(f'/fullq-{i}.{extension}'))
@@ -484,7 +510,8 @@ try:
     sonos.expected_title_prefix='';sonos.expected_albums=['Album & fixture','No Album','',None,'Audiophile Recordings volume 3','The Absence']+[f'Native {k} {r}' for k in ('flac','alac') for r in (88200,96000)]
     if playqueue_case or cover_rows:
         sonos.expected_albums.append('Other album')
-    tap=Tap()
+    if not direct_slimproto:
+        tap=Tap()
     env=dict(os.environ,YENEY_QUEUE_BACKUP='1',YENEY_LMS_VOLUME='off',YENEY_VOLUME_MAX='100',YENEY_PLAYBACK_MODE='queue',YENEY_STREAM_PACING='sonos',YENEY_START_LEAD_MS='1000',YENEY_TIMING_PROBE='1',YENEY_POLL='events',YENEY_QUEUE_DISK_MIB=os.environ.get('YENEY_FULLQ_QUOTA_MIB', '256' if nav_media else '64'),STATE_DIRECTORY=str(base))
     if os.environ.get('YENEY_REAL_LMS_PODCAST_ONLY') == '1':
         # The podcast renderer consumes some episodes at 5× real play speed.
@@ -494,15 +521,24 @@ try:
         env['YENEY_QUEUE_FORMAT'] = 'wav'
     if os.environ.get('YENEY_REAL_LMS_NAV_INVARIANTS')=='1':env['YENEY_LMS_ICON']=''
     if volume_only:env['YENEY_LMS_VOLUME']='speaker'
-    bridge=subprocess.Popen([os.environ.get('YENEY_ACCEPTANCE_BINARY',str(ROOT/'yeney')),'--room=Study','--ip=127.0.0.1',f'--server=127.0.0.1:{tap.port}'],
+    env.update(bridge_environment)
+    bridge_prefix = ['stdbuf', '-oL'] if exact_position_scenario else []
+    bridge=subprocess.Popen([*bridge_prefix, os.environ.get('YENEY_ACCEPTANCE_BINARY',str(ROOT/'yeney')),'--room=Study','--ip=127.0.0.1',f'--server=127.0.0.1:{tap.port if tap else 3483}'],
                             stdout=bridge_log,stderr=subprocess.STDOUT,env=env,start_new_session=True)
-    wait(lambda:any(r['op']=='HELO' for r in tap.records),10,'HELO')
-    hello=next(r for r in tap.records if r['op']=='HELO')
-    assert b'MaxSampleRate=192000' in bytes.fromhex(hello['body']),hello
-    print('PASS queue HELO MaxSampleRate=192000; ordinary stream remains 48000',flush=True)
-    mac=':'.join(f'{v:02x}' for v in bytes.fromhex(hello['body'])[2:8])
-    wait(lambda:cli('connected ?',mac)[-1]=='1',10,'player connected')
-    assert b'Model=yeney,' in bytes.fromhex(hello['body']) and b'HasDigitalOut=' not in bytes.fromhex(hello['body'])
+    if direct_slimproto:
+        def direct_identity():
+            return [field[9:] for field in cli('players 0 10') if field.startswith('playerid:')]
+        wait(direct_identity, 10, 'direct player registration')
+        mac, = direct_identity()
+        wait(lambda: cli('connected ?', mac)[-1] == '1', 10, 'direct player connected')
+    else:
+        wait(lambda:any(r['op']=='HELO' for r in tap.records),10,'HELO')
+        hello=next(r for r in tap.records if r['op']=='HELO')
+        assert b'MaxSampleRate=192000' in bytes.fromhex(hello['body']),hello
+        print('PASS queue HELO MaxSampleRate=192000; ordinary stream remains 48000',flush=True)
+        mac=':'.join(f'{v:02x}' for v in bytes.fromhex(hello['body'])[2:8])
+        wait(lambda:cli('connected ?',mac)[-1]=='1',10,'player connected')
+        assert b'Model=yeney,' in bytes.fromhex(hello['body']) and b'HasDigitalOut=' not in bytes.fromhex(hello['body'])
     if nav_media:
         import sqlite3
         updated = 0
@@ -510,7 +546,7 @@ try:
             with sqlite3.connect(database) as db:
                 if db.execute("select name from sqlite_master where name='tracks'").fetchone():
                     for track_id in window_ids:
-                        updated += db.execute("update tracks set replay_gain=-4.4, replay_peak=1, content_type=? where id=?", ('flc' if track_id == window_ids[0] and nav_media.startswith('converted-flac') else 'alc', track_id)).rowcount
+                        updated += db.execute("update tracks set replay_gain=-4.4, replay_peak=1, content_type=? where id=?", ('flc' if nav_media == 'flac' or track_id == window_ids[0] and nav_media.startswith('converted-flac') else 'alc', track_id)).rowcount
                     if nav_media.startswith('private-'):
                         db.execute('update tracks set title=? where id=?', ('Title & 0', window_ids[0]))
         assert updated == 8, updated
@@ -686,6 +722,9 @@ try:
     if os.environ.get('YENEY_FULLQ')=='1':
         from full_queue_real_lms import run
         run(locals())
+        raise SystemExit(0)
+    if exact_position_scenario:
+        exact_position_scenario(globals())
         raise SystemExit(0)
     if os.environ.get('YENEY_REAL_LMS_NAV_INVARIANTS')=='1':
         from navigation_invariants_real_lms import run
@@ -1026,10 +1065,10 @@ finally:
     if remote:cleanup(remote.close)
     for source in extra_remotes:cleanup(source.close)
     cleanup(lambda:stop(lms));bridge_log.close();lms_log.close()
-    if nav_media:
+    if nav_media and tap:
         def native_alac_wire():
             starts = [r for r in tap.records if r.get('op') == 'strm' and r.get('command') == 's']
-            assert starts and all(bytes.fromhex(r['body'])[2] in ([ord('l'), ord('f')] if nav_media.startswith('converted-flac') else [ord('l')]) for r in starts), 'ALAC variant silently transcoded on the wire'
+            assert starts and all(bytes.fromhex(r['body'])[2] in ([ord('f')] if nav_media == 'flac' else [ord('l'), ord('f')] if nav_media.startswith('converted-flac') else [ord('l')]) for r in starts), 'ALAC variant silently transcoded on the wire'
             print('PASS lossless wire: native codecs=' + repr(sorted({chr(bytes.fromhex(r['body'])[2]) for r in starts})), flush=True)
         cleanup(native_alac_wire)
         (base/'server-prefs.txt').write_text((base/'prefs/server.prefs').read_text())

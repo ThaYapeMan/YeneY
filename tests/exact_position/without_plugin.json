@@ -1,0 +1,114 @@
+{
+  "speaker": [
+    [
+      "SaveQueue",
+      {
+        "InstanceID": "0",
+        "Title": "Before YeneY (Study) DATE",
+        "ObjectID": ""
+      }
+    ],
+    [
+      "SetAVTransportURI",
+      {
+        "InstanceID": "0",
+        "CurrentURI": "x-rincon-queue:RINCON_TEST#0",
+        "CurrentURIMetaData": ""
+      }
+    ],
+    [
+      "SetCrossfadeMode",
+      {
+        "InstanceID": "0",
+        "CrossfadeMode": "0"
+      }
+    ],
+    [
+      "RemoveTrackRangeFromQueue",
+      {
+        "InstanceID": "0",
+        "UpdateID": "20",
+        "StartingIndex": "1",
+        "NumberOfTracks": "1"
+      }
+    ],
+    [
+      "AddURIToQueue",
+      {
+        "InstanceID": "0",
+        "EnqueuedURI": "http://127.0.0.1:1401/yeney/q/SESSION/1/1/lazy-1-1.flac",
+        "EnqueuedURIMetaData": "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"yeney:SESSION-1\" parentID=\"0\" restricted=\"true\"><dc:title>Title &amp; 0</dc:title><dc:creator>Artist &lt;one&gt;</dc:creator><upnp:artist>Artist &lt;one&gt;</upnp:artist><upnp:album>Album &amp; fixture</upnp:album><upnp:albumArtURI>http://127.0.0.1:9000/music/41/cover.jpg</upnp:albumArtURI><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo=\"http-get:*:audio/flac:*\" duration=\"0:01:01\" sampleFrequency=\"44100\" bitsPerSample=\"24\" nrAudioChannels=\"2\">http://127.0.0.1:1401/yeney/q/SESSION/1/1/lazy-1-1.flac</res></item></DIDL-Lite>",
+        "DesiredFirstTrackNumberEnqueued": "0",
+        "EnqueueAsNext": "0"
+      }
+    ],
+    [
+      "Seek",
+      {
+        "InstanceID": "0",
+        "Unit": "TRACK_NR",
+        "Target": "1"
+      }
+    ],
+    [
+      "Play",
+      {
+        "InstanceID": "0",
+        "Speed": "1"
+      }
+    ],
+    [
+      "AddMultipleURIsToQueue",
+      {
+        "InstanceID": "0",
+        "UpdateID": "22",
+        "NumberOfURIs": "1",
+        "EnqueuedURIs": "http://127.0.0.1:1401/yeney/q/SESSION/1/1/lazy-2-2.flac",
+        "EnqueuedURIsMetaData": "<DIDL-Lite xmlns=\"urn:schemas-upnp-org:metadata-1-0/DIDL-Lite/\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:upnp=\"urn:schemas-upnp-org:metadata-1-0/upnp/\"><item id=\"yeney:SESSION-2\" parentID=\"0\" restricted=\"true\"><dc:title>Title &amp; 1</dc:title><dc:creator>Artist &lt;one&gt;</dc:creator><upnp:artist>Artist &lt;one&gt;</upnp:artist><upnp:album>Album &amp; fixture</upnp:album><upnp:albumArtURI>http://127.0.0.1:9000/music/42/cover.jpg</upnp:albumArtURI><upnp:class>object.item.audioItem.musicTrack</upnp:class><res protocolInfo=\"http-get:*:audio/flac:*\" duration=\"0:01:01\" bitsPerSample=\"24\" nrAudioChannels=\"2\">http://127.0.0.1:1401/yeney/q/SESSION/1/1/lazy-2-2.flac</res></item></DIDL-Lite>",
+        "ContainerURI": "",
+        "ContainerMetaData": "",
+        "DesiredFirstTrackNumberEnqueued": "2",
+        "EnqueueAsNext": "0"
+      }
+    ],
+    [
+      "Seek",
+      {
+        "InstanceID": "0",
+        "Unit": "REL_TIME",
+        "Target": "00:00:12"
+      }
+    ],
+    [
+      "Pause",
+      {
+        "InstanceID": "0"
+      }
+    ],
+    [
+      "Play",
+      {
+        "InstanceID": "0",
+        "Speed": "1"
+      }
+    ],
+    [
+      "Seek",
+      {
+        "InstanceID": "0",
+        "Unit": "TRACK_NR",
+        "Target": "2"
+      }
+    ],
+    [
+      "Play",
+      {
+        "InstanceID": "0",
+        "Speed": "1"
+      }
+    ]
+  ],
+  "lms": [
+    "status 0 60000 tags:alKudVT"
+  ]
+}
