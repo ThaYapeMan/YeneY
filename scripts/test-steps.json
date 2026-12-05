@@ -7873,6 +7873,242 @@
         "full"
       ],
       "label": "reach-upnp-answered-fault"
+    },
+    {
+      "name": "exact-position-t1",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t1",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run",
+        "fast": "test-fast-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 106.4,
+      "reason": "Check six stale-elapsed collisions against the retained row and LMS clock.",
+      "modes": [
+        "full",
+        "fast"
+      ],
+      "label": "exact-position-t1",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t2",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t2",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 43.0,
+      "reason": "Check native and converted interior seek targets and LMS clock alignment.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t2",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t3",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t3",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 22.0,
+      "reason": "Check relative seeks with stale elapsed time and the LMS duration cap.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t3",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t3a",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t3a",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 84.1,
+      "reason": "Reject a two-song answer and handle a seek after a natural track change.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t3a",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t3b",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t3b",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 12.2,
+      "reason": "Check the second seek when the first connected report reaches LMS early.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t3b",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t3c",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t3c",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 24.7,
+      "reason": "Check the second seek when LMS pairs the first connected report with the later start.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t3c",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t3d",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t3d",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 35.9,
+      "reason": "Check the response matching decisions and their diagnostics.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t3d",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t3e",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t3e",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 9.7,
+      "reason": "Check distinct connection readings and matching under a duplicate clock sample.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t3e",
+      "time_judging": false
+    },
+    {
+      "name": "exact-position-t4",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t4",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 80.9,
+      "reason": "Check fallback commands and diagnostics for unusable or missing answers.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t4",
+      "time_judging": false
+    },
+    {
+      "name": "exact-position-t5",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t5",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 152.2,
+      "reason": "Measure 96 seeks at the moment the successor starts streaming.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t5",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-t6",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t6",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 11.2,
+      "reason": "Check the speaker and LMS actions with Exact Position absent.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t6",
+      "time_judging": false
+    },
+    {
+      "name": "exact-position-t7",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t7",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 18.6,
+      "reason": "Check plugin discovery across LMS restarts and unsupported capability at startup.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t7",
+      "time_judging": false
+    },
+    {
+      "name": "exact-position-t8",
+      "target": "main",
+      "command": "python3 tests/exact_position/test.py t8",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 12.2,
+      "reason": "Check acceptance and diagnostic output on an untested LMS version.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-t8",
+      "time_judging": true
     }
   ],
   "orders": {
@@ -8123,7 +8359,20 @@
       "reach-websocket-back",
       "reach-upnp-back",
       "reach-websocket-answered-fault",
-      "reach-upnp-answered-fault"
+      "reach-upnp-answered-fault",
+      "exact-position-t1",
+      "exact-position-t2",
+      "exact-position-t3",
+      "exact-position-t3a",
+      "exact-position-t3b",
+      "exact-position-t3c",
+      "exact-position-t3d",
+      "exact-position-t3e",
+      "exact-position-t4",
+      "exact-position-t5",
+      "exact-position-t6",
+      "exact-position-t7",
+      "exact-position-t8"
     ],
     "fast": [
       "yeney-generated-artwork",
@@ -8225,7 +8474,8 @@
       "position-link-rate",
       "position-replay-classify",
       "position-replay-hold",
-      "position-link-diagnostic"
+      "position-link-diagnostic",
+      "exact-position-t1"
     ]
   },
   "external_build_sets": {
