@@ -124,6 +124,8 @@ Assistant was not run on our speakers. Corrections are welcome.
 - **A Linux machine for YeneY**, for example a Debian or Ubuntu container or VM.
   It needs to reach the Sonos speakers and LMS on the local network. One small
   process runs per Sonos room.
+- **Optional.** The [Exact Position LMS plugin](#exact-position-optional-lms-plugin)
+  helps Sonos land where you asked when you move within a track from LMS.
 
 A speaker on a network cable gives the steadiest timing. A speaker that reaches the
 network through another Sonos product's radio works too, with slower position
@@ -196,6 +198,36 @@ The installer keeps your configuration. It asks `Keep this configuration? [Y/n]`
 and restarts only the rooms that run an older build. All its questions, flags and
 the configuration file are described in [Installer details](docs/installer.md).
 
+## Exact Position (optional LMS plugin)
+
+Exact Position is a small, read-only LMS plugin by the author of YeneY. It has
+its own repository and uses the same licence as LMS, GPL version 2. It adds
+no menu or setting and changes nothing in LMS.
+
+When you move within a playing track from LMS, in rare cases its time reading
+is wrong for a moment. The speaker can jump too far by about as many seconds
+as the track had already played. With the plugin, YeneY reads the exact start
+position so the speaker lands where you asked.
+
+YeneY works as before without the plugin. If you install Exact Position 0.3.0
+or later, YeneY finds it automatically and needs no setting.
+
+In LMS **Settings**, open **Manage Plugins** and paste this address into
+**Additional Repositories**, then click **Apply**.
+
+```text
+https://raw.githubusercontent.com/ThaYapeMan/lms-exact-position/main/repo.xml
+```
+
+Tick **Exact Position**, click **Apply** and restart LMS. For more details,
+see the [Exact Position plugin page](https://github.com/ThaYapeMan/lms-exact-position).
+
+When YeneY uses the plugin for a seek, its log includes a line like this.
+
+```text
+yeney: queue Exact Position seek occurrence=4 start_ms=50000
+```
+
 ## Settings
 
 Settings are environment variables per room, set with a systemd override. For
@@ -220,9 +252,8 @@ default (an invalid queue disk quota stops queue mode). Player name, volume,
 artwork, the Material Skin icon and the older debug names are explained in
 [Settings in detail](docs/settings-details.md).
 
-The optional Exact Position 0.3.0 LMS plugin improves seek accuracy when you
-seek from LMS inside the current Sonos queue item.
-[Exact Position](https://github.com/ThaYapeMan/lms-exact-position)
+[Exact Position 0.3.0 or later](#exact-position-optional-lms-plugin) can improve
+seek accuracy when you move within a track from LMS.
 
 | Setting | Values | Default |
 |---|---|---|
@@ -382,6 +413,8 @@ also [How YeneY works](docs/how-it-works.md),
 - [Lyrion Music Server](https://lyrion.org): the music server YeneY plays from.
 - [yeney-core](https://github.com/ThaYapeMan/yeney-core): the player library inside
   YeneY; it receives LMS's audio and counts it exactly.
+- [Exact Position](https://github.com/ThaYapeMan/lms-exact-position) helps YeneY
+  seek accurately when you move within a track from LMS.
 - [LampaStream](https://github.com/ThaYapeMan/LampaStream): music-reactive Philips
   Hue lighting that uses YeneY's timing.
 - [janbar/noson](https://github.com/janbar/noson): the Sonos library by

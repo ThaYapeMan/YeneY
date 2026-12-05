@@ -12,7 +12,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[2]
 PLUGIN = ROOT.parent / 'lms-exact-position'
-PIN = '126c9f9004425e93c13776fd8bc729cc38cb6e0e'
+PIN = 'eca982e814585d235e46b2b9ab17397d8d0b6f76'
 
 
 def check_plugin():

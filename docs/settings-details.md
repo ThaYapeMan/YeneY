@@ -25,10 +25,11 @@ MAC and use the true name for reporting, independently of the LMS display name.
 ## Exact Position
 
 Exact Position is an optional LMS plugin. With answer format 2, available in
-Exact Position 0.3.0, YeneY can use LMS's offset for the new playback run
+Exact Position 0.3.0 or later, YeneY can use LMS's offset for the new playback run
 when you seek within the current Sonos queue item from LMS. YeneY uses its
 normal LMS time reading when it cannot match an answer to that seek.
-[Exact Position installation and compatibility](https://github.com/ThaYapeMan/lms-exact-position)
+[Installing Exact Position for YeneY](../README.md#exact-position-optional-lms-plugin)
+and [plugin compatibility](https://github.com/ThaYapeMan/lms-exact-position)
 
 ## Volume
 
