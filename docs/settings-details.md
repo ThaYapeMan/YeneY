@@ -136,6 +136,8 @@ warn and use `sonos`. Other rooms can be qualified with
 `/usr/local/bin/yeney-stream-pacing-suite --room <room> --hours 2`; see
 [device verification](../DEVICE-VERIFICATION.md#unattended-owner-stream-pacing-qualification).
 
+The timing probe is idle unless a continuous stream of the bridge is playing.
+
 ## LMS player icon (Material Skin)
 
 The supplied Sonos logo is bundled in `assets/sonos.svg`. It is included in

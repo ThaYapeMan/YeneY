@@ -30,7 +30,10 @@ OwnSpeakerControl::OwnSpeakerControl(std::function<unsigned()> port, unsigned co
 OwnSpeakerControl::~OwnSpeakerControl() { shutdownEvents(); }
 void OwnSpeakerControl::shutdownEvents() {
     const bool first=!timingStop.exchange(true);
-    if (timingThread.joinable()) timingThread.join();
+    if (timingThread.joinable()) {
+        timing_probe::diagnostics().eligibilityChanged();
+        timingThread.join();
+    }
     if (first && timing_probe::enabled()) timing_probe::diagnostics().reset("shutdown",true);
     subscriptions.reset();
 }
@@ -60,6 +63,15 @@ void OwnSpeakerControl::apply(StateUpdate update) {
     }
     state.apply(update);
     const auto after = state.snapshot();
+    // Also recheck after overlapping updates that can restore a value before
+    // this snapshot, while the probe may have observed the intermediate value.
+    if (after.revision - before.revision > 1 || before.room.uuid != after.room.uuid ||
+        before.room.name != after.room.name || before.room.ip != after.room.ip ||
+        before.group.uuid != after.group.uuid ||
+        before.transport.state != after.transport.state ||
+        before.transport.uriKnown != after.transport.uriKnown ||
+        before.transport.uri != after.transport.uri)
+        timingActivityChanged();
     {
         std::lock_guard<std::mutex> lock(runtimeMutex);
         if (before.paused() && !after.paused()) freshStreamPosition = true;
@@ -220,11 +232,14 @@ bool OwnSpeakerControl::playStream(const std::string& url, const std::string& ti
     if (!parseXml(metadata, item) || !item.child("item")) return false;
     const auto uri = item.child("item")->value("res");
     const auto displayTitle = item.child("item")->value("title");
+    bool uriChanged;
     {
         std::lock_guard<std::mutex> lock(runtimeMutex);
+        uriChanged = sentUri != uri;
         freshStreamPosition = sentUrl != url;
         sentTitle = displayTitle; sentUri = uri; sentUrl = url;
     }
+    if (uriChanged) timingActivityChanged();
     StateUpdate update; update.startedRevision = state.snapshot().revision; update.title = displayTitle; apply(update);
     if (!call("SetAVTransportURI", {{"InstanceID", "0"}, {"CurrentURI", uri}, {"CurrentURIMetaData", metadata}}).ok)
         return false;
@@ -245,9 +260,17 @@ bool OwnSpeakerControl::currentUri(std::string& uri) {
     uri = state.snapshot().transport.uri; return true;
 }
 
+void OwnSpeakerControl::timingActivityChanged() {
+    if (timing_probe::enabled())
+        timing_probe::diagnostics().eligibilityChanged();
+}
+
 void OwnSpeakerControl::timingLoop() {
     auto &diagnostic = timing_probe::diagnostics();
     while (!timingStop.load()) {
+        // Read the revision before collecting inputs so a concurrent change
+        // cannot be lost between the eligibility check and the wait.
+        const auto observed = diagnostic.wakeRevision();
         const auto before = state.snapshot();
         const auto activity = streamActivity ? streamActivity() : StreamActivity{};
         std::string expected;
@@ -306,7 +329,10 @@ void OwnSpeakerControl::timingLoop() {
                                 parsed ? double(h * 3600 + m * 60 + s) : NAN, relTime,
                                 http.error == "timeout" ? "timeout" : "error", reason);
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        if (context.active)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        else
+            diagnostic.waitInactive(observed, timingStop, allowed);
     }
 }
 

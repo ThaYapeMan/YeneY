@@ -22,6 +22,7 @@ public:
                                std::shared_ptr<HttpServer> server = {});
     ~OwnSpeakerControl() override;
     void shutdownEvents();
+    static void timingActivityChanged();
     // Returning false acknowledges an ignored self-edit before shared state.
     void queueEvents(GenaHandler, bool ownsPosition = true);
     void enableGroupVolume() { groupVolume = true; }

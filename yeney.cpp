@@ -90,6 +90,10 @@ extern "C" unsigned get_lms_stream_serial(void) { return lmsStreamSerial.load();
 static std::atomic<unsigned> completedStream(0);
 static bool stream_just_restarted() { return streamId.load() != completedStream.load(); }
 static std::atomic<bool> lmsPaused(false);
+static void setLmsPaused(bool paused) {
+    if (lmsPaused.exchange(paused) != paused)
+        upnp::OwnSpeakerControl::timingActivityChanged();
+}
 static std::atomic<bool> ourStreamStarted(false);
 static std::mutex resumeMutex;
 static ResumeState resumeState;
@@ -224,6 +228,7 @@ extern "C" void yeney_transport(char command)
     const bool reclaim = (command == 's' || command == 'u') && speakerRelinquished.exchange(false);
     if (reclaim) {
         speakerReclaimPending.store(true);
+        upnp::OwnSpeakerControl::timingActivityChanged();
         printf("reclaimed by LMS strm %c\n", command);
         std::lock_guard<std::mutex> lock(resumeMutex);
         resumeState = ResumeState{};
@@ -249,7 +254,7 @@ extern "C" void yeney_transport(char command)
         transportIntent.deferred = false;
         transportIntent.retry = RetryBudget{};
         transportIntent.restartPending = stream_just_restarted();
-        lmsPaused.store(command == 'p' || command == 'q');
+        setLmsPaused(command == 'p' || command == 'q');
         transportIntent.pending = (command == 'p' || command == 'u')
             && unpause != ResumeState::Unpause::NewStream && streamId.load() != 0;
     }
@@ -643,12 +648,13 @@ static bool ObserveSpeakerOwnership()
             takeover = true;
     }
     if (takeover) {
+        upnp::OwnSpeakerControl::timingActivityChanged();
         printf("Foreign source took over (%s): LMS pause, no resume\n", description.substr(6).c_str());
         printf("relinquished\n");
         {
             std::lock_guard<std::mutex> lock(resumeMutex);
             resumeState = ResumeState{};
-            lmsPaused.store(true);
+            setLmsPaused(true);
         }
         end_squeezebox_response();
         if (!stopLmsForMemberSource()) sendLmsCommand(gServer, gMac, "pause 1");

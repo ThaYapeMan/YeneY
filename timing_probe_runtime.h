@@ -7,7 +7,10 @@
 #include "timing_drift_state.h"
 #include "timing_channel.h"
 #include "timing_probe.h"
+#include <atomic>
 #include <cerrno>
+#include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -84,6 +87,8 @@ struct Context {
 };
 class Diagnostics {
     std::mutex mutex;
+    std::condition_variable changed;
+    std::atomic<uint64_t> revision{0};
     Context context;
     bool startupTransitioned = false;
     Estimator model;
@@ -276,7 +281,27 @@ class Diagnostics {
             positionPhase, slewOffset * 1000, speakerUdn.c_str(), final ? " final" : "", reason);
     }
 
+    void signalLocked() {
+        ++revision;
+        changed.notify_all();
+    }
+
 public:
+    uint64_t wakeRevision() const { return revision.load(); }
+    void eligibilityChanged() {
+        std::lock_guard<std::mutex> lock(mutex);
+        signalLocked();
+    }
+    void waitInactive(uint64_t observed, const std::atomic<bool> &stop, bool allowed) {
+        std::unique_lock<std::mutex> lock(mutex);
+        const auto ready = [&] { return stop.load() || revision.load() != observed; };
+        if (!allowed && publisher.active()) {
+            // Preserve the inactive publication heartbeat.
+            changed.wait_for(lock, std::chrono::duration<double>(lastPublish + 1 - nowClock()), ready);
+        } else {
+            changed.wait(lock, ready);
+        }
+    }
     explicit Diagnostics(double (*clock)() = monotonicNow)
         : nowClock(clock), stale(enabled() ? staleSeconds() : 60), raw(rawEnabled()) {}
     void speaker(const std::string &udn, const std::string &directory = bridge::roomStateDirectory()) {
@@ -346,11 +371,13 @@ public:
         if (publisher.active() || !publisher.open(mac))
             return false;
         publish(0, true);
+        signalLocked();
         return true;
     }
     void closePublication() {
         std::lock_guard<std::mutex> lock(mutex);
         publisher.close();
+        signalLocked();
     }
     void exported(uint64_t generation, uint64_t cursor) {
         if (!publishEnabled())
@@ -365,6 +392,7 @@ public:
             leads.clear();
             discontinuity = 2;
             publish(1, true);
+            signalLocked();
         }
         audioGeneration = generation;
         audioCursor = cursor;
@@ -382,6 +410,7 @@ public:
             started = nowClock();
             discontinuity = 2;
             publish(1, true);
+            signalLocked();
             return;
         }
         if (frames.add(stream, rate, generation, first, absolute, count)) {
@@ -418,6 +447,7 @@ public:
             context.anchored = false;
         } else if (invalidateRate)
             context.rate = 0;
+        signalLocked();
     }
     void anchor(unsigned stream, uint64_t base) {
         if (!enabled())
@@ -435,6 +465,7 @@ public:
         leads.clear();
         discontinuity = 2;
         publish(1, true);
+        signalLocked();
     }
     void handed(unsigned stream, uint64_t frame, unsigned rate) {
         if (!enabled())
@@ -442,7 +473,10 @@ public:
         std::lock_guard<std::mutex> lock(mutex);
         if (stream != context.stream || !context.anchored)
             return;
+        const bool readinessChanged = bool(context.rate) != bool(rate);
         context.rate = rate;
+        if (readinessChanged)
+            signalLocked();
         if (context.active && model.fitted && !model.edges.empty() &&
             nowClock() - model.lastUsable <= stale && frame >= context.base) {
             leads.push_back((model.timeAt(double(frame - context.base) / rate) - nowClock()) * 1000);
