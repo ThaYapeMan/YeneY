@@ -36,6 +36,7 @@
       "timing-probe-test",
       "timing-probe-field-test",
       "timing-probe-resets-test",
+      "timing-probe-http-test",
       "lead-test",
       "range-test",
       "range-history-test",
@@ -3981,6 +3982,24 @@
         "cores": 12,
         "commit": "64c56731f407978e91cb0e8a65d1221d3a139daa"
       }
+    },
+    {
+      "name": "timing-probe-wake",
+      "target": "main",
+      "command": "python3 tests/timing_probe_wake_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run",
+        "fast": "test-fast-run"
+      },
+      "phase": "quiet",
+      "reason": "Checks live wake-ups, first-request latency and shutdown.",
+      "seconds": 2,
+      "modes": [
+        "full",
+        "fast"
+      ],
+      "time_judging": true
     },
     {
       "name": "t0083",
@@ -8230,6 +8249,7 @@
       "t0080",
       "t0081",
       "t0082",
+      "timing-probe-wake",
       "t0083",
       "t0084",
       "t0085",
@@ -8450,6 +8470,7 @@
       "t0079",
       "t0080",
       "t0082",
+      "timing-probe-wake",
       "t0087",
       "t0088",
       "t0089",
