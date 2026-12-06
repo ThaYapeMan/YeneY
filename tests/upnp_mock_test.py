@@ -197,7 +197,8 @@ with tempfile.TemporaryDirectory(prefix='sonos-play-timeout-') as temp:
 with tempfile.TemporaryDirectory(prefix='sonos-own-poll-') as temp:
     temp = Path(temp)
     (temp / 'production_own_poll.inc').write_text('\n'.join(production_function(s) for s in (
-        'static bool ObserveSpeakerOwnership(', 'static void ObserveDeviceTransport(', 'void ResumeSqueezeBox(', 'void refreshStatus(')))
+        'static void setLmsPaused(', 'static bool ObserveSpeakerOwnership(',
+        'static void ObserveDeviceTransport(', 'void ResumeSqueezeBox(', 'void refreshStatus(')))
     executable = temp / 'poll-test'
     subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT), '-I', str(temp),
                     str(ROOT / 'tests/own_poll_fixture.cpp'), str(ROOT / 'sonos-status.cpp'),
@@ -407,7 +408,7 @@ with tempfile.TemporaryDirectory(prefix='sonos-gena-') as temp:
     fixture = fixture.replace('int main(int argc, char**) {', 'int legacyMain(int argc, char**) {')
     fixture = fixture.rstrip()[:-1] + '    return 0;\n}\n'
     signatures = (
-        'std::string SqueezeBoxURL(unsigned stream_id)',
+        'static void setLmsPaused(', 'std::string SqueezeBoxURL(unsigned stream_id)',
         'static bool alreadyPlayingCurrentStream(unsigned stream)\n',
         'static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)\n',
         'extern "C" void new_squeezebox_stream_id(', 'static void dispatchDeferredStop(',

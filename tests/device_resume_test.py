@@ -22,6 +22,7 @@ def production_function(signature):
 # Extract, rather than duplicate, the production control flow. The fixture
 # supplies only external state, network calls, and status/HTTP observations.
 bodies = "\n\n".join(production_function(signature) for signature in (
+    "static void setLmsPaused(",
     "std::string SqueezeBoxURL(unsigned stream_id)",
     "static bool alreadyPlayingCurrentStream(unsigned stream)\n",
     "static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)\n",
@@ -42,7 +43,7 @@ with tempfile.TemporaryDirectory(prefix="sonos-device-resume-") as directory:
     subprocess.run([
         "g++", "-g", "-O2", "-Wall", "-Wextra", "-I", str(ROOT),
         "-I", str(directory), str(ROOT / "tests/device_resume_fixture.cpp"),
-        str(ROOT / "upnp/xml.cpp"),
+        str(ROOT / "tests/timing_activity_stub.cpp"), str(ROOT / "upnp/xml.cpp"),
         "-o", str(executable), "-lpthread", "-lcrypto",
     ], check=True)
     for mode in ("stop", "pause"):

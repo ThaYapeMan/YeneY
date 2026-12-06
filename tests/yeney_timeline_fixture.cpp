@@ -5,7 +5,7 @@ static bool stopLmsForMemberSource() { return false; }
 #include <resume_state.h>
 #include "sbstreamer.h"
 #include "sonos-position.h"
-#include "upnp/speaker_state.h"
+#include "upnp/own_speaker_control.h"
 #include <atomic>
 #include <cassert>
 #include <cstdarg>
