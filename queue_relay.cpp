@@ -102,6 +102,7 @@ void QueueRoom::Impl::releaseWindowParent(uint64_t token, uint64_t before) {
         queue.releaseParent(source);
 }
 void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker) {
+    shadow.release();
     exactPosition.supersede();
     finishSnapshotRefusal("released");
     queue.extrapolateSpeakerClock(false);
@@ -272,6 +273,7 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
                 return;
             }
         }
+        shadow.control('Z');
         remoteNaturalSuccessor = false;
         finitePause = false;
         pausedFlushRetained = false;
@@ -698,6 +700,7 @@ void QueueRoom::Impl::updateBackupRest() {
 
 void QueueRoom::Impl::run() {
     for (;;) {
+        shadow.endTurn();
         std::deque<std::pair<char, uint64_t>> pending;
         {
             std::unique_lock<std::mutex> lock(mutex);
@@ -710,7 +713,9 @@ void QueueRoom::Impl::run() {
         try {
             if (started && paths.isRelay() && speakerSilence() >= speakerUnreachableAfter)
                 throw SpeakerUnreachable{};
+            shadow.drain();
             for (const auto &c : pending) {
+                shadow.control(c.first);
                 if (c.first == 'L') activateLazy(c.second);
                 else if (c.first == 'M') replaceMismatchedPack(c.second);
                 else if (c.first == 'I')
@@ -818,11 +823,13 @@ void QueueRoom::Impl::run() {
             publish();
         }
     }
+    shadow.closeIfStopped(roomStopped);
     if (roomStopped) return;
     try {
         release(ownership.active() && !externalReleased);
     } catch (const std::exception &e) {
         logQueue("release failed=" + std::string(e.what()));
     }
+    shadow.endTurn(true);
 }
 } // namespace bridge

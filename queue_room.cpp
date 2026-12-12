@@ -122,6 +122,7 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
                   }
               }
           }
+          shadow.action(name, args);
           auto result =
               releasing ? coordinator.releaseTransport(name, args) : coordinator.transport(name, args);
           if (result.ok && (name == "AddURIToQueue" || name == "AddMultipleURIsToQueue" || name == "RemoveTrackRangeFromQueue")) ++queueEdits;
@@ -243,6 +244,7 @@ QueueRoom::~QueueRoom() = default;
 yeney::Sink &QueueRoom::sink() { return impl->paths; }
 void QueueRoom::shutdown() { impl->shutdown(); }
 void QueueRoom::command(const yeney::Command &c) { impl->received(c); }
+void QueueRoom::shadowStream(char command) noexcept { impl->shadow.streamWrites.put(command); }
 void QueueRoom::refusePlayback(bool member) {
     std::lock_guard<std::mutex> lock(impl->mutex);
     impl->commands.push_back({member ? 'M' : 'R', 0});

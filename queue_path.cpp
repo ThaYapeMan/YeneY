@@ -120,6 +120,7 @@ void QueueRoom::Impl::received(const yeney::Command &c) {
                 changed.notify_all();
             }
         }
+        shadow.streamControl(c.letter, paths.isRelay());
         paths.command(c);
     }
 }
@@ -355,6 +356,7 @@ void QueueRoom::Impl::selectPath() {
             const auto slot = selectedIndex < 0 ? std::nullopt : window.atIndex(unsigned(selectedIndex));
             selectedToken = slot ? slot->token : 0;
         }
+        shadow.start(selectedIndex, track.startOffsetMs);
         selectionKnown = true;
         if (!selectedNewPlay && selectedLocal != paths.isRelay()) {
             paths.waitBoundary(state == "STOPPED" && started && expectedState == "STOPPED");
@@ -374,6 +376,7 @@ void QueueRoom::Impl::selectPath() {
             queue.waitIdle();
         } else {
             yeney_queue_stream_handoff();
+            shadow.stop();
             speaker->stop();
         }
         relayEvents(selectedLocal);

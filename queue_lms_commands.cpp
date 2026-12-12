@@ -46,6 +46,7 @@ void QueueRoom::Impl::speakerCommand(const std::string &command, const std::stri
             logQueue("resume echo snapshot unavailable: " + std::string(e.what()));
         }
     }
+    shadow.lms(command);
     roomLmsCommand(host, mac, command, reason, logQueue);
 }
 } // namespace bridge

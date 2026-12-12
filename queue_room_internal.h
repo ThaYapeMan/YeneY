@@ -9,6 +9,7 @@
 #include "queue_playlist.h"
 #include "queue_exact_position.h"
 #include "queue_protocol.h"
+#include "room_navigation_shadow.h"
 #include "queue_room.h"
 #include "queue_lms_commands.h"
 #include "queue_route.h"
@@ -164,6 +165,7 @@ struct QueueRoom::Impl {
     queue_audio::PlaylistSnapshot resumeSnapshot;
     bool pausedFlushRetained = false, remoteNaturalSuccessor = false;
     static int64_t milliseconds();
+    RoomNavigationShadow shadow{logQueue, milliseconds};
     std::string expectedState = "STOPPED";
     std::chrono::steady_clock::time_point ownUntil{};
     uint64_t lastElapsed = 0;

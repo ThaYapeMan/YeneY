@@ -132,6 +132,9 @@ extern "C" void new_squeezebox_stream_id(void)
     printf("Creating new stream (%u) for Sonos\n", id);
 }
 
+static void shadowStreamWrite(char command) noexcept {
+    if (gQueueRoom) gQueueRoom->shadowStream(command);
+}
 static void dispatchTransportIntent()
 {
     if (gQueueRoom && gQueueRoom->queueActive()) return;
@@ -193,6 +196,7 @@ static void dispatchTransportIntent()
                 std::lock_guard<std::mutex> stateLock(resumeMutex);
                 resumeState.stopForPause(streamId.load());
             }
+            shadowStreamWrite(pause ? (stopForPause ? 'q' : 'p') : 'u');
             ok = pause ? (stopForPause ? gPlayer->stop() : gPlayer->pause()) : gPlayer->play();
             auto upnpMs = std::chrono::duration_cast<std::chrono::milliseconds>(
                 std::chrono::steady_clock::now() - upnpStart).count();
@@ -324,6 +328,7 @@ static void dispatchDeferredStop()
     }
     printf(stopForPause ? "strm q -> UPnP Stop (400 ms elapsed, pause=stop)\n"
                         : "strm q -> UPnP Pause (400 ms elapsed)\n");
+    shadowStreamWrite(stopForPause ? 'q' : 'p');
     if (!(stopForPause ? gPlayer->stop() : gPlayer->pause()))
         printf("strm q: device transport command failed\n");
     else if (stopForPause) {
@@ -795,6 +800,7 @@ static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)
             printf("metadata sanitized mode=stream stream=%u %s\n", stream_id, changed.c_str());
         printf("PlaySqueezeBox: title='%s' art='%s'\n", upnp::formatTitle(title, track.artist).c_str(), artUrl.c_str());
         if (resetPosition) reset_sonos_position(stream_id);
+        shadowStreamWrite('u');
         ok = gPlayer->playStream(streamURL, title, artUrl, track.artist, track.album);
         if (ok) {
             speakerReclaimPending.store(false);

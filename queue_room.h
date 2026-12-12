@@ -20,6 +20,7 @@ public:
     void statusPlayer(yeney::Player *);
     yeney::Sink &sink();
     void command(const yeney::Command &);
+    void shadowStream(char command) noexcept;
     void refusePlayback(bool member);
     bool queueActive() const;
     bool joinConvertedTracks() const;

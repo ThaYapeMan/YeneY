@@ -46,6 +46,7 @@ void QueueRoom::Impl::observe() {
         const auto next = info.state == "PLAYING"           ? "PLAYING"
                           : info.state == "PAUSED_PLAYBACK" ? "PAUSED"
                                                             : "STOPPED";
+        shadow.state(next);
         if (state != next) {
             state = next;
             publish();
@@ -234,6 +235,7 @@ void QueueRoom::Impl::observe() {
         throw std::runtime_error("playback-fault action=Play uri=" + uri +
                                  " TransportStatus=" + reportedStatus);
     if (transport == "TRANSITIONING") return;
+    shadow.state(transport);
     if (waitingForPlay && transport == "STOPPED" &&
         std::chrono::steady_clock::now() - playAt > std::chrono::seconds(3))
         throw std::runtime_error("playback-fault action=Play uri=" + uri +
@@ -263,8 +265,10 @@ void QueueRoom::Impl::observe() {
         const bool naturalBoundary = previousItem != items.end() && previousItem->item &&
             previousIndex && slot && slot->index == *previousIndex + 1 &&
             previousItem->frames <= (lastElapsed + 3) * previousItem->item->descriptor().rate;
+        shadow.row(uri, unsigned(it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
         if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
     }
+    shadow.row(uri, it == items.end() ? 0 : unsigned(it - items.begin()) + 1);
     if (checked != items.end() && !checked->item) return;
     if (checked != items.end()) {
         if (discardEvicted(size_t(checked - items.begin()))) return;
@@ -282,6 +286,7 @@ void QueueRoom::Impl::observe() {
     if (!precise && positionValid)
         upnpPosition.update({uri, transport, double(reportedMs), positionMonotonic(), 0});
     const uint64_t reportedElapsed = reportedMs / 1000;
+    shadow.position(reportedElapsed, positionValid || bool(precise));
     const bool rendererEcho = precise && rendererSeekPosition &&
         precise->sampleTime - rendererSeekPosition->issued < 3;
     bool rendererPositionConfirmed = rendererObservationConfirmed;

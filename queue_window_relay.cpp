@@ -892,12 +892,14 @@ void QueueRoom::Impl::advanceSelections() {
         }
         rowOwner.noteAppSelection(issued.token, issued.first);
         if (issued.rewindMs) {
+            shadow.time(*issued.rewindMs / 1000);
             roomLmsCommand(host, mac, "time " + std::to_string(*issued.rewindMs / 1000),
                            "speaker-rewind", logQueue);
             logQueue("selection issued lms_index=" + std::to_string(index) + " reason=speaker-rewind lms_commands=1");
             return;
         }
         const auto lazy = rowOwner.lazyRow(issued.token);
+        shadow.index(index);
         roomLmsCommand(host, mac, "playlist index " + std::to_string(index),
                        lazy && lazy->waiting() ?
                            "lazy-pcm-get" : "speaker-nav", logQueue);
