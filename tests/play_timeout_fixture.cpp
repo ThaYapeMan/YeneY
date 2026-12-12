@@ -33,6 +33,7 @@ static std::string SqueezeBoxURL(unsigned) {
 static std::atomic_bool streamMemberBlocked{false};
 static bool permitRoomPlayback(unsigned) { return true; }
 static void displayLmsTrack(const TrackInfo &) {}
+#include "stream_room_stub.h"
 #include "production_play_timeout.inc"
 int main(int argc, char** argv) {
     assert(argc == 2);

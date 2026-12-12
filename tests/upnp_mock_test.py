@@ -176,6 +176,7 @@ with tempfile.TemporaryDirectory(prefix='sonos-play-timeout-') as temp:
     temp = Path(temp)
     (temp / 'production_play_timeout.inc').write_text('\n'.join(production_function(s) for s in (
         'static bool alreadyPlayingCurrentStream(unsigned stream)\n',
+        'static void shadowStreamWrite(',
         'static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)\n',
         'static void dispatchStreamStart(')))
     executable = temp / 'play-timeout-test'
@@ -410,6 +411,7 @@ with tempfile.TemporaryDirectory(prefix='sonos-gena-') as temp:
     signatures = (
         'static void setLmsPaused(', 'std::string SqueezeBoxURL(unsigned stream_id)',
         'static bool alreadyPlayingCurrentStream(unsigned stream)\n',
+        'static void shadowStreamWrite(',
         'static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)\n',
         'extern "C" void new_squeezebox_stream_id(', 'static void dispatchDeferredStop(',
         'static void dispatchStreamStart(', 'static void dispatchTransportIntent(',

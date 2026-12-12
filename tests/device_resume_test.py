@@ -25,6 +25,7 @@ bodies = "\n\n".join(production_function(signature) for signature in (
     "static void setLmsPaused(",
     "std::string SqueezeBoxURL(unsigned stream_id)",
     "static bool alreadyPlayingCurrentStream(unsigned stream)\n",
+    "static void shadowStreamWrite(",
     "static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)\n",
     'extern "C" void new_squeezebox_stream_id(',
     "static void dispatchDeferredStop(",
