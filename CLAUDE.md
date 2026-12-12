@@ -74,6 +74,7 @@ callback cannot undo that level. The real LMS volume test exercises this.
 
 ## Sonos static queue mirror
 
+See [the temporary navigation shadow](docs/navigation-shadow.md) for passive verdicts and log counters.
 The retained WAV's frame zero corresponds to the known content position of its
 from-start production. For a trimmed ALAC file this can be source frame 113.
 An interior attach uses `landed_out - wavOrigin + warmup_out`.
