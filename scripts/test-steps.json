@@ -556,6 +556,23 @@
       "time_judging": false
     },
     {
+      "name": "navigation-shadow-record",
+      "target": "queue-row-order-test",
+      "command": "g++ -std=c++17 -Wall -Wextra -I. tests/navigation_shadow_test.cpp -o \"$$TMPDIR/navigation-shadow-test\" && \"$$TMPDIR/navigation-shadow-test\"",
+      "prerequisites": {
+        "full": "test-run",
+        "fast": "test-fast-run"
+      },
+      "phase": "parallel",
+      "reason": "The step advances a controlled event clock.",
+      "modes": [
+        "full",
+        "fast"
+      ],
+      "label": "navigation-shadow-record",
+      "time_judging": false
+    },
+    {
       "name": "queue-row-order-navigation-generation",
       "target": "queue-row-order-test",
       "command": "./queue-row-order-test navigation-generation",
@@ -8154,6 +8171,7 @@
       "lms-identity",
       "queue-row-order-late-start",
       "queue-row-order-exact-admission",
+      "navigation-shadow-record",
       "queue-row-order-navigation-generation",
       "queue-row-order-snapshot-order",
       "queue-row-order-audio-binding",
@@ -8408,6 +8426,7 @@
       "lms-identity",
       "queue-row-order-late-start",
       "queue-row-order-exact-admission",
+      "navigation-shadow-record",
       "queue-row-order-navigation-generation",
       "queue-row-order-snapshot-order",
       "queue-row-order-audio-binding",
