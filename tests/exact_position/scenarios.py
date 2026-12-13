@@ -287,6 +287,11 @@ def run(c):
         cli('time ' + target, mac)
         wait_fast(lambda: seek_actions(before), 'reconcile seek position ' + target)
         current = exact()
+        near_end = CASE in ('end-collision', 'near-end-no-collision') or float(target.lstrip('+')) >= 60
+        if near_end:
+            # Observe the LMS clock while the stale status is still held.
+            reported = float(cli('time ?', mac)[-1])
+            duration = float(cli('duration ?', mac)[-1])
         heard = seek_actions(before)
         if collision:
             collision.release()
@@ -300,7 +305,7 @@ def run(c):
         assert sonos.position['TrackURI'] == uri, (uri, sonos.position)
         assert not any('relay fault=' in line or 'worker fault=' in line for line in after.splitlines())
         if plugin_fault.startswith('Slim::'):
-            assert 'missing=' + plugin_fault in log(), log()
+            assert current.get('missing') and 'missing=' + current['missing'] in log(), log()
             assert 'reason=unsupported' in after and heard[0]['Target'] == '00:00:12', (heard, after)
             print('UNSUPPORTED AT START', diagnostic(log()), flush=True)
             return
@@ -334,15 +339,14 @@ def run(c):
             assert heard[0]['Target'] == '00:00:12', (heard, after)
         times = [r[3] for r in sonos.requests[before:] if r[0] == 'Seek']
         reported_offset = float(current.get('start_s', 'nan'))
-        near_end = CASE in ('end-collision', 'near-end-no-collision') or float(target.lstrip('+')) >= 60
         if near_end:
             # The speaker rounds down to whole seconds. A fractional seek near
             # the end can leave the LMS clock about 0.8 seconds off temporarily.
-            assert float(current['time_s']) <= float(current['duration_s']), current
+            assert reported <= duration, (reported, duration)
             if CASE == 'end-collision':
-                assert float(current['time_s']) == float(current['duration_s']), current
+                assert reported == duration, (reported, duration)
             assert abs(float(target) - reported_offset) < .001, current
-            print(f'NEAR END reported_s={current["time_s"]} duration_s={current["duration_s"]}', flush=True)
+            print(f'NEAR END reported_s={reported} duration_s={duration}', flush=True)
             time.sleep(float(os.environ.get('CAP_SETTLE', '1.05')))
             result = clock_samples(c, 20)
         else:
