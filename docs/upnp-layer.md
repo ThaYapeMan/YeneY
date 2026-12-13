@@ -65,6 +65,8 @@ use the same formatter. Radio text still uses the original title:
 `YENEY_STREAM_CONTENT=structured|plain|off` is unchanged. Creator and album
 remain available to other controllers.
 
+Stream mode supports radio stations with in-stream ICY titles and forwards them to LMS.
+
 On 28 September 2026, Study's Sonos app displayed only dc:title for radio-type
 items, ignoring creator, album, structured/plain streamContent, radioShowMd and
 musicTrack/audioBroadcast class changes. Prefixing dc:title with the artist

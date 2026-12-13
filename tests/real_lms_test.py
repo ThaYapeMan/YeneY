@@ -35,6 +35,7 @@ CACHE=Path(os.environ.get('YENEY_TEST_CACHE',Path.home()/'.cache/yeney-test')).e
 CACHE.mkdir(parents=True,exist_ok=True)
 LMS_HOME=Path(os.environ.get('YENEY_REAL_LMS_HOME',CACHE/'real-lms-9.1.1'))
 OWNER_CLI=[]
+radio_only = os.environ.get('YENEY_REAL_LMS_RADIO_ONLY') == '1'
 # Optional hooks supplied by the Exact Position scenarios.
 exact_position_scenario = globals().get('exact_position_scenario')
 setup_exact_position = globals().get('setup_exact_position')
@@ -522,7 +523,7 @@ try:
     if os.environ.get('YENEY_REAL_LMS_NAV_INVARIANTS')=='1':env['YENEY_LMS_ICON']=''
     if volume_only:env['YENEY_LMS_VOLUME']='speaker'
     env.update(bridge_environment)
-    bridge_prefix = ['stdbuf', '-oL'] if exact_position_scenario else []
+    bridge_prefix = ['stdbuf', '-oL'] if exact_position_scenario or radio_only else []
     bridge=subprocess.Popen([*bridge_prefix, os.environ.get('YENEY_ACCEPTANCE_BINARY',str(ROOT/'yeney')),'--room=Study','--ip=127.0.0.1',f'--server=127.0.0.1:{tap.port if tap else 3483}'],
                             stdout=bridge_log,stderr=subprocess.STDOUT,env=env,start_new_session=True)
     if direct_slimproto:
@@ -667,6 +668,10 @@ try:
         text=(base/'bridge.log').read_text()
         assert 'rearm-loop room=' not in text and 'state=drain' not in text,text[-8000:]
         assert all('reason=speaker-' in line for line in text.splitlines() if 'queue LMS mutation ' in line),text[-8000:]
+    if radio_only:
+        from radio_real_lms import run
+        run(globals())
+        raise SystemExit(0)
     if cover_rows:
         from queue_cover_real_lms import run
         run(globals(), cover_rows)
@@ -1055,6 +1060,9 @@ finally:
         def ownership_restored():
             owned={entry[1]['EnqueuedURI'] for entry in sonos.actions('AddURIToQueue')}
             assert not any(i['uri'] in owned for i in sonos.items) and sonos.crossfade,'owned cleanup/crossfade'
+            if radio_only:
+                assert sonos.items == sonos.original and not sonos.last_save, 'stream touched queue'
+                return
             assert sonos.verified_save and sonos.snapshots[sonos.last_save]==sonos.original,'verified Before YeneY backup'
         # A terminated unreachable room cannot restore the renderer while it
         # is offline. These cases check their exact cleanup traffic explicitly.

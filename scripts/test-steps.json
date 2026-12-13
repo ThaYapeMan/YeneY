@@ -8159,6 +8159,24 @@
       "time_judging": false
     },
     {
+      "name": "radio-icy",
+      "target": "main",
+      "command": "YENEY_REAL_LMS_RADIO_ONLY=1 python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 41,
+      "reason": "Verify uninterrupted radio and changing ICY titles with a loopback LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "radio-icy",
+      "time_judging": true
+    },
+    {
       "name": "exact-position-t8",
       "target": "main",
       "command": "python3 tests/exact_position/test.py t8",
@@ -8441,6 +8459,7 @@
       "exact-position-t5",
       "exact-position-t6",
       "exact-position-t7",
+      "radio-icy",
       "exact-position-t8"
     ],
     "fast": [
