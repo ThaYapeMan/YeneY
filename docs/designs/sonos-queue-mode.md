@@ -355,14 +355,20 @@ binary runs, using the existing state-directory/environment/stdout mechanisms.
 
 ### External takeover release
 
-The last controller wins; LMS takes over again only on a new play.
+The last controller wins. LMS takes over again on a new play.
 A foreign AVTransportURI or group-member role releases local ownership immediately,
 without Stop, queue removal or crossfade restoration. The external-stop path sends
 one LMS stop and logs the source class with foreign identifiers redacted. It never
 retries or automatically takes the speaker back. A later strm s is a fresh admission,
 including the usual verified backup of a foreign queue.
 
-Release clears local ownership and owned-item bookkeeping before best-effort SOAP
+During the same bridge run, a listener who returns to the room queue and
+requests a retained row selects it through the usual LMS index arbiter if
+the playlist still has the same tracks in order. The bridge keeps the row
+addresses and file promises, releases the audio and checks the playlist
+on demand. A return requires no transport command or queue edit.
+
+Release clears local ownership before best-effort SOAP
 cleanup. A cleanup failure logs once and cannot retain the lease or fault the room.
 A 7xx transport refusal means transport is no longer ours and ends the cleanup plan.
 Crossfade restoration is skipped after takeover, including when the room joins
