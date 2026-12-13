@@ -30,6 +30,7 @@ public:
     bool canPack(Format rowFormat) const;
     unsigned bitsFor(const Descriptor &) const;
     void revoke(uint64_t epoch);
+    void retain(const std::string &uri, bool uncertainOrigin);
     void retire(const std::string &uri);
     void setPackedDistance(const std::string &uri, const std::shared_ptr<Item> &, std::optional<size_t>);
     bool serve(upnp::StreamRequest &);

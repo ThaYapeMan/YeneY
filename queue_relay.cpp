@@ -101,7 +101,23 @@ void QueueRoom::Impl::releaseWindowParent(uint64_t token, uint64_t before) {
     for (const auto source : rowOwner.earlierSources(token, before))
         queue.releaseParent(source);
 }
-void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker) {
+bool QueueRoom::Impl::retainDeclarations() {
+    const auto &rows = rowOwner.layout();
+    if (rows.empty() || playlist.entries.empty()) return false;
+    for (size_t i = 0; i < rows.size(); ++i) {
+        const auto &row = rows[i];
+        const auto token = rowOwner.sourceToken(row.owner ? row.owner : row.stream);
+        const auto slot = token ? window.find(*token) : std::nullopt;
+        if (!slot || row.segmentOffset) return false;
+        // Exact conversion can inherit filter history from another track.
+        const bool inherited = convertedJoin.exact && paths.conversionRate() &&
+            slot->track.sampleRate > paths.conversionRate();
+        route.retain(row.uri, row.originMs || inherited);
+        if (!rowOwner.invalidateAudio(*token, i)) return false;
+    }
+    return true;
+}
+void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker, bool retain) {
     shadow.release();
     exactPosition.supersede();
     finishSnapshotRefusal("released");
@@ -113,9 +129,7 @@ void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker) {
     navigationDeadline = {};
     rowOwner.clearNavigationTarget();
     publishedWindowIndex.reset();
-    for (const auto &uri : owned) route.retire(uri);
-    auto cleanupOwned = std::move(owned);
-    owned.clear();
+    decltype(owned) cleanupOwned;
     std::set<uint64_t> parents;
     for (const auto &item : items) {
         parents.insert(item.owner ? item.owner : item.stream);
@@ -131,7 +145,12 @@ void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker) {
         }
     }
     for (auto token : tokens) releaseWindowParent(token);
-    rowOwner.retireLazyRows();
+    retainedRows = retain && retainDeclarations();
+    if (!retainedRows) {
+        for (const auto &uri : owned) route.retire(uri);
+        cleanupOwned.swap(owned);
+        rowOwner.retireLazyRows();
+    }
     rowOwner.clearSelections();
     {
         std::lock_guard<std::mutex> lock(mutex);
@@ -139,7 +158,7 @@ void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker) {
     }
     rowOwner.clearAdmissions();
     rowOwner.clearTransitionNotes();
-    rowOwner.commitLayout({});
+    if (!retainedRows) rowOwner.commitLayout({});
     releasing = true;
     ownership.release(cleanupSpeaker && !sourceAway,
                       [cleanupOwned = std::move(cleanupOwned)](const auto &uri) { return cleanupOwned.count(uri) != 0; }, stop);
@@ -284,12 +303,13 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
         selecting = selectionKnown = false;
         stoppedPlay = true;
         firstStream = next;
-        if (!roomStopped) release(ownership.active() && !externalReleased);
+        if (!roomStopped && !retainedRows) release(ownership.active() && !externalReleased);
         faulted = false;
         fault.clear();
-        playlist = {};
+        if (!retainedRows) playlist = {};
         publish();
     } else if (c == 's' && externalReleased) {
+        if (retainedRows) release();
         externalReleased = false;
         sourceAway = false;
         faulted = false;

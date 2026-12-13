@@ -39,6 +39,8 @@ public:
     // An empty title disables playlist backup.
     void acquire(const std::string &backupTitle);
     void release(bool cleanup = true, std::function<bool(const std::string &)> cleanupOwns = {}, bool stop = false) noexcept;
+    // A renderer returning to its existing queue requires no preparation or edits.
+    void adopt() { held = restoring = true; }
     bool active() const { return held; }
 };
 } // namespace upnp

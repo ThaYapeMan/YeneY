@@ -55,7 +55,7 @@ void QueueOwnership::acquire(const std::string &title) {
 void QueueOwnership::release(bool cleanup, std::function<bool(const std::string &)> cleanupOwns, bool stop) noexcept {
     const bool removeOwned = held, restore = restoring, crossfade = savedCrossfade;
     // Local ownership ends before any fallible speaker I/O, including partial acquisition.
-    held = restoring = savedCrossfade = false;
+    held = restoring = false;
     if (!cleanup) return;
     try {
         if (stop && io.stop) io.stop();

@@ -63,6 +63,15 @@ int main() {
         assert(deferredStarts == 0);
         assert(get(deferredUrl) == get(url));
         assert(deferredStarts == 1);
+        route.retain(deferredUrl, false);
+        assert(get(deferredUrl, "GET", "bytes=0-43").find("503") != std::string::npos);
+        assert(get(deferredUrl, "GET", "bytes=999999-").find("416") != std::string::npos);
+        assert(deferredStarts == 1);
+        assert(get(deferredUrl, "GET", "bytes=32768-") == get(url, "GET", "bytes=32768-"));
+        assert(deferredStarts == 2);
+        route.retain(deferredUrl, true);
+        assert(get(deferredUrl, "GET", "bytes=32768-").find("404") != std::string::npos);
+        std::cout << "PASS retained fixed row: valid ranges only, uncertain origin refused" << std::endl;
         auto failedDeferred = route.publishDeferred(2, "deferred-fail", [](upnp::StreamRequest &) {
             return std::shared_ptr<Item>{};
         });

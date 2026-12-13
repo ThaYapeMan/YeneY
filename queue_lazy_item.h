@@ -25,6 +25,7 @@ class LazyItem {
     const std::shared_ptr<std::mutex> mutex;
     std::condition_variable changed;
     bool requested = false, cancelled = false, activationClaimed = false;
+    unsigned refusals = 0;
     unsigned issuedCommands = 0;
     unsigned packedDepth = 0;
     std::vector<upnp::StreamRequest *> readers;
@@ -145,6 +146,12 @@ public:
         std::lock_guard<std::mutex> lock(*mutex);
         ++issuedCommands;
     }
+    void refuse() {
+        std::lock_guard<std::mutex> lock(*mutex);
+        ++refusals;
+        discardBinding();
+        changed.notify_all();
+    }
     void cancel() {
         std::lock_guard<std::mutex> lock(*mutex);
         cancelled = true;
@@ -156,6 +163,7 @@ public:
         std::unique_lock<std::mutex> lock(*mutex);
         if (produced && produced->evicted()) discardBinding();
         if (cancelled || request.aborted() || request.peerClosed()) return {};
+        const auto attempt = refusals;
         readers.push_back(&request);
         // Every exit, including an exception from enqueue, releases its claim.
         // A surviving concurrent range reader keeps the same activation alive.
@@ -163,16 +171,22 @@ public:
             LazyItem &owner;
             std::unique_lock<std::mutex> &lock;
             upnp::StreamRequest *request;
+            unsigned attempt;
             ~ReaderLease() {
                 if (!lock.owns_lock()) lock.lock();
                 owner.readers.erase(std::find(owner.readers.begin(), owner.readers.end(), request));
-                if (owner.readers.empty() && !owner.produced) {
+                if (attempt == owner.refusals && owner.readers.empty() && !owner.produced) {
                     owner.cancelled = true;
                     owner.changed.notify_all();
                 }
             }
-        } lease{*this, lock, &request};
+        } lease{*this, lock, &request, attempt};
         while (!cancelled && !request.aborted() && !request.peerClosed()) {
+            if (attempt != refusals) {
+                lock.unlock();
+                request.reply(404);
+                return {};
+            }
             if (produced) {
                 // Acquire under the store's eviction lock before returning an
                 // admitted HTTP entity. A plain shared_ptr only keeps metadata.

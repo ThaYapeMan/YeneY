@@ -21,6 +21,8 @@ struct Descriptor {
     uint64_t generation;
     unsigned channels = 2, bits = 24; // Wire depth for exact FLAC; retained PCM stays 24-bit.
     PromiseKind kind = PromiseKind::Exact;
+    uint32_t gain = 0;
+    bool mixed = false;
 };
 struct PublicationSuperseded : std::runtime_error {
     PublicationSuperseded() : std::runtime_error("pending item superseded by publication") {}

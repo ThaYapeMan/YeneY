@@ -696,7 +696,8 @@ queue_audio::PlaylistSnapshot QueueRoom::Impl::readPlaylist(bool confirming) {
     auto ready = PlaylistClock::now();
     const bool retry = confirming && snapshotRefusal &&
         snapshotRefusal->request == rowOwner.currentRequest();
-    unsigned timeout = 0;
+    // Leave time for the producer inside the lazy reader's three-second budget.
+    unsigned timeout = retainedRows ? 1500 : 0;
     if (retry) {
         if (!playlistReads.empty())
             ready = std::max(ready, playlistReads.back() + std::chrono::milliseconds(250));
@@ -819,7 +820,10 @@ void QueueRoom::Impl::arbitrateSelection(uint64_t token, const std::string &reas
         logQueue("selection bind lms_index=" + std::to_string(slot->index) + " reason=owned-selection lms_commands=0");
         return;
     }
-    auto snapshot = readPlaylist();
+    queue_audio::PlaylistSnapshot snapshot;
+    if (retainedRows) {
+        if (!resumeRows(snapshot)) return rowOwner.lazyRow(token)->refuse();
+    } else snapshot = readPlaylist();
     if (snapshot.entries.size() < playlist.entries.size()) {
         logQueue("window snapshot rejected reason=selection-short");
         snapshot = readPlaylist();
@@ -911,6 +915,33 @@ void QueueRoom::Impl::advanceSelections() {
         logQueue("selection issued lms_index=" + std::to_string(index) + " lms_commands=1");
         return;
     }
+}
+
+bool QueueRoom::Impl::resumeRows(queue_audio::PlaylistSnapshot &snapshot) {
+    try { snapshot = readPlaylist(); }
+    catch (const std::exception &) {
+        logQueue("queue return refused reason=lms-unavailable");
+        return false;
+    }
+    if (snapshot.entries.size() != playlist.entries.size() ||
+        !std::equal(snapshot.entries.begin(), snapshot.entries.end(), playlist.entries.begin(),
+            [](const auto &a, const auto &b) { return a.id == b.id && a.url == b.url; })) {
+        logQueue("queue return refused reason=playlist-changed");
+        return false;
+    }
+    std::string uri;
+    if (coordinator.currentRoom().coordinator != room.name || !speaker->currentUri(uri) ||
+        uri != "x-rincon-queue:" + room.uuid + "#0") {
+        logQueue("queue return refused reason=foreign-source");
+        return false;
+    }
+    ownership.adopt();
+    retainedRows = externalReleased = sourceAway = false;
+    started = true;
+    expectedState = state = "PLAYING";
+    fastPoll();
+    logQueue("queue return adopted");
+    return true;
 }
 
 void QueueRoom::Impl::activateLazy(uint64_t token) {

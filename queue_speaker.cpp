@@ -23,7 +23,7 @@ void QueueRoom::Impl::externalStop(const std::string &reason) {
         logQueue("crossfade restore skipped: transport owned by " + takeoverSource);
     }
 
-    release();
+    release(false, true, sourceAway && paths.isRelay() && ownership.active());
     speakerCommand("stop", reason);
 }
 void QueueRoom::Impl::observe() {

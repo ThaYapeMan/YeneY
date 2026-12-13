@@ -20,7 +20,9 @@ struct Route::State {
     std::mutex mutex;
     struct Wire {
         std::mutex mutex;
-        bool decided = false;
+        bool decided = false, retained = false, uncertain = false;
+        uint64_t length = 0;
+        uint32_t gain = 0;
         std::shared_ptr<PackedSlot> packed;
         std::optional<PackedIdentity> promise;
         std::optional<size_t> distance;
@@ -103,6 +105,19 @@ void Route::revoke(uint64_t epoch) {
         else
             ++i;
     }
+}
+void Route::retain(const std::string &uri, bool uncertainOrigin) {
+    const auto prefix = "/yeney/q/" + state->session + "/";
+    const auto first = uri.find(prefix);
+    const auto last = uri.rfind('.');
+    if (first == std::string::npos || last == std::string::npos || last <= first + prefix.size()) return;
+    std::lock_guard<std::mutex> lock(state->mutex);
+    const auto entry = state->entries.find(uri.substr(first + prefix.size(), last - first - prefix.size()));
+    if (entry == state->entries.end()) return;
+    auto &wire = *entry->second.wire;
+    std::lock_guard<std::mutex> guard(wire.mutex);
+    wire.retained = wire.decided;
+    wire.uncertain |= uncertainOrigin && wire.decided;
 }
 void Route::retire(const std::string &uri) {
     const auto prefix = "/yeney/q/" + state->session + "/";
@@ -204,8 +219,10 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
         // against the natural declaration once it is available.
         if (r.method() != upnp::StreamRequest::Method::Get) { r.reply(503); return true; }
         try {
-            const auto range = wavRange(r.header("Range"), UINT64_MAX);
-            if (range.last < (format == Format::Flac ? FlacLayout::headerSize : 44) || range.first != 0) { r.reply(503); return true; }
+            std::lock_guard<std::mutex> lock(wire->mutex);
+            const auto range = wavRange(r.header("Range"), wire->retained ? wire->length : UINT64_MAX);
+            if (range.last < (format == Format::Flac ? FlacLayout::headerSize : 44) ||
+                (range.first && !wire->retained)) { r.reply(503); return true; }
         } catch (const std::exception &) { r.reply(416); return true; }
         try { item = resolve(r); } catch (const std::exception &) { }
         if (!item || r.aborted() || r.peerClosed()) { r.disconnect(); return true; }
@@ -247,10 +264,19 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
                 wire->packed = ready.slot;
                 wire->promise = packed->identity();
             }
+            wire->length = packed ? packed->size() : rowLength(format, (*item->contentLength() - 44) / 6, description.rate, bits);
+            wire->gain = description.gain;
+            wire->uncertain = description.mixed;
             wire->decided = true;
             std::printf("yeney: queue row form occurrence=%s pack=%s reason=%s produced_ms=%lld packed_ms=%lld request=%s\n",
                 description.occurrence.c_str(), wire->packed ? "packed" : "fixed", reason,
                 static_cast<long long>(ready.producedMs), static_cast<long long>(ready.packedMs), head ? "HEAD" : "GET");
+        }
+        if (wire->retained && !wire->promise &&
+            (wire->uncertain || item->descriptor().mixed || wire->gain != item->descriptor().gain)) {
+            std::printf("yeney: queue return refused reason=fixed-render-changed\n");
+            r.reply(404);
+            return true;
         }
         if (wire->promise && !packed) {
             if (!wire->rejected) packed = wire->packed->open();

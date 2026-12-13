@@ -156,7 +156,7 @@ void QueueRoom::Impl::selectPath() {
         if (std::chrono::steady_clock::now() < cancelledHeaderUntil) return;
     }
     if (!selectionKnown) {
-        if (externalReleased && ownership.active()) release();
+        if (externalReleased && (ownership.active() || retainedRows)) release();
         if (!ownership.active()) {
             const auto live = coordinator.currentRoom();
             if (live.coordinator != room.name) {

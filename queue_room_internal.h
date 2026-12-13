@@ -206,7 +206,10 @@ struct QueueRoom::Impl {
     void selectPath();
     void handoffComplete();
     void publish();
-    void release(bool stop = false, bool cleanupSpeaker = true);
+    bool retainedRows = false;
+    bool retainDeclarations();
+    bool resumeRows(queue_audio::PlaylistSnapshot &snapshot);
+    void release(bool stop = false, bool cleanupSpeaker = true, bool retain = false);
     void releaseWindowParent(uint64_t token, uint64_t before = UINT64_MAX);
     void command(char c, uint64_t next);
     void append();

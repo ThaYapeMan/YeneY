@@ -343,6 +343,8 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
             estimated = records.at(id);
         }
         Descriptor descriptor{std::to_string(id), f.rate, std::nullopt, 0};
+        descriptor.gain = estimated.gain;
+        descriptor.mixed = tail.item || estimated.source.transition;
         // A predecessor tail, replay gain or an LMS transition may change the PCM.
         if (!estimated.estimated && estimated.nativeSixteenBits && f.bits == 16 && !tail.item &&
             !estimated.sourceUrl.empty() && !estimated.source.transition &&
