@@ -460,7 +460,7 @@ class Handler(BaseHTTPRequestHandler):
             s.saved.remove(item); s.saved_update += 1
             del s.snapshots[item['id']]
             return {}, None
-        if action == 'GetMediaInfo': return {'CurrentURI': s.uri, 'NrTracks': str(len(s.items))}, None
+        if action == 'GetMediaInfo': return {'CurrentURI': s.uri, 'NrTracks': str(getattr(s, 'media_count', len(s.items)))}, None
         if action == 'GetTransportSettings': return {'PlayMode': s.play_mode}, None
         if action == 'GetPositionInfo':
             reltime = 'NOT_IMPLEMENTED' if getattr(s, 'position_variant', '') == 'not-implemented' else s.position['RelTime']

@@ -963,7 +963,7 @@
     {
       "name": "rows-return",
       "target": "navigation-soak",
-      "command": "python3 tests/rows_return_real_lms.py",
+      "command": "for case in navigation fixed packed converted clear; do python3 tests/rows_return_real_lms.py $$case || exit 1; done",
       "environment": {
         "YENEY_QUEUE_PACING": "off",
         "YENEY_DEBUG": "",
