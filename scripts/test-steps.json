@@ -8156,6 +8156,23 @@
       "time_judging": true
     },
     {
+      "name": "edit-reply-third",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=third YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-third",
+      "time_judging": true
+    },
+    {
       "name": "exact-position-t1",
       "target": "main",
       "command": "python3 tests/exact_position/test.py t1",
@@ -8672,6 +8689,7 @@
       "edit-reply-patient",
       "edit-reply-fault",
       "edit-reply-three",
+      "edit-reply-third",
       "reach-upnp-answered-fault",
       "exact-position-t1",
       "exact-position-t2",

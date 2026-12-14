@@ -69,11 +69,12 @@ void QueueRoom::Impl::confirmEdit(const upnp::QueueSnapshot &before, unsigned fi
             const std::string detail = std::string(" action=") + e.what() + " count=" + std::to_string(misses);
             const bool applied = fresh.uris == expected && fresh.update != before.update;
             logQueue("edit unanswered" + detail + " applied=" + (applied ? "yes" : "unconfirmed"));
-            if (misses == 3) throw std::runtime_error("queue-edit-unanswered" + detail);
+            // A confirmed edit succeeds even on the last allowed attempt.
             if (applied) {
                 ++queueEdits;
                 return;
             }
+            if (misses == 3) throw std::runtime_error("queue-edit-unanswered" + detail);
             if (fresh.uris != before.uris || fresh.update != before.update)
                 throw std::runtime_error("queue changed during unanswered edit" + detail);
         }

@@ -13,11 +13,13 @@ REMOVE = 'RemoveTrackRangeFromQueue'
 
 def intercept(speaker, action, applied, count, patient):
     # Skip execution for a lost request, or lose only the response after execution.
+    # The third attempt can succeed even though all three replies disappear.
+    apply_after = 2 if applied and count == 3 else 0 if applied else count
     misses = []
     dropped_read = False
 
     def before(name, args):
-        if name == action and len(misses) < count and not applied:
+        if name == action and len(misses) < count and len(misses) < apply_after:
             return {}, None
 
     def drop(name, args):
@@ -77,10 +79,10 @@ def run(c, case):
     log = c['base'] / 'bridge.log'
     offset, first, mark = len(log.read_text()), len(s.requests), len(c['proxy'].records)
     journal = lambda: log.read_text()[offset:]
-    applied = case in ('A1', 'A3', 'batch-applied')
+    applied = case in ('A1', 'A3', 'batch-applied', 'third')
     if case == 'fault':
         s.fail_add = True
-    misses = intercept(s, action, applied, {'three': 3, 'fault': 0}.get(case, 1), case == 'patient')
+    misses = intercept(s, action, applied, {'third': 3, 'three': 3, 'fault': 0}.get(case, 1), case == 'patient')
     try:
         exercise(c, case, uri, change, titles, misses, journal)
     finally:
@@ -110,7 +112,7 @@ def check_stop(case, requests, journal):
 def check_playing(c, case, requests, mark, uri, titles, journal, action, applied, misses):
     # Check every wire edit and both controllers, including the complete ordered playlist.
     s, cli, mac, items = (c[k] for k in ('sonos', 'cli', 'mac', 'items'))
-    assert len(misses) == 1
+    assert len(misses) == (3 if case == 'third' else 1)
     assert 'relay fault' not in journal and 'end decision=fault' not in journal
     names = [name for name, *_ in requests]
     assert not {'Stop', 'Pause'}.intersection(names)
@@ -118,7 +120,7 @@ def check_playing(c, case, requests, mark, uri, titles, journal, action, applied
     assert s.transport_state == 'PLAYING' and s.position['TrackURI'] == uri and cli('mode ?', mac)[-1] == 'play'
     assert [i['metadata']['title'] for i in items()] == titles
     assert int(cli('playlist tracks ?', mac)[-1]) == len(titles)
-    assert names.count(action) == (1 if applied else 2), names
+    assert names.count(action) == (len(misses) if applied else 2), names
     edits = [i for i, name in enumerate(names) if name in (ADD, BATCH, REMOVE)]
     assert len(edits) == names.count(action)
     between = requests[edits[0]+1:edits[1] if len(edits) > 1 else None]
