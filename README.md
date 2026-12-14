@@ -313,7 +313,7 @@ yeney --room="Living Room" [--ip=<sonos-ip>] [--server=<lms-host>]
 
 | Flag | Meaning |
 | --- | --- |
-| `--list-rooms --details` | Sorted tab-separated name, model, IP, coordinator and comma-separated members (coordinator first); `-` means unknown. Uses the room’s primary device for bonded speakers. |
+| `--list-rooms --details` | Sorted tab-separated name, model, IP, coordinator, comma-separated members (coordinator first) and LMS player MAC (lower-case, colon-separated). `-` means unknown. Uses the room’s primary device for bonded speakers. |
 | `--find-server` | Discover LMS; print only its host/IP and exit 0, or print nothing and exit non-zero. |
 | `--list-rooms` | Print sorted, unique room names, including group members, then exit. Uses `YENEY_UPNP` and honours `--ip`. |
 | `--lms-volume=off\|speaker` | Override the room's volume mode; takes precedence over its environment and saved config. |
