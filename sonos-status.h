@@ -21,6 +21,8 @@
 
 namespace bridge {
 
+std::string listedMac(const std::string& uuid);
+
 // Polls a Sonos zone player's transport and current-track metadata, and
 // reports whether anything worth logging has changed since the last poll.
 class Status {

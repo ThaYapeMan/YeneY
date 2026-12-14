@@ -92,16 +92,21 @@ try:
     topology = (ROOT / 'tests/fixtures/topology.xml').read_text()
     for ip, path in (('1', 'study'), ('2', 'port'), ('3', 'unknown'), ('4', 'bonded')):
         topology = topology.replace(f'127.0.0.{ip}:1400/xml/device_description.xml', f'127.0.0.8:1400/{path}.xml')
-    topology = topology.replace('ZoneName="Study"/>', 'ZoneName="Study"><Satellite UUID="SUB" ZoneName="Sub" Location="http://127.0.0.8:1400/sub.xml"/></ZoneGroupMember>')
-    expected = ('Living & Dining\t-\t127.0.0.8\tLiving & Dining\tLiving & Dining\n'
-                'Sonos Port\tPort\t127.0.0.8\tStudy\tStudy,Sonos Port\n'
-                'Study\tPlay:1\t127.0.0.8\tStudy\tStudy,Sonos Port\n')
+    topology = topology.replace('ZoneName="Study"/>', 'ZoneName="Study"><Satellite UUID="RINCON_02ABCDEF012301400" ZoneName="Sub" Location="http://127.0.0.8:1400/sub.xml"/></ZoneGroupMember>')
+    expected = ('Living & Dining\t-\t127.0.0.8\tLiving & Dining\tLiving & Dining\t-\n'
+                'Sonos Port\tPort\t127.0.0.8\tStudy\tStudy,Sonos Port\t66:77:88:99:aa:bb\n'
+                'Study\tPlay:1\t127.0.0.8\tStudy\tStudy,Sonos Port\t00:11:22:33:44:55\n')
     for backend in ('yeney', 'own'):
         server.topology = topology
         result = subprocess.run([str(ROOT / 'yeney'), '--list-rooms', '--details', '--ip=127.0.0.8'],
                                 env=dict(os.environ, YENEY_UPNP=backend), capture_output=True, text=True, timeout=30)
         assert result.returncode == 0 and result.stdout == expected, result
         print(f'PASS: --list-rooms --details backend={backend}: model fallback, unknown model, groups, room device and satellites')
+    print(result.stdout, end='')
+    for invalid in ('DEVICE_00112233445501400', 'RINCON_00112233445Z01400'):
+        server.topology = topology.replace('RINCON_OTHER', invalid)
+        check = subprocess.run(result.args, capture_output=True, text=True, timeout=30, check=True)
+        assert check.stdout == expected, check
     (Path(tempfile.gettempdir()) / 'sonos-room-details.txt').write_text(result.stdout)
 
 finally:

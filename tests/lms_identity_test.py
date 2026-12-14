@@ -22,6 +22,8 @@ class IdentitySpeaker(Device):
         if action == 'GetZoneGroupState':
             topology = ET.fromstring(values['ZoneGroupState'])
             member = topology.find(".//ZoneGroupMember[@UUID='RINCON_TEST']")
+            member.set('UUID', 'RINCON_02ABCDEF123401400')
+            topology.find('.//ZoneGroup').set('Coordinator', member.get('UUID'))
             member.set('SoftwareVersion', self.server.firmware)
             values['ZoneGroupState'] = ET.tostring(topology, encoding='unicode')
         return values, fault
@@ -87,7 +89,9 @@ class LmsIdentityTest(unittest.TestCase):
                         with conn.makefile('rb') as wire:
                             opcode, length = struct.unpack('!4sI', wire.read(8))
                             self.assertEqual(opcode, b'HELO')
-                            caps = wire.read(length)[36:].decode()
+                            body = wire.read(length)
+                            self.hello_mac = body[2:8].hex(':')
+                            caps = body[36:].decode()
                             if expected_format:
                                 log.seek(0)
                                 text = log.read()
@@ -110,6 +114,14 @@ class LmsIdentityTest(unittest.TestCase):
                     except subprocess.TimeoutExpired:
                         proc.kill()
                         proc.wait()
+
+    def test_listed_mac_matches_hello(self):
+        for mode in ('queue', 'stream'):
+            self.hello(mode, 'Play:1', '86.10')
+            details = subprocess.check_output(
+                [self.binary, '--list-rooms', '--details', '--ip=127.0.0.1'], text=True)
+            self.assertEqual(details.rstrip().split('\t')[5], self.hello_mac)
+            print(f'PASS {mode} listed MAC matches HELO {self.hello_mac}')
 
     def test_lampastream_player_type_stays_yeney_for_every_model(self):
         for mode in ('queue', 'stream'):

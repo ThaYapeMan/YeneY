@@ -134,20 +134,40 @@ void Status::print()
     printf("+%s+\n", border.c_str());
 }
 
-void Status::get_mac(uint8_t* mac) const
+static constexpr size_t kPrefixLen = 7;   // strlen("RINCON_")
+static constexpr size_t kMacHexLen = 12;  // 6 bytes, 2 hex chars each
+
+static void decodeMac(const std::string& uuid, uint8_t* mac)
 {
     // Sonos zone UUIDs take the form "RINCON_" followed by the 12 hex
     // digits of the player's MAC address (e.g. "RINCON_5CAAFDXXXXXX01400").
-    static constexpr size_t kPrefixLen = 7;   // strlen("RINCON_")
-    static constexpr size_t kMacHexLen = 12;  // 6 bytes, 2 hex chars each
-    if (m_zoneUuid.length() < kPrefixLen + kMacHexLen)
+    if (uuid.length() < kPrefixLen + kMacHexLen)
         return;
     for (size_t i = 0; i < 6; ++i) {
         char byteHex[3] = {
-            m_zoneUuid[kPrefixLen + 2 * i],
-            m_zoneUuid[kPrefixLen + 2 * i + 1],
+            uuid[kPrefixLen + 2 * i],
+            uuid[kPrefixLen + 2 * i + 1],
             '\0',
         };
         mac[i] = static_cast<uint8_t>(std::strtoul(byteHex, nullptr, 16));
     }
+}
+
+void Status::get_mac(uint8_t* mac) const
+{
+    decodeMac(m_zoneUuid, mac);
+}
+
+std::string bridge::listedMac(const std::string& uuid)
+{
+    constexpr size_t end = kPrefixLen + kMacHexLen;
+    if (uuid.compare(0, kPrefixLen, "RINCON_") != 0 || uuid.size() < end ||
+        uuid.find_first_not_of("0123456789abcdefABCDEF", kPrefixLen) < end)
+        return "-";
+    uint8_t mac[6];
+    decodeMac(uuid, mac);
+    char text[18];
+    std::snprintf(text, sizeof text, "%02x:%02x:%02x:%02x:%02x:%02x",
+                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    return text;
 }

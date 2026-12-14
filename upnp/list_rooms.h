@@ -1,5 +1,6 @@
 #pragma once
 #include "speaker_control.h"
+#include "../sonos-status.h"
 #include <algorithm>
 #include <ostream>
 namespace upnp {
@@ -19,7 +20,8 @@ inline int listRooms(SpeakerControl& control, const std::string& seed,
             std::string members;
             for (const auto& member : room.members) { if (!members.empty()) members += ","; members += member; }
             output << field(room.name) << '\t' << field(room.model) << '\t' << field(room.ip)
-                   << '\t' << field(room.coordinator) << '\t' << field(members) << '\n';
+                   << '\t' << field(room.coordinator) << '\t' << field(members) << '\t'
+                   << bridge::listedMac(room.uuid) << '\n';
         }
         if (!previous.empty()) return 0;
         errors << "No Sonos rooms found.\n";
