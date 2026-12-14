@@ -85,6 +85,18 @@ def mock_lms(host, rooms):
     return installer.check_lms(host, rooms, connect=lambda *a, **k: Socket(), identity=identity)
 
 
+ROOM_DETAILS = ('MBR\tPlay:1\t192.168.178.144\tMBR\tMBR\t94:9f:3e:fa:ba:72\n'
+                'Sonos Port\tPort\t192.168.178.140\tSonos Port\tSonos Port\t48:a6:b8:20:39:64\n'
+                'Study\tPlay:1\t192.168.178.132\tStudy\tStudy\t94:9f:3e:fa:ba:66\n')
+ROOM_TABLE = """LMS server: 192.168.178.23 (config)
+Sonos rooms found: 3
+Room        Model   IP               MAC                Group  Bridge to LMS
+MBR         Play:1  192.168.178.144  94:9f:3e:fa:ba:72  -      yes, running
+Sonos Port  Port    192.168.178.140  48:a6:b8:20:39:64  -      yes, running
+Study       Play:1  192.168.178.132  94:9f:3e:fa:ba:66  -      yes, running
+Keep this configuration? [Y/n]"""
+
+
 class InstallerTests(unittest.TestCase):
     def test_podcast_settings_are_not_room_enable_flags(self):
         keys=('YENEY_PODCAST_TITLE_PLAIN','YENEY_PODCAST_ARTIST_SHOW','YENEY_PODCAST_ALBUM_PUBLISHER')
@@ -407,6 +419,17 @@ class InstallerTests(unittest.TestCase):
         self.assertNotIn('"Study" to LMS?', self.out.getvalue())
         self.assertIn('room.Study=yes', self.config.read_text())
 
+    def test_room_player_addresses(self):
+        runner = Commands()
+        runner.details = ROOM_DETAILS
+        self.config.write_text('LMS_SERVER=192.168.178.23\nroom.MBR=yes\nroom.Sonos Port=yes\nroom.Study=yes\n')
+        self.run_install(runner)
+        self.interactive('\n', runner)
+        text = self.out.getvalue()
+        self.assertIn(ROOM_TABLE, text)
+        start = text.index('LMS server:')
+        print(text[start:start + len(ROOM_TABLE)])
+
     def test_details_table_groups_unknown_new_and_offline(self):
         warnings = []
         found = installer.parse_details('Study\tPlay:1\t192.0.2.1\tStudy\tStudy,Sonos Port\n'
@@ -419,8 +442,8 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('Sonos rooms found: 3, offline: 1', text)
         self.assertIn('coordinator: Study+Sonos Port', text)
         self.assertIn('member of Study', text)
-        self.assertRegex(text, r'Kitchen +- +- +- +new')
-        self.assertRegex(text, r'Offline +.*offline, no')
+        self.assertRegex(text, r'Kitchen +- +- +- +- +new')
+        self.assertRegex(text, r'Offline +- +- +- +- +offline, no')
         self.assertIn('yes, stopped', text)
         header = next(line for line in text.splitlines() if line.startswith('Room '))
         self.assertTrue(header.endswith('Bridge to LMS'))
