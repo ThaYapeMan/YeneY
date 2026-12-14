@@ -100,7 +100,8 @@ bool QueueRoom::Impl::resolveObservation(Row &it, Row previousItem, const EndEvi
         expectedState = "PLAYING";
         mutation = "pause 0";
     }
-    if (missingItem && end.nearEnd && transport == "STOPPED")
+    // A stopped queue may already show its first URI. Finish the last audible row.
+    if (end.naturalEnd)
         it = previousItem;
     if (it == items.end())
         return false;
@@ -455,6 +456,8 @@ void QueueRoom::Impl::observe() {
         if (current && transport == "PLAYING" && queue.queueItemProduced(current)) trackFaults.clear();
     }
     if (naturalEnd) {
+        // The boundary has arrived. Resume ordinary status reads immediately.
+        fastUntil = {};
         expectedState = "STOPPED";
         remoteNaturalSuccessor = end.estimated && selectedIndex >= 0 &&
             size_t(selectedIndex+1) < playlist.entries.size();
