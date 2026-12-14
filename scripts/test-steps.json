@@ -2679,6 +2679,38 @@
       }
     },
     {
+      "name": "playlist-end",
+      "target": "main",
+      "command": "python3 tests/playlist_end_test.py",
+      "environment": {
+        "YENEY_DEBUG": "",
+        "YENEY_LMS_VOLUME": "off",
+        "YENEY_VOLUME_MAX": "100",
+        "YENEY_LMS_ICON": "",
+        "YENEY_STREAM_PACING": "wall",
+        "YENEY_PLAYBACK_MODE": "stream",
+        "YENEY_START_LEAD_MS": "0",
+        "YENEY_TIMING_PROBE": "0",
+        "YENEY_TIMING_RAW": "0",
+        "YENEY_TIMING_PRIOR": "1",
+        "YENEY_TIMING_PUBLISH": "0",
+        "YENEY_TIMING_LOCKED_EVERY_S": "5",
+        "YENEY_AUDIBLE_OFFSET_MS": "0",
+        "YENEY_TIMING_STALE_S": "60"
+      },
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "Check both arrival orders at a two-row queue end.",
+      "seconds": 24,
+      "modes": [
+        "full"
+      ],
+      "label": "playlist-end",
+      "time_judging": true
+    },
+    {
       "name": "t0049",
       "target": "main",
       "command": "python3 tests/queue_takeover_test.py",
@@ -8311,6 +8343,7 @@
       "t0046",
       "t0047",
       "t0048",
+      "playlist-end",
       "t0049",
       "queue-backup-cleanup",
       "t0050",
