@@ -538,7 +538,7 @@ ROOM=Study
     printf '%s %s\n' "$YENEY_UPNP" "$*" >> "$CALLS"
     printf 'UPnP layer: %s\n' "$YENEY_UPNP" >&2
     [[ $FALLBACK != 1 ]] || return 2
-    printf 'Study\tPlay:1\t192.0.2.10\tStudy\tStudy\n'
+    printf 'Study\tPlay:1\t192.0.2.10\tStudy\tStudy\t02:11:22:33:44:55\n'
 }
 python3() { command python3 "$REAL_HELPER" "${@:2}"; }
 discover_coordinator

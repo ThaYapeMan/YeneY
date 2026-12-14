@@ -60,11 +60,12 @@ class FakeBackend:
         self.cli=cli;self.calls=[];self.time=1.;self.pid=10;self.grouped=False;self.restarts=0
         self.fail_restart=False;self.interrupt=False;self.fault=None;self.suite=None;self.midgroup=False
 
+    mac_field = ''
     def run(self,*args):
         self.calls.append(args)
         if args[0]=='systemd-escape': return 'yeney@Study.service'
         if args[0].endswith('/yeney'):
-            return 'Study\tPort\t127.0.0.1\tStudy\t'+('Study,Kitchen' if self.grouped else 'Study')
+            return 'Study\tPort\t127.0.0.1\tStudy\t'+('Study,Kitchen' if self.grouped else 'Study') + self.mac_field
         if args[0]=='journalctl': return 'fake Study journal'
         assert args[0]=='systemctl',args
         if args[1]=='show' and 'StateDirectory' in args: return ''
@@ -134,6 +135,7 @@ class SuiteTests(unittest.TestCase):
         self.assertEqual(self.backend.restarts,2)
 
     def test_success(self):
+        self.backend.mac_field = '\t' + MAC
         self.assertEqual(self.execute(),(0,'PACING OK'));self.restored()
         qualified=[s for s in self.suite.samples if s['qualified']]
         self.assertTrue(qualified)

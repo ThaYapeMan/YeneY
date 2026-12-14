@@ -207,10 +207,11 @@ class Backend:
         p.update(current_owned_item=uri,owned_item_uris=[uri] if uri else [])
         path=self.root/('stream-pacing-'+b'Study'.hex()+'.json')
         path.write_text(json.dumps(dict(mac=MAC,true_name="Study (Sonos)",display_name="Study",pid=self.pid,monotonic_ms=self.now()*1000,playback=p)))
+    mac_field = ''
     def run(self,*args):
         self.calls.append(args)
         if args[0]=='systemd-escape':return 'yeney@Study.service'
-        if args[0].endswith('/yeney'):return 'Study\tPort\t127.0.0.1\t'+('Other' if self.member else 'Study')+'\t'+('Study,Kitchen' if self.grouped else 'Study')
+        if args[0].endswith('/yeney'):return 'Study\tPort\t127.0.0.1\t'+('Other' if self.member else 'Study')+'\t'+('Study,Kitchen' if self.grouped else 'Study') + self.mac_field
         if args[0]=='journalctl':
             if 'json' in args:assert '_PID='+str(self.pid) in args
             if self.model.mode=='play' and self.model.urls and self.model.started_url==self.model.urls[self.model.index] and self.model.started_url not in self.model.unplayable:
@@ -702,6 +703,7 @@ class Tests(unittest.TestCase):
                 self.suite=m.Suite('Study','127.0.0.1',backend=self.backend,unit_root=self.root/'units',state_root=self.root,output=self.root,lock_root=self.root);self.backend.suite=self.suite
         print('PASS queue device suite: identity mismatch, fallback and RelTime regression fail without losing restoration')
     def test_group_coordinator(self):
+        self.backend.mac_field = '\t' + MAC
         self.backend.grouped=True;self.sonos.grouped=True
         code,output=self.run_suite();self.assertEqual(code,0,output);self.restored()
         summary=self.artifact('summary.md')

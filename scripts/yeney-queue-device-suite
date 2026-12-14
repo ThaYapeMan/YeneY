@@ -586,7 +586,7 @@ class Suite(PACING['Suite']):
         self.backend.run('systemctl','is-active','--quiet',self.unit)
         self.mac = self.player()
         rows = [r.split('\t') for r in self.backend.run(self.executable,'--list-rooms','--details').splitlines()]
-        matches = [r for r in rows if len(r)==5 and r[0]==self.room]
+        matches = [r for r in rows if len(r) in (5,6) and r[0]==self.room]
         if len(matches)!=1 or matches[0][3]!=self.room:
             raise SuiteError('room is a member of another Sonos group; refusing control')
         ip = matches[0][2]

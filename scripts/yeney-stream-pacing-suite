@@ -113,7 +113,7 @@ class Suite:
     def isolated(self):
         text = self.backend.run(self.executable, '--list-rooms', '--details')
         rows = [line.split('\t') for line in text.splitlines()]
-        rooms = [r for r in rows if len(r) == 5 and r[0] == self.room]
+        rooms = [r for r in rows if len(r) in (5, 6) and r[0] == self.room]
         if len(rooms) != 1 or rooms[0][3] != self.room or rooms[0][4] != self.room:
             raise SuiteError('room grouped or standalone topology unverified')
         words = self.cli.call('syncgroups', '?')

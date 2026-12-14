@@ -45,7 +45,7 @@ def coordinator(details, room):
     rows = {}
     for line in details.splitlines():
         fields = line.split('\t')
-        if len(fields) == 5:
+        if len(fields) in (5, 6):
             rows[fields[0]] = fields
     if room not in rows:
         raise ValueError(f'room {room!r} not discovered')
