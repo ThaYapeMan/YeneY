@@ -8003,6 +8003,159 @@
       "label": "reach-upnp-answered-fault"
     },
     {
+      "name": "edit-reply-A1",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=A1 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-A1",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-A2",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=A2 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-A2",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-A3",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=A3 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-A3",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-A4",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=A4 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-A4",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-batch-applied",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=batch-applied YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-batch-applied",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-batch-missed",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=batch-missed YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-batch-missed",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-patient",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=patient YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-patient",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-fault",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=fault YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-fault",
+      "time_judging": true
+    },
+    {
+      "name": "edit-reply-three",
+      "target": "main",
+      "command": "YENEY_EDIT_CASE=three YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Check queue edits against a playing renderer and the LMS playlist.",
+      "modes": [
+        "full"
+      ],
+      "label": "edit-reply-three",
+      "time_judging": true
+    },
+    {
       "name": "exact-position-t1",
       "target": "main",
       "command": "python3 tests/exact_position/test.py t1",
@@ -8510,6 +8663,15 @@
       "reach-websocket-back",
       "reach-upnp-back",
       "reach-websocket-answered-fault",
+      "edit-reply-A1",
+      "edit-reply-A2",
+      "edit-reply-A3",
+      "edit-reply-A4",
+      "edit-reply-batch-applied",
+      "edit-reply-batch-missed",
+      "edit-reply-patient",
+      "edit-reply-fault",
+      "edit-reply-three",
       "reach-upnp-answered-fault",
       "exact-position-t1",
       "exact-position-t2",

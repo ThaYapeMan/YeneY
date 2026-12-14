@@ -185,9 +185,15 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
                  ? " errorCode=" + diagnostic(result.faultCode) + " errorDescription=" +
                        diagnostic(result.faultDescription) + " request=" + diagnostic(body)
                  : ""));
-    if (!http.error.empty() || http.status != 200 || !result.ok)
-        throw SoapFailure("queue-soap-error action=" + action + " fault=" + result.faultCode +
-                          " error=" + http.error, http.status == 500 && http.error.empty() ? result.faultCode : "");
+    // A missing status leaves the edit outcome unknown. Keep answered faults on the SOAP path.
+    if (!http.status && (action == "AddURIToQueue" || action == "AddMultipleURIsToQueue" ||
+                         action == "RemoveTrackRangeFromQueue"))
+        throw QueueEditUnanswered(action);
+    if (!http.error.empty() || http.status != 200 || !result.ok) {
+        const auto message = "queue-soap-error action=" + action + " fault=" + result.faultCode + " error=" + http.error;
+        if (action == "AddMultipleURIsToQueue") throw QueueBatchRejected(message);
+        throw SoapFailure(message, http.status == 500 && http.error.empty() ? result.faultCode : "");
+    }
     return result;
 }
 Speaker QueueCoordinator::currentRoom() {

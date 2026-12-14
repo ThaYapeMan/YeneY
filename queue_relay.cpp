@@ -50,9 +50,58 @@ void QueueRoom::Impl::fastPoll() {
     fastUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     nextPoll = {};
 }
+// Re-enter the fenced edit only when a patient Browse still proves its precondition.
+// A different queue belongs to neither outcome and must never receive the old ordinal.
+void QueueRoom::Impl::confirmEdit(const upnp::QueueSnapshot &before, unsigned first, unsigned removed,
+                                  const std::vector<std::string> &added, const std::function<void()> &write) {
+    for (unsigned misses = 1; ; ++misses) {
+        try {
+            write();
+            return;
+        } catch (const upnp::QueueEditUnanswered &e) {
+            const auto fresh = coordinator.browse();
+            const auto offset = first ? first - 1 : before.uris.size();
+            auto expected = before.uris;
+            if (offset > expected.size() || removed > expected.size() - offset)
+                throw std::logic_error("queue edit outside snapshot");
+            expected.erase(expected.begin() + offset, expected.begin() + offset + removed);
+            expected.insert(expected.begin() + offset, added.begin(), added.end());
+            const std::string detail = std::string(" action=") + e.what() + " count=" + std::to_string(misses);
+            const bool applied = fresh.uris == expected && fresh.update != before.update;
+            logQueue("edit unanswered" + detail + " applied=" + (applied ? "yes" : "unconfirmed"));
+            if (misses == 3) throw std::runtime_error("queue-edit-unanswered" + detail);
+            if (applied) {
+                ++queueEdits;
+                return;
+            }
+            if (fresh.uris != before.uris || fresh.update != before.update)
+                throw std::runtime_error("queue changed during unanswered edit" + detail);
+        }
+    }
+}
+
+// Single adds return no revision. Verify the prefix before planning the next fallback add.
+void QueueRoom::Impl::advancePrefix(upnp::QueueSnapshot &before, unsigned ordinal, const std::string &uri) {
+    before.uris.insert(before.uris.begin() + ordinal - 1, uri);
+    auto fresh = coordinator.browse();
+    if (fresh.uris != before.uris || fresh.update == before.update)
+        throw std::runtime_error("queue window insertion unconfirmed");
+    before = std::move(fresh);
+}
+
+// Single appends, window inserts and continuations share the same acknowledgement check.
+void QueueRoom::Impl::enqueue(const upnp::QueueSnapshot &before, unsigned first, const std::string &uri,
+                              const std::string &didl, const char *failure) {
+    confirmEdit(before, first, 0, {uri}, [&] {
+        if (actions.add(uri, didl, first).response.value("NumTracksAdded") != "1")
+            throw std::runtime_error(failure);
+    });
+}
+
 upnp::QueueOwnershipIO QueueRoom::Impl::ownershipIO() {
     upnp::QueueOwnershipIO io;
-    io.browse = [this] { return coordinator.browse(); };
+    // Acquisition and release also remove ranges against a specific revision.
+    io.browse = [this] { return ownershipQueue = coordinator.browse(); };
     io.owned = [this](const auto &uri) { return owned.count(uri) != 0; };
     io.playlists = [this] { return coordinator.playlists(); };
     io.save = [this](const auto &title) { return actions.save(title).response.value("AssignedObjectID"); };
@@ -90,7 +139,9 @@ upnp::QueueOwnershipIO QueueRoom::Impl::ownershipIO() {
         if (actions.crossfade().response.value("CrossfadeMode") != (value ? "1" : "0"))
             throw std::runtime_error("queue-crossfade-unconfirmed");
     };
-    io.remove = [this](auto update, auto first, auto count) { actions.remove(update, first, count); };
+    io.remove = [this](auto update, auto first, auto count) {
+        confirmEdit(ownershipQueue, first, count, {}, [&] { actions.remove(update, first, count); });
+    };
     io.stop = [this] { actions.stop(); };
     io.log = logQueue;
     return io;
@@ -562,7 +613,6 @@ void QueueRoom::Impl::append() {
         }
         if (record.parent) logQueue("continuation insertion attempted parent=" + std::to_string(record.parent) +
                                     " occurrence=" + std::to_string(record.source.occurrence));
-        upnp::SoapResult result;
         const auto didl = upnp::queueDidl(metadata);
         if (lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent) {
             std::lock_guard<std::mutex> lock(sourceMutex);
@@ -580,8 +630,9 @@ void QueueRoom::Impl::append() {
             if (!commands.empty()) return; // A controller move supersedes this prepared append.
         }
         try {
-            result = actions.add(metadata.url, didl,
-                                 insertion == items.size() ? 0 : unsigned(insertion + 1));
+            // Preserve the append precondition for a lost reply.
+            enqueue(before, insertion == items.size() ? 0 : unsigned(insertion + 1),
+                    metadata.url, didl, "queue-enqueue-unconfirmed");
         } catch (const std::exception &e) {
             if (record.parent) logQueue("continuation insertion failed parent=" + std::to_string(record.parent) +
                                        " reason=" + e.what());
@@ -600,7 +651,7 @@ void QueueRoom::Impl::append() {
                  " title=" + RoomStatus::quote(metadata.title));
         expected.insert(expected.begin() + insertion, metadata.url);
         const auto after = coordinator.browse();
-        if (result.response.value("NumTracksAdded") != "1" || after.uris != expected ||
+        if (after.uris != expected ||
             after.update == before.update)
             {
                 if (record.parent) logQueue("continuation insertion failed reason=queue-enqueue-unconfirmed parent=" + std::to_string(record.parent));

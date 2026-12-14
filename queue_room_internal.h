@@ -215,6 +215,13 @@ struct QueueRoom::Impl {
     void append();
     void trimHistory();
     bool discardEvicted(size_t row);
+    // Resolve only the exact range change planned against a verified queue.
+    upnp::QueueSnapshot ownershipQueue;
+    void confirmEdit(const upnp::QueueSnapshot &before, unsigned first, unsigned removed,
+                     const std::vector<std::string> &added, const std::function<void()> &write);
+    void enqueue(const upnp::QueueSnapshot &before, unsigned first, const std::string &uri,
+                 const std::string &didl, const char *failure);
+    void advancePrefix(upnp::QueueSnapshot &before, unsigned ordinal, const std::string &uri);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

@@ -6,6 +6,14 @@
 #include <map>
 #include <stdexcept>
 namespace upnp {
+// Only active queue mutations can be resolved by comparing queue snapshots.
+struct QueueEditUnanswered : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
+// Only an answered batch rejection permits the existing single-row fallback.
+struct QueueBatchRejected : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 struct QueueReadUnanswered : std::runtime_error {
     std::string action;
     QueueReadUnanswered(const std::string &action, const std::string &error)

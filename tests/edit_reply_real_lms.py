@@ -11,15 +11,20 @@ BATCH = 'AddMultipleURIsToQueue'
 REMOVE = 'RemoveTrackRangeFromQueue'
 
 
-def intercept(speaker, action, applied, count):
+def intercept(speaker, action, applied, count, patient):
     # Skip execution for a lost request, or lose only the response after execution.
     misses = []
+    dropped_read = False
 
     def before(name, args):
         if name == action and len(misses) < count and not applied:
             return {}, None
 
     def drop(name, args):
+        nonlocal dropped_read
+        if patient and misses and name == 'Browse' and not dropped_read:
+            dropped_read = True
+            return True
         if name == action and len(misses) < count:
             misses.append(time.monotonic())
             return True
@@ -73,23 +78,53 @@ def run(c, case):
     offset, first, mark = len(log.read_text()), len(s.requests), len(c['proxy'].records)
     journal = lambda: log.read_text()[offset:]
     applied = case in ('A1', 'A3', 'batch-applied')
-    misses = intercept(s, action, applied, 1)
+    if case == 'fault':
+        s.fail_add = True
+    misses = intercept(s, action, applied, {'three': 3, 'fault': 0}.get(case, 1), case == 'patient')
     try:
         exercise(c, case, uri, change, titles, misses, journal)
     finally:
         for line in journal().splitlines():
             if 'relay fault=' in line or 'end decision=fault' in line or 'unanswered' in line:
                 print(line, flush=True)
+    requests = s.requests[first:]
+    if case in ('three', 'fault'):
+        return check_stop(case, requests, journal())
+    check_playing(c, case, requests, mark, uri, titles, journal(), action, applied, misses)
+
+
+def check_stop(case, requests, journal):
+    # A real refusal is terminal immediately. Each lost request needs new evidence.
+    expected = 3 if case == 'three' else 1
+    reason = ('queue-edit-unanswered action=AddURIToQueue count=3' if case == 'three'
+              else 'queue-soap-error action=AddURIToQueue fault=402')
+    assert journal.count('end decision=fault') == 1 and 'reason=' + reason in journal
+    attempts = [i for i, row in enumerate(requests) if row[0] == ADD]
+    assert len(attempts) == expected
+    for a, b in zip(attempts, attempts[1:]):
+        assert requests[a][1] == requests[b][1]
+        assert any(name == 'Browse' and service == 'Queue' for name, _, service, _ in requests[a+1:b])
+    print('PASS', case, reason, flush=True)
+
+
+def check_playing(c, case, requests, mark, uri, titles, journal, action, applied, misses):
+    # Check every wire edit and both controllers, including the complete ordered playlist.
+    s, cli, mac, items = (c[k] for k in ('sonos', 'cli', 'mac', 'items'))
     assert len(misses) == 1
-    assert 'relay fault' not in journal() and 'end decision=fault' not in journal()
-    names = [name for name, *_ in s.requests[first:]]
+    assert 'relay fault' not in journal and 'end decision=fault' not in journal
+    names = [name for name, *_ in requests]
     assert not {'Stop', 'Pause'}.intersection(names)
     assert not any(row['request'].startswith((mac + ' stop', mac + ' pause')) for row in c['proxy'].records[mark:])
     assert s.transport_state == 'PLAYING' and s.position['TrackURI'] == uri and cli('mode ?', mac)[-1] == 'play'
     assert [i['metadata']['title'] for i in items()] == titles
-    assert int(cli('playlist tracks ?', mac)[-1]) == size
+    assert int(cli('playlist tracks ?', mac)[-1]) == len(titles)
     assert names.count(action) == (1 if applied else 2), names
     edits = [i for i, name in enumerate(names) if name in (ADD, BATCH, REMOVE)]
     assert len(edits) == names.count(action)
-    assert 'Browse' in names[edits[0]+1:edits[1] if len(edits) > 1 else None]
+    between = requests[edits[0]+1:edits[1] if len(edits) > 1 else None]
+    browses = sum(name == 'Browse' and service == 'Queue' for name, _, service, _ in between)
+    assert browses >= (2 if case == 'patient' else 1)
+    if case == 'patient':
+        assert 'queue speaker silent' in journal and 'queue speaker answering' in journal
+    assert [cli(f'playlist title {i} ?', mac)[-1] for i in range(len(titles))] == titles
     print('PASS', case, action, len(edits), titles, flush=True)

@@ -7,7 +7,7 @@
 namespace queue_audio {
 // Execute parent-window edits through the existing queue SOAP boundary. A
 // parent may own multiple continuation URIs; all its segments move together.
-// No retry after an uncertain reply: the room must resolve/release ownership.
+// The room resolves uncertain replies against the verified input before returning.
 class WindowEdits {
 public:
     struct Parent { QueueWindow::Token token; std::vector<std::string> uris; };

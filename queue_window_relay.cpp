@@ -420,59 +420,62 @@ void QueueRoom::Impl::reconcileWindow() {
     });
     const auto originalUri = originalAnchor == items.end() ? std::string{} : originalAnchor->uri;
     Edits::IO io;
-    io.browse = [this] {
-        const auto value = coordinator.browse();
+    // Keep the verified input for each edit, including the navigation fence on removal.
+    upnp::QueueSnapshot value;
+    io.browse = [this, &value] {
+        value = coordinator.browse();
         return Edits::Snapshot{value.update, value.uris};
     };
-    io.remove = [this, &originalUri](auto update, auto first, auto count) {
-        coordinator.read([&] {
-        const auto stamp = std::chrono::steady_clock::now();
-        const auto position = actions.position().response;
-        const auto evidence = speakerChanges->poll(stamp,
-            {{"CurrentTrack", position.value("Track")}, {"CurrentTrackURI", position.value("TrackURI")},
-             {"RelativeTimePosition", position.value("RelTime")}});
-        const auto &uri = evidence.at("CurrentTrackURI");
-        if (!uri.empty() && uri != originalUri) {
-            const auto fresh = coordinator.browse();
-            const auto selected = std::find(fresh.uris.begin(), fresh.uris.end(), uri);
-            if (selected != fresh.uris.end()) {
-                const auto ordinal = unsigned(selected - fresh.uris.begin()) + 1;
-                if (ordinal >= first && ordinal < first + count) throw SpeakerMovedDuringEdit{};
-            }
-        }
-        actions.remove(update, first, count);
+    io.remove = [this, &originalUri, &value](auto update, auto first, auto count) {
+        confirmEdit(value, first, count, {}, [&] {
+            coordinator.read([&] {
+                const auto stamp = std::chrono::steady_clock::now();
+                const auto position = actions.position().response;
+                const auto evidence = speakerChanges->poll(stamp,
+                    {{"CurrentTrack", position.value("Track")}, {"CurrentTrackURI", position.value("TrackURI")},
+                     {"RelativeTimePosition", position.value("RelTime")}});
+                const auto &uri = evidence.at("CurrentTrackURI");
+                if (!uri.empty() && uri != originalUri) {
+                    const auto fresh = coordinator.browse();
+                    const auto selected = std::find(fresh.uris.begin(), fresh.uris.end(), uri);
+                    if (selected != fresh.uris.end()) {
+                        const auto ordinal = unsigned(selected - fresh.uris.begin()) + 1;
+                        if (ordinal >= first && ordinal < first + count) throw SpeakerMovedDuringEdit{};
+                    }
+                }
+                actions.remove(update, first, count);
+            });
         });
     };
-    io.insert = [this, &entries](auto token, auto segment, auto ordinal) {
+    io.insert = [this, &entries, &value](auto token, auto segment, auto ordinal) {
         const auto &entry = entries.at(token).at(segment);
-        const auto reply = actions.add(entry.uri, entry.didl, ordinal);
-        if (reply.response.value("NumTracksAdded") != "1")
-            throw std::runtime_error("queue-window-enqueue-unconfirmed");
+        enqueue(value, ordinal, entry.uri, entry.didl, "queue-window-enqueue-unconfirmed");
     };
-    io.insertMany = [this, &entries](const auto &tokens, auto update, auto ordinal) {
+    io.insertMany = [this, &entries, &value](const auto &tokens, auto update, auto ordinal) {
         std::vector<std::pair<std::string, std::string>> rows;
+        std::vector<std::string> uris;
         for (auto token : tokens) {
-            const auto &entry = entries.at(token).front(); rows.emplace_back(entry.uri, entry.didl);
+            const auto &entry = entries.at(token).front();
+            rows.emplace_back(entry.uri, entry.didl);
+            uris.push_back(entry.uri);
         }
         if (!batchUnavailable) {
             try {
-                const auto reply = actions.addMultiple(rows, update, ordinal);
-                if (reply.response.value("NumTracksAdded") != std::to_string(rows.size()))
-                    throw std::runtime_error("queue batch enqueue unconfirmed");
+                confirmEdit(value, ordinal, 0, uris, [&] {
+                    const auto reply = actions.addMultiple(rows, update, ordinal);
+                    if (reply.response.value("NumTracksAdded") != std::to_string(rows.size()))
+                        throw std::runtime_error("queue batch enqueue unconfirmed");
+                });
                 logQueue("mirror batch accepted count=" + std::to_string(rows.size()));
                 return;
-            } catch (const std::exception &e) {
-                // A definitive SOAP fault permits fallback. An uncertain HTTP
-                // reply must never duplicate rows.
-                const std::string error = e.what();
-                if (error.find("fault=") == std::string::npos) throw;
+            } catch (const upnp::QueueBatchRejected &) {
                 batchUnavailable = true;
                 logQueue("mirror batch rejected; AddURIToQueue fallback");
             }
         }
         for (const auto &row : rows) {
-            const auto reply = actions.add(row.first, row.second, ordinal++);
-            if (reply.response.value("NumTracksAdded") != "1") throw std::runtime_error("queue enqueue unconfirmed");
+            enqueue(value, ordinal, row.first, row.second, "queue enqueue unconfirmed");
+            if (&row != &rows.back()) advancePrefix(value, ordinal++, row.first);
         }
     };
     io.log = [&snapshot, &before, this](const auto &message) {
