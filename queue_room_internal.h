@@ -220,6 +220,18 @@ struct QueueRoom::Impl {
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,
                             const std::string &reason,
                             bool appOrigin, bool seek);
+    // Keep the audible clock and producer bounds together across the stop decision.
+    using Row = std::vector<Entry>::const_iterator;
+    struct EndEvidence {
+        uint64_t elapsed, realEnd, produced, played;
+        bool complete, estimated, nearEnd, naturalEnd;
+    };
+    EndEvidence endEvidence(Row it, Row previousItem, bool finalItem, bool cancelledCurrent,
+                            uint64_t reportedElapsed, const std::string &transport);
+    bool reportStop(const EndEvidence &end, Row previousItem, bool finalItem, const std::string &transport);
+    bool resolveObservation(Row &it, Row previousItem, const EndEvidence &end, bool cancelledCurrent,
+                            const std::string &transport, const std::string &avUri, Clock::time_point now,
+                            std::string &mutation);
     void observe();
     void run();
     void shutdown();

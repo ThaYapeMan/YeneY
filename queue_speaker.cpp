@@ -26,6 +26,87 @@ void QueueRoom::Impl::externalStop(const std::string &reason) {
     release(false, true, sourceAway && paths.isRelay() && ownership.active());
     speakerCommand("stop", reason);
 }
+// Bound playback by the last audible segment and all produced episode audio.
+QueueRoom::Impl::EndEvidence QueueRoom::Impl::endEvidence(
+    Row it, Row previousItem, bool finalItem, bool cancelledCurrent,
+    uint64_t reportedElapsed, const std::string &transport) {
+    const auto &items = rowOwner.layout();
+    const auto elapsed = it == previousItem ? std::max(lastElapsed, reportedElapsed) : lastElapsed;
+    uint64_t realEnd = finalItem ? previousItem->frames : 0;
+    if (finalItem && !cancelledCurrent && previousItem->item->descriptor().kind == queue_audio::PromiseKind::UpperBound &&
+        previousItem->item->finished()) realEnd = previousItem->item->producedFrames();
+    bool episodeComplete = true;
+    uint64_t episodeProduced = 0, episodePlayed = 0;
+    bool estimatedEpisode = false;
+    if (previousItem != items.end()) {
+        const auto owner = previousItem->owner ? previousItem->owner : previousItem->stream;
+        for (const auto &record : queue.snapshot()) {
+            if (record.source.occurrence != owner && record.parent != owner) continue;
+            if (!record.estimated) continue;
+            estimatedEpisode = true;
+            episodeComplete = episodeComplete && record.productionComplete;
+            episodeProduced += record.actual;
+        }
+        episodePlayed = previousItem->segmentOffset +
+            std::min(realEnd, (elapsed + 1) * previousItem->item->descriptor().rate);
+    }
+    if (estimatedEpisode && episodeComplete && finalItem && previousItem->owner && realEnd==0)
+        episodePlayed=episodeProduced; // empty deadline fallback: preceding real EOF already played
+    const bool nearEnd = finalItem &&
+        (!estimatedEpisode || (episodeComplete && episodePlayed >= episodeProduced)) &&
+        realEnd <= (elapsed + (estimatedEpisode ? 1 : 2)) * previousItem->item->descriptor().rate;
+    const bool naturalEnd = nearEnd && transport == "STOPPED";
+    return {elapsed, realEnd, episodeProduced, episodePlayed, episodeComplete, estimatedEpisode, nearEnd, naturalEnd};
+}
+
+// Ignore an already completed end and distinguish unplayed episode audio from a normal stop.
+bool QueueRoom::Impl::reportStop(const EndEvidence &end, Row previousItem, bool finalItem, const std::string &transport) {
+    const auto &items = rowOwner.layout();
+    if (end.naturalEnd && state == "STOPPED") return false;
+    if (transport == "STOPPED" && state != "STOPPED") {
+        logQueue("end decision=" + std::string(end.nearEnd ? "natural" : end.estimated && end.produced > end.played ? "fault-unplayed-audio" : "external-stop") +
+                 " occurrence=" + std::to_string(current) + " final=" + std::to_string(finalItem) +
+                 " producer_complete=" + std::to_string(end.complete) + " produced_frames=" + std::to_string(end.produced) +
+                 " played_bound_frames=" + std::to_string(end.played) + " elapsed_s=" + std::to_string(end.elapsed) +
+                 " segment_end_frames=" + std::to_string(end.realEnd));
+        if (end.estimated && !end.nearEnd && end.produced > end.played &&
+            previousItem != items.end() && previousItem->frames <= (end.elapsed + 1) * previousItem->item->descriptor().rate)
+            throw TrackFault("declared boundary stopped with unplayed episode audio");
+    }
+    return true;
+}
+
+// Resolve external transport changes and choose the owned row for the position report.
+bool QueueRoom::Impl::resolveObservation(Row &it, Row previousItem, const EndEvidence &end, bool cancelledCurrent,
+                                         const std::string &transport, const std::string &avUri, Clock::time_point now,
+                                         std::string &mutation) {
+    const auto &items = rowOwner.layout();
+    const auto transportSource = avUri;
+    const bool sourceChanged = cachedMediaUri && transportSource != "x-rincon-queue:" + room.uuid + "#0" &&
+                               (!transportSource.empty() || !end.nearEnd);
+    const bool missingItem = it == items.end();
+    const bool unsolicited = now >= ownUntil && !waitingForPlay;
+    if (unsolicited && expectedState != "STOPPED" &&
+        (sourceChanged || (!end.nearEnd && (transport == "STOPPED" || missingItem)))) {
+        if (cancelledCurrent && !sourceChanged)
+            throw TrackFault("queue cancelled item stopped after LMS flush");
+        externalStop(sourceChanged ? "speaker-source-change" : "speaker-stop");
+        return false;
+    }
+    if (unsolicited && expectedState == "PLAYING" && transport == "PAUSED_PLAYBACK") {
+        expectedState = "PAUSED";
+        mutation = "pause 1";
+    } else if (unsolicited && expectedState == "PAUSED" && transport == "PLAYING" && !missingItem) {
+        expectedState = "PLAYING";
+        mutation = "pause 0";
+    }
+    if (missingItem && end.nearEnd && transport == "STOPPED")
+        it = previousItem;
+    if (it == items.end())
+        return false;
+    return true;
+}
+
 void QueueRoom::Impl::observe() {
     const auto &items = rowOwner.layout();
     const auto live = speaker->speaker();
@@ -339,68 +420,12 @@ void QueueRoom::Impl::observe() {
         }
     }
     if (positionValid || precise) lastPositionAt = now;
-    const auto endEvidence = it == previousItem ? std::max(lastElapsed, reportedElapsed) : lastElapsed;
-    uint64_t realEnd = finalItem ? previousItem->frames : 0;
-    if (finalItem && !cancelledCurrent && previousItem->item->descriptor().kind == queue_audio::PromiseKind::UpperBound &&
-        previousItem->item->finished()) realEnd = previousItem->item->producedFrames();
-    bool episodeComplete = true;
-    uint64_t episodeProduced = 0, episodePlayed = 0;
-    bool estimatedEpisode = false;
-    if (previousItem != items.end()) {
-        const auto owner = previousItem->owner ? previousItem->owner : previousItem->stream;
-        for (const auto &record : queue.snapshot()) {
-            if (record.source.occurrence != owner && record.parent != owner) continue;
-            if (!record.estimated) continue;
-            estimatedEpisode = true;
-            episodeComplete = episodeComplete && record.productionComplete;
-            episodeProduced += record.actual;
-        }
-        episodePlayed = previousItem->segmentOffset +
-            std::min(realEnd, (endEvidence + 1) * previousItem->item->descriptor().rate);
-    }
-    if (estimatedEpisode && episodeComplete && finalItem && previousItem->owner && realEnd==0)
-        episodePlayed=episodeProduced; // empty deadline fallback: preceding real EOF already played
-    const bool nearEnd = finalItem &&
-        (!estimatedEpisode || (episodeComplete && episodePlayed >= episodeProduced)) &&
-        realEnd <= (endEvidence + (estimatedEpisode ? 1 : 2)) * previousItem->item->descriptor().rate;
-    const bool naturalEnd = nearEnd && transport == "STOPPED";
-    if (naturalEnd && state == "STOPPED") return;
-    if (transport == "STOPPED" && state != "STOPPED") {
-        logQueue("end decision=" + std::string(nearEnd ? "natural" : estimatedEpisode && episodeProduced > episodePlayed ? "fault-unplayed-audio" : "external-stop") +
-                 " occurrence=" + std::to_string(current) + " final=" + std::to_string(finalItem) +
-                 " producer_complete=" + std::to_string(episodeComplete) + " produced_frames=" + std::to_string(episodeProduced) +
-                 " played_bound_frames=" + std::to_string(episodePlayed) + " elapsed_s=" + std::to_string(endEvidence) +
-                 " segment_end_frames=" + std::to_string(realEnd));
-        if (estimatedEpisode && !nearEnd && episodeProduced > episodePlayed &&
-            previousItem != items.end() && previousItem->frames <= (endEvidence + 1) * previousItem->item->descriptor().rate)
-            throw TrackFault("declared boundary stopped with unplayed episode audio");
-    }
-    const auto transportSource = avUri;
-    const bool sourceChanged = cachedMediaUri && transportSource != "x-rincon-queue:" + room.uuid + "#0" &&
-                               (!transportSource.empty() || !nearEnd);
-    const bool missingItem = it == items.end();
-    const bool unsolicited = now >= ownUntil && !waitingForPlay;
-    if (unsolicited && expectedState != "STOPPED" &&
-        (sourceChanged || (!nearEnd && (transport == "STOPPED" || missingItem)))) {
-        if (cancelledCurrent && !sourceChanged)
-            throw TrackFault("queue cancelled item stopped after LMS flush");
-        externalStop(sourceChanged ? "speaker-source-change" : "speaker-stop");
-        return;
-    }
+    // Decide the end before publishing a position for the resolved row.
+    const auto end = endEvidence(it, previousItem, finalItem, cancelledCurrent, reportedElapsed, transport);
+    if (!reportStop(end, previousItem, finalItem, transport)) return;
     std::string mutation;
-    if (unsolicited && expectedState == "PLAYING" && transport == "PAUSED_PLAYBACK") {
-
-        expectedState = "PAUSED";
-        mutation = "pause 1";
-    } else if (unsolicited && expectedState == "PAUSED" && transport == "PLAYING" && !missingItem) {
-
-        expectedState = "PLAYING";
-        mutation = "pause 0";
-    }
-    if (missingItem && nearEnd && transport == "STOPPED")
-        it = previousItem;
-    if (it == items.end())
-        return;
+    if (!resolveObservation(it, previousItem, end, cancelledCurrent, transport, avUri, now, mutation)) return;
+    const bool naturalEnd = end.naturalEnd;
     if (transport == "PLAYING")
         waitingForPlay = false;
     if (waitingForPlay && transport == "STOPPED")
@@ -417,7 +442,7 @@ void QueueRoom::Impl::observe() {
                                                            : yeney::PlaybackState::Stopped;
     if (playback == yeney::PlaybackState::Stopped && it != std::prev(items.end()))
         return;
-    const auto elapsedMs = transport == "STOPPED" && nearEnd ? endEvidence * 1000 : reportedMs;
+    const auto elapsedMs = transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : reportedMs;
     const auto elapsed = elapsedMs / 1000;
     if (transport != "STOPPED")
         lastElapsed = elapsed;
@@ -431,7 +456,7 @@ void QueueRoom::Impl::observe() {
     }
     if (naturalEnd) {
         expectedState = "STOPPED";
-        remoteNaturalSuccessor = estimatedEpisode && selectedIndex >= 0 &&
+        remoteNaturalSuccessor = end.estimated && selectedIndex >= 0 &&
             size_t(selectedIndex+1) < playlist.entries.size();
     }
     const auto previous = current;
@@ -459,7 +484,7 @@ void QueueRoom::Impl::observe() {
                 pauseTime = int64_t(snapshot.timeMs) + int64_t(it->segmentOffset * 1000 / rate + elapsedMs) - *before;
         } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
     }
-    queue.speakerPosition(current, naturalEnd ? realEnd :
+    queue.speakerPosition(current, naturalEnd ? end.realEnd :
                           elapsedMs * it->item->descriptor().rate / 1000, playback,
                           std::exchange(recoveredSpeakerPosition, false));
     if (precise && !naturalEnd) {
