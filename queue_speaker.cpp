@@ -240,6 +240,7 @@ void QueueRoom::Impl::observe() {
     const auto media = coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response;
     const auto mediaFields = speakerChanges->poll(mediaStarted,
         {{"NumberOfTracks", media.value("NrTracks")}, {"AVTransportURI", media.value("CurrentURI")}});
+    cachedPositionAt = positionStarted; // Preserve the age of this SOAP sample across precise clock updates.
     cachedPosition = std::move(position);
     cachedTransport = transportFields;
     cachedMedia = mediaFields;

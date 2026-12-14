@@ -6,8 +6,8 @@
 #include <map>
 #include <stdexcept>
 namespace upnp {
-// Only active queue mutations can be resolved by comparing queue snapshots.
-struct QueueEditUnanswered : std::runtime_error {
+// Distinguish missing write replies from answered rejections.
+struct QueueWriteUnanswered : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 // Only an answered batch rejection permits the existing single-row fallback.
@@ -57,8 +57,14 @@ public:
     // inside that scope because a later unanswered read restarts the scope.
     template<class F> auto read(F operation) -> decltype(operation()) {
         if (reading || !waitForRead) return operation();
+        return patientRead(operation);
+    }
+    // A read after a write needs its own recovery boundary, even inside a
+    // larger read scope. A lost observation must never replay that write.
+    template<class F> auto patientRead(F operation) -> decltype(operation()) {
+        if (!waitForRead) return operation();
+        struct Reset { bool &flag; bool prior; ~Reset() { flag = prior; } } reset{reading, reading};
         reading = true;
-        struct Reset { bool &flag; ~Reset() { flag = false; } } reset{reading};
         for (;;) {
             try {
                 return operation();

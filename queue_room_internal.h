@@ -183,6 +183,7 @@ struct QueueRoom::Impl {
     std::string activePositionReason;
     std::string activePositionSource, activePositionPrecision = "second", lastWebsocketItem;
     std::map<std::string, std::string> cachedPosition, cachedTransport, cachedMedia;
+    Clock::time_point cachedPositionAt{}; // Age of the SOAP clock before an uncertain seek.
     bool cachedMediaUri = false;
     std::chrono::steady_clock::time_point nextIdentityPoll{};
     std::optional<SpeakerPositionSample> previousPrecisePosition;
@@ -217,6 +218,17 @@ struct QueueRoom::Impl {
     bool discardEvicted(size_t row);
     // Resolve only the exact range change planned against a verified queue.
     upnp::QueueSnapshot ownershipQueue;
+    // Compare the same renderer fields on either side of an uncertain transport write.
+    enum class Outcome { Applied, Unchanged, Changed };
+    struct Transport {
+        std::string source, state, track, uri, time, count;
+        Clock::time_point stamp;
+    };
+    Transport selectionPosition();
+    Transport readTransport(bool includeState);
+    Outcome transportOutcome(const std::string &, const upnp::SoapArguments &, const Transport &, const Transport &, Clock::time_point) const;
+    static bool confirmed(const std::string &, const std::string &, unsigned, Outcome);
+    upnp::SoapResult confirmTransport(const std::string &, const upnp::SoapArguments &, Transport);
     void confirmEdit(const upnp::QueueSnapshot &before, unsigned first, unsigned removed,
                      const std::vector<std::string> &added, const std::function<void()> &write);
     void enqueue(const upnp::QueueSnapshot &before, unsigned first, const std::string &uri,

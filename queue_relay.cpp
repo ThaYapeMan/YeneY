@@ -3,6 +3,7 @@
 #include "wav_writer.h"
 namespace bridge {
 namespace {
+struct TransportChanged {};
 // Allow a speaker to recover from a short radio interruption. End the room
 // only after 20 s without any evidence that it can still communicate.
 constexpr auto speakerUnreachableAfter = std::chrono::seconds(20);
@@ -50,6 +51,112 @@ void QueueRoom::Impl::fastPoll() {
     fastUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
     nextPoll = {};
 }
+// Both edits and transport require positive evidence before another attempt.
+bool QueueRoom::Impl::confirmed(const std::string &kind, const std::string &action, unsigned misses, Outcome outcome) {
+    const auto detail = " action=" + action + " count=" + std::to_string(misses);
+    logQueue(kind + " unanswered" + detail + " applied=" + (outcome == Outcome::Applied ? "yes" : "unconfirmed"));
+    if (outcome == Outcome::Applied) return true;
+    if (kind == "transport" && outcome == Outcome::Changed) throw TransportChanged{};
+    if (misses == 3) throw std::runtime_error("queue-" + kind + "-unanswered" + detail);
+    if (outcome == Outcome::Changed) throw std::runtime_error("queue changed during unanswered edit" + detail);
+    return false;
+}
+
+// REL_TIME is a whole-second position, possibly already advancing at readback.
+static int64_t secondsAt(const std::string &text) {
+    unsigned h, m, s;
+    char extra;
+    if (std::sscanf(text.c_str(), "%u:%u:%u%c", &h, &m, &s, &extra) != 3 || m >= 60 || s >= 60)
+        return -1;
+    return h * 3600LL + m * 60 + s;
+}
+
+// Read position and source for edit echoes, plus playback state for transport.
+// Release uses the same ordinary queries. Its allowlist applies to cleanup writes.
+QueueRoom::Impl::Transport QueueRoom::Impl::readTransport(bool includeState) {
+    const auto stamp = Clock::now();
+    const auto position = coordinator.transport("GetPositionInfo", {{"InstanceID", "0"}}).response;
+    const auto media = coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response;
+    auto playback = state == "PAUSED" ? std::string("PAUSED_PLAYBACK") : state;
+    if (includeState)
+        playback = coordinator.transport("GetTransportInfo", {{"InstanceID", "0"}}).response.value("CurrentTransportState");
+    return {media.value("CurrentURI"), playback, position.value("Track"), position.value("TrackURI"),
+            position.value("RelTime"), media.value("NrTracks"), stamp};
+}
+
+// A first Seek follows the verified insertion into the empty room queue.
+// For live moves use the last observed position on the owned layout. Read
+// afresh if a preceding seek invalidated it or an edit moved the current row.
+QueueRoom::Impl::Transport QueueRoom::Impl::selectionPosition() {
+    const auto source = "x-rincon-queue:" + room.uuid + "#0";
+    const auto &rows = rowOwner.layout();
+    const auto count = std::to_string(rows.size());
+    if (!started)
+        return {source, "STOPPED", "0", "", "00:00:00", count, Clock::now()};
+    if (!cachedPosition.empty() && cachedMedia.at("AVTransportURI") == source &&
+        cachedTransport.at("TransportState") == "PLAYING" && state == "PLAYING") {
+        const auto &uri = cachedPosition.at("CurrentTrackURI");
+        const auto &track = cachedPosition.at("CurrentTrack");
+        const auto row = std::find_if(rows.begin(), rows.end(), [&](const auto &entry) { return entry.uri == uri; });
+        if (row != rows.end() && track == std::to_string(row - rows.begin() + 1))
+            return {source, state, track, uri, cachedPosition.at("RelativeTimePosition"), count, cachedPositionAt};
+    }
+    return readTransport(true);
+}
+
+// Compare transport goals separately from the old state. Never repeat a seek
+// just because the renderer clock advanced during the missing response.
+QueueRoom::Impl::Outcome QueueRoom::Impl::transportOutcome(const std::string &name, const upnp::SoapArguments &args,
+                                          const Transport &before, const Transport &now, Clock::time_point sent) const {
+    std::string unit, target;
+    for (const auto &arg : args) {
+        if (arg.first == "Unit") unit = arg.second;
+        if (arg.first == "Target" || arg.first == "CurrentURI") target = arg.second;
+    }
+    if (name == "SetAVTransportURI" && now.source == target) return Outcome::Applied;
+    if (now.source != before.source || now.count != before.count) return Outcome::Changed;
+    if (unit == "TRACK_NR" && now.track == target) return Outcome::Applied;
+    if (before.uri != now.uri || before.track != now.track) return Outcome::Changed;
+    if ((name == "Play" && now.state == "PLAYING") ||
+        (name == "Pause" && now.state == "PAUSED_PLAYBACK")) return Outcome::Applied;
+    if (name != "SetAVTransportURI" && (before.state != now.state || now.state.empty()))
+        return Outcome::Changed;
+    if (unit == "REL_TIME" || before.time != now.time) {
+        const auto position = secondsAt(now.time);
+        const auto matches = [&](int64_t start, Clock::time_point stamp) {
+            const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now.stamp - stamp).count();
+            return start >= 0 && position >= start &&
+                position <= start + (now.state == "PLAYING" ? elapsed + 1 : 0);
+        };
+        if (unit == "REL_TIME" && matches(secondsAt(target), sent)) return Outcome::Applied;
+        if (!matches(secondsAt(before.time), before.stamp)) return Outcome::Changed;
+    }
+    return Outcome::Unchanged;
+}
+
+// Read back only these transport commands. Keep the usual coordinator fence
+// on every attempt, and isolate read recovery from the preceding write.
+upnp::SoapResult QueueRoom::Impl::confirmTransport(const std::string &name, const upnp::SoapArguments &args,
+                                                   Transport before) {
+    for (unsigned misses = 1; ; ++misses) {
+        const auto sent = Clock::now();
+        try {
+            return coordinator.patientRead([&] { return coordinator.transport(name, args); });
+        } catch (const upnp::QueueWriteUnanswered &) {
+            const auto now = coordinator.patientRead([&] { return readTransport(true); });
+            if (confirmed("transport", name, misses, transportOutcome(name, args, before, now, sent))) {
+                upnp::SoapResult result;
+                result.ok = true;
+                return result;
+            }
+            if (speaker->speaker().coordinator != room.name ||
+                (started && !speakerChanges->foreignTransport("x-rincon-queue:" + room.uuid + "#0").empty()))
+                throw TransportChanged{};
+            before = now;
+        }
+    }
+}
+
 // Re-enter the fenced edit only when a patient Browse still proves its precondition.
 // A different queue belongs to neither outcome and must never receive the old ordinal.
 void QueueRoom::Impl::confirmEdit(const upnp::QueueSnapshot &before, unsigned first, unsigned removed,
@@ -58,7 +165,7 @@ void QueueRoom::Impl::confirmEdit(const upnp::QueueSnapshot &before, unsigned fi
         try {
             write();
             return;
-        } catch (const upnp::QueueEditUnanswered &e) {
+        } catch (const upnp::QueueWriteUnanswered &e) {
             const auto fresh = coordinator.browse();
             const auto offset = first ? first - 1 : before.uris.size();
             auto expected = before.uris;
@@ -66,17 +173,14 @@ void QueueRoom::Impl::confirmEdit(const upnp::QueueSnapshot &before, unsigned fi
                 throw std::logic_error("queue edit outside snapshot");
             expected.erase(expected.begin() + offset, expected.begin() + offset + removed);
             expected.insert(expected.begin() + offset, added.begin(), added.end());
-            const std::string detail = std::string(" action=") + e.what() + " count=" + std::to_string(misses);
             const bool applied = fresh.uris == expected && fresh.update != before.update;
-            logQueue("edit unanswered" + detail + " applied=" + (applied ? "yes" : "unconfirmed"));
-            // A confirmed edit succeeds even on the last allowed attempt.
-            if (applied) {
+            const bool same = fresh.uris == before.uris && fresh.update == before.update;
+            // Accept a confirmed edit even on the last allowed attempt.
+            if (confirmed("edit", e.what(), misses, applied ? Outcome::Applied :
+                          same ? Outcome::Unchanged : Outcome::Changed)) {
                 ++queueEdits;
                 return;
             }
-            if (misses == 3) throw std::runtime_error("queue-edit-unanswered" + detail);
-            if (fresh.uris != before.uris || fresh.update != before.update)
-                throw std::runtime_error("queue changed during unanswered edit" + detail);
         }
     }
 }
@@ -377,13 +481,15 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
         fault.clear();
         publish();
     } else if (c == 'p' && started) {
+        waitingForPlay = false; // A pause supersedes any pending resume.
         expectedState = "PAUSED";
         if (state != "PAUSED")
             actions.pause();
     } else if (c == 'u' && started) {
         expectedState = "PLAYING";
 
-        if (state == "PAUSED" && !sourceAway) {
+        // LMS may repeat resume while a missing reply keeps the next poll pending.
+        if (state == "PAUSED" && !sourceAway && !waitingForPlay) {
             actions.play();
             playAt = std::chrono::steady_clock::now();
             waitingForPlay = true;
@@ -858,6 +964,20 @@ void QueueRoom::Impl::run() {
             trimHistory();
             reconcileWindow();
             updateBackupRest();
+        } catch (const TransportChanged &) {
+            // Abandon stale navigation and give the ordinary observer the next decision.
+            lmsNavigation = navigationSelecting = waitingForPlay = false;
+            rowOwner.clearNavigationTarget();
+            ownUntil = {};
+            cachedPosition.clear();
+            fastPoll();
+            // Observe even during admission. Block another acquisition until
+            // the live source has been checked by the normal poll.
+            if (!started) {
+                sourceAway = !ownership.active();
+                started = true;
+                expectedState = "PLAYING";
+            }
         } catch (const QueueRoomClosing &) {
             break;
         } catch (const SpeakerUnreachable &) {

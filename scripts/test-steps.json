@@ -8173,6 +8173,244 @@
       "time_judging": true
     },
     {
+      "name": "transport-reply-B1",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B1 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B1",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B2",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B2 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B2",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B3",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B3 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B3",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B4",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B4 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B4",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B5",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B5 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B5",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B6",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B6 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B6",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B7",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B7 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B7",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B8",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B8 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B8",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B9",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B9 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B9",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-B10",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=B10 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-B10",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-patient",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=patient YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-patient",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-changed",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=changed YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-changed",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-fault",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=fault YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-fault",
+      "time_judging": true
+    },
+    {
+      "name": "transport-reply-three",
+      "target": "main",
+      "command": "YENEY_TRANSPORT_CASE=three YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify unanswered transport commands against the speaker clock and LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "transport-reply-three",
+      "time_judging": true
+    },
+    {
       "name": "exact-position-t1",
       "target": "main",
       "command": "python3 tests/exact_position/test.py t1",
@@ -8690,6 +8928,20 @@
       "edit-reply-fault",
       "edit-reply-three",
       "edit-reply-third",
+      "transport-reply-B1",
+      "transport-reply-B2",
+      "transport-reply-B3",
+      "transport-reply-B4",
+      "transport-reply-B5",
+      "transport-reply-B6",
+      "transport-reply-B7",
+      "transport-reply-B8",
+      "transport-reply-B9",
+      "transport-reply-B10",
+      "transport-reply-patient",
+      "transport-reply-changed",
+      "transport-reply-fault",
+      "transport-reply-three",
       "reach-upnp-answered-fault",
       "exact-position-t1",
       "exact-position-t2",

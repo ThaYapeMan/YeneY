@@ -688,6 +688,11 @@ try:
         from websocket_room_lifecycle import run_transition
         run_transition(globals(), os.environ['YENEY_ROOM_TRANSITION_CASE'])
         raise SystemExit(0)
+    # Intercept individual transport replies on the loopback renderer.
+    if os.environ.get("YENEY_TRANSPORT_CASE"):
+        from transport_reply_real_lms import run
+        run(globals(), os.environ["YENEY_TRANSPORT_CASE"])
+        raise SystemExit(0)
     # Exercise lost queue replies with the real LMS and CLI recorder.
     if os.environ.get('YENEY_EDIT_CASE'):
         from edit_reply_real_lms import run

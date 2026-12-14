@@ -185,10 +185,11 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
                  ? " errorCode=" + diagnostic(result.faultCode) + " errorDescription=" +
                        diagnostic(result.faultDescription) + " request=" + diagnostic(body)
                  : ""));
-    // A missing status leaves the edit outcome unknown. Keep answered faults on the SOAP path.
+    // A missing status leaves the write outcome unknown. Keep answered faults on the SOAP path.
     if (!http.status && (action == "AddURIToQueue" || action == "AddMultipleURIsToQueue" ||
-                         action == "RemoveTrackRangeFromQueue"))
-        throw QueueEditUnanswered(action);
+                         action == "RemoveTrackRangeFromQueue" || action == "Play" ||
+                         action == "Pause" || action == "Seek" || action == "SetAVTransportURI"))
+        throw QueueWriteUnanswered(action);
     if (!http.error.empty() || http.status != 200 || !result.ok) {
         const auto message = "queue-soap-error action=" + action + " fault=" + result.faultCode + " error=" + http.error;
         if (action == "AddMultipleURIsToQueue") throw QueueBatchRejected(message);

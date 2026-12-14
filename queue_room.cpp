@@ -71,23 +71,23 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
           if (name == "Play" || name == "Pause" || name == "Stop" || name == "Seek" ||
               name == "SetAVTransportURI")
               ownUntil = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-          if (name == "AddURIToQueue" || name == "AddMultipleURIsToQueue" || name == "RemoveTrackRangeFromQueue" ||
-              name == "SetAVTransportURI" || name == "Play") {
+          // Reuse the pre-write position and source from echo registration.
+          const bool transport = name == "Play" || name == "Pause" || name == "Seek" || name == "SetAVTransportURI";
+          const bool edit = name == "AddURIToQueue" || name == "AddMultipleURIsToQueue" || name == "RemoveTrackRangeFromQueue";
+          Transport before;
+          if (edit || name == "Play" || name == "SetAVTransportURI")
+              before = readTransport(false);
+          else if (transport)
+              before = selectionPosition();
+          if (edit || name == "SetAVTransportURI" || name == "Play") {
               const auto argument = [&args](const std::string &key) {
                   const auto found = std::find_if(args.begin(), args.end(), [&](const auto &a) { return a.first == key; });
                   if (found == args.end()) throw std::logic_error("queue edit argument missing");
                   return found->second;
               };
-              const auto read = [this](const std::string &action) {
-                  // Ordinary reads are non-mutating and remain valid during
-                  // release; the release action allowlist is for cleanup writes.
-                  return coordinator.transport(action, {{"InstanceID", "0"}}).response;
-              };
-              const auto position = read("GetPositionInfo");
-              const auto media = read("GetMediaInfo");
-              auto ordinal = unsigned(std::stoul(position.value("Track")));
-              auto count = unsigned(std::stoul(media.value("NrTracks")));
-              auto uri = position.value("TrackURI");
+              auto ordinal = unsigned(std::stoul(before.track));
+              auto count = unsigned(std::stoul(before.count));
+              auto uri = before.uri;
               if (name == "AddURIToQueue" || name == "AddMultipleURIsToQueue") {
                   const auto first = unsigned(std::stoul(argument("DesiredFirstTrackNumberEnqueued")));
                   const auto added = name == "AddURIToQueue" ? 1u : unsigned(std::stoul(argument("NumberOfURIs")));
@@ -102,7 +102,7 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
               }
               if (name == "SetAVTransportURI" && !count) { ordinal = 0; uri.clear(); }
               speakerChanges->expectEdit(uri, ordinal, count,
-                  name == "SetAVTransportURI" ? argument("CurrentURI") : media.value("CurrentURI"));
+                  name == "SetAVTransportURI" ? argument("CurrentURI") : before.source);
           }
           if (name == "Seek") {
               std::string unit, target;
@@ -124,8 +124,9 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
           }
           shadow.action(name, args);
           auto result =
-              releasing ? coordinator.releaseTransport(name, args) : coordinator.transport(name, args);
-          if (result.ok && (name == "AddURIToQueue" || name == "AddMultipleURIsToQueue" || name == "RemoveTrackRangeFromQueue")) ++queueEdits;
+              releasing ? coordinator.releaseTransport(name, args) :
+              transport ? confirmTransport(name, args, before) : coordinator.transport(name, args);
+          if (result.ok && edit) ++queueEdits;
           if (name == "Seek" && result.ok) {
               speakerChanges->selected();
               // A completed renderer seek invalidates the cached identity read
