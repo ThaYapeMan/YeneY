@@ -45,7 +45,14 @@ void QueueOwnership::acquire(const std::string &title) {
     if (io.prepareTransport) io.prepareTransport();
     savedCrossfade = io.crossfade();
     restoring = true;
+    savedPlayMode.clear();
     io.setCrossfade(false);
+    // LMS already orders the rows. Leave an unreadable setting alone.
+    if (io.playMode) {
+        savedPlayMode = io.playMode();
+        if (!savedPlayMode.empty() && savedPlayMode != "NORMAL")
+            io.setPlayMode(savedPlayMode, "NORMAL");
+    }
     // A single fenced removal preserves the verified backup. The callback must
     // reject stale UpdateID, and must never substitute RemoveAll on conflict.
     if (!queue.uris.empty())
@@ -75,6 +82,11 @@ void QueueOwnership::release(bool cleanup, std::function<bool(const std::string 
             }
         }
         if (restore) io.setCrossfade(crossfade);
+        // Read at release only. Another controller may have changed the setting.
+        if (restore && !savedPlayMode.empty()) {
+            const auto mode = io.playMode();
+            if (!mode.empty() && mode != savedPlayMode) io.setPlayMode(mode, savedPlayMode);
+        }
     } catch (const std::exception &e) {
         // A refusal also terminates the cleanup plan: never try another write.
         const std::string error = e.what();

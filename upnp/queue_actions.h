@@ -22,6 +22,9 @@ public:
     SoapResult pause();
     SoapResult stop();
     SoapResult position();
+    // AVTransport settings for the active Sonos queue.
+    SoapResult playMode();
+    SoapResult playMode(const std::string &mode);
     SoapResult crossfade();
     SoapResult crossfade(bool enabled);
 

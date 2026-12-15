@@ -281,6 +281,22 @@ class Coordinator(ThreadingHTTPServer):
         with self.lock:
             self.items.append({'uri': uri}); self.update += 1
 
+    def finish_row(self):
+        # The Study returns to row one stopped. Repeat uses the advertised
+        # modes. For shuffle, use a reproducible reverse permutation.
+        with self.lock:
+            row = int(self.position['Track'])
+            mode = self.play_mode
+            order = list(range(1, len(self.items) + 1))
+            if mode.startswith('SHUFFLE'):
+                order[1:] = reversed(order[1:])
+            if mode not in ('REPEAT_ONE', 'SHUFFLE_REPEAT_ONE'):
+                next_index = order.index(row) + 1
+                if next_index == len(order) and mode not in ('REPEAT_ALL', 'SHUFFLE'):
+                    self.transport_state = 'STOPPED'
+                row = order[next_index % len(order)]
+            self.position = dict(Track=str(row), TrackURI=self.items[row - 1]['uri'], RelTime='00:00:00')
+
     def actions(self, name):
         with self.lock:
             return [r for r in self.requests if r[0] == name]
@@ -396,7 +412,7 @@ class Handler(BaseHTTPRequestHandler):
     def action(self, service, action, a):
         s = self.server
         writes = {'SetAVTransportURI','AddURIToQueue','AddMultipleURIsToQueue','Play','Pause','Stop','Seek',
-                  'RemoveTrackRangeFromQueue','SetCrossfadeMode','SaveQueue','DestroyObject',
+                  'RemoveTrackRangeFromQueue','SetCrossfadeMode','SetPlayMode','SaveQueue','DestroyObject',
                   'ReorderTracksInSavedQueue'}
         if getattr(s, 'reject_writes', False) and action in writes: return {}, '712'
         if action == 'SetCrossfadeMode' and a['CrossfadeMode'] == '1' and getattr(s, 'restore_fault', ''):
@@ -461,6 +477,16 @@ class Handler(BaseHTTPRequestHandler):
             del s.snapshots[item['id']]
             return {}, None
         if action == 'GetMediaInfo': return {'CurrentURI': s.uri, 'NrTracks': str(getattr(s, 'media_count', len(s.items)))}, None
+        # AVTransport settings belong to the coordinator's active queue.
+        if action == 'SetPlayMode':
+            assert a['InstanceID'] == '0'
+            if getattr(s, 'coordinator_uuid', 'RINCON_TEST') != 'RINCON_TEST' or not s.uri.startswith('x-rincon-queue:'):
+                return {}, '712'
+            if a['NewPlayMode'] not in ('NORMAL', 'REPEAT_ALL', 'REPEAT_ONE',
+                                        'SHUFFLE', 'SHUFFLE_NOREPEAT', 'SHUFFLE_REPEAT_ONE'):
+                return {}, '402'
+            s.play_mode = a['NewPlayMode']
+            return {}, None
         if action == 'GetTransportSettings': return {'PlayMode': s.play_mode}, None
         if action == 'GetPositionInfo':
             reltime = 'NOT_IMPLEMENTED' if getattr(s, 'position_variant', '') == 'not-implemented' else s.position['RelTime']

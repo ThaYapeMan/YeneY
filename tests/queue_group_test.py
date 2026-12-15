@@ -6,8 +6,9 @@ from urllib.parse import urlsplit
 from xml.sax.saxutils import escape
 from queue_binary_test import Binary
 
+# Include the optional queue setting in the member write prohibition.
 WRITES={'SetAVTransportURI','AddURIToQueue','AddMultipleURIsToQueue','Play','Pause','Stop','Seek',
-        'RemoveTrackRangeFromQueue','SetCrossfadeMode','SaveQueue','DestroyObject'}
+        'RemoveTrackRangeFromQueue','SetCrossfadeMode','SetPlayMode','SaveQueue','DestroyObject'}
 
 def coordinator():
     h=Binary(codec='l',grouped=2)

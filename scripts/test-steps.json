@@ -8411,6 +8411,57 @@
       "time_judging": true
     },
     {
+      "name": "play-mode-order",
+      "target": "main",
+      "command": "YENEY_PLAY_MODE_CASE=order YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify speaker play mode, shuffle order and room cleanup.",
+      "modes": [
+        "full"
+      ],
+      "label": "play-mode-order",
+      "time_judging": true
+    },
+    {
+      "name": "play-mode-restore",
+      "target": "main",
+      "command": "YENEY_PLAY_MODE_CASE=restore YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify speaker play mode, shuffle order and room cleanup.",
+      "modes": [
+        "full"
+      ],
+      "label": "play-mode-restore",
+      "time_judging": true
+    },
+    {
+      "name": "play-mode-replies",
+      "target": "main",
+      "command": "python3 tests/play_mode_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 16,
+      "reason": "Verify speaker play mode, shuffle order and room cleanup.",
+      "modes": [
+        "full"
+      ],
+      "label": "play-mode-replies",
+      "time_judging": true
+    },
+    {
       "name": "exact-position-t1",
       "target": "main",
       "command": "python3 tests/exact_position/test.py t1",
@@ -8942,6 +8993,9 @@
       "transport-reply-changed",
       "transport-reply-fault",
       "transport-reply-three",
+      "play-mode-order",
+      "play-mode-restore",
+      "play-mode-replies",
       "reach-upnp-answered-fault",
       "exact-position-t1",
       "exact-position-t2",

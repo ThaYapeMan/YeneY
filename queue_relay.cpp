@@ -224,6 +224,23 @@ upnp::QueueOwnershipIO QueueRoom::Impl::ownershipIO() {
         queueSelectedForAdmission = true;
         logQueue("admission transport switched and confirmed before transport settings");
     };
+    // A lost transport setting reply needs its own readback before another write.
+    io.playMode = [this] { return actions.playMode().response.value("PlayMode"); };
+    io.setPlayMode = [this](const std::string &before, const std::string &target) {
+        for (unsigned misses = 1; ; ++misses) {
+            try {
+                actions.playMode(target);
+                return;
+            } catch (const upnp::QueueWriteUnanswered &) {
+                const auto mode = coordinator.patientRead([&] { return actions.playMode(); });
+                if (!mode.ok) return;
+                const auto actual = mode.response.value("PlayMode");
+                if (actual != before && actual != target) return; // A different controller chose another mode.
+                if (confirmed("transport", "SetPlayMode", misses,
+                              actual == target ? Outcome::Applied : Outcome::Unchanged)) return;
+            }
+        }
+    };
     io.crossfade = [this] { return actions.crossfade().response.value("CrossfadeMode") == "1"; };
     io.setCrossfade = [this](bool value) {
         try {
@@ -575,6 +592,10 @@ void QueueRoom::Impl::append() {
                     if (cached != items.end() && record.source.occurrence < cached->stream)
                         continue; // A newer producer already owns this retained URI's clock.
                     if (cached != items.end() && cached->item == record.item && !cached->originMs) {
+                        // Repeat-one decode-ahead shares this WAV. It is not a new
+                        // audible start while the speaker still plays the same row.
+                        if (current == cached->stream && !lmsNavigation && record.pairedFrom)
+                            continue;
                         const bool clockChanged = cached->stream != record.source.occurrence;
                         // After LMS Previous, natural decode-ahead may revisit
                         // a retained upcoming parent. Bind its new producer

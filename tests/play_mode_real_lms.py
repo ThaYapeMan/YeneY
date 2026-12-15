@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""Play the shuffled LMS list through its final row and restore the room."""
+import time
+
+
+def check_changes(c):
+    # Exercise changes on an advancing clock, including a real playlist permutation.
+    s, cli, mac, wait, items = (c[k] for k in ('sonos', 'cli', 'mac', 'wait', 'items'))
+    uri = s.position['TrackURI']
+    stamp = s.position.stamp
+    mark = len(s.requests)
+    for repeat in (1, 2, 0):
+        cli(f'playlist repeat {repeat}', mac)
+        time.sleep(1)
+        assert cli('playlist repeat ?', mac)[-1] == str(repeat)
+    assert all(r[0].startswith('Get') or r[0] == 'Browse' for r in s.requests[mark:])
+    cli('playlist shuffle 1', mac)
+    order = [w[6:] for w in cli('status 0 3 tags:d', mac) if w.startswith('title:')]
+    wait(lambda: [i['metadata']['title'] for i in items()] == order, 5, 'LMS order')
+    time.sleep(1)
+    assert s.position['TrackURI'] == uri and s.position.stamp == stamp
+    assert not any(r[0] in ('Play', 'Seek', 'Pause', 'Stop', 'SetPlayMode', 'SetAVTransportURI')
+                   for r in s.requests[mark:])
+    assert len(c['packets']('STMs')) == 1, len(c['packets']('STMs'))
+    print('PASS 5 live repeat and shuffle, same running clock and URI', order, flush=True)
+
+
+def play_list(c):
+    # Reach each boundary using the speaker's own policy, with real row audio.
+    s, cli, mac, wait, packets = (c[k] for k in ('sonos', 'cli', 'mac', 'wait', 'packets'))
+    assert s.play_mode == 'NORMAL', ('expected NORMAL', s.play_mode)
+    for index in range(3):
+        assert s.position['Track'] == str(index + 1)
+        s.read_audio()
+        # Check the decoded 24-bit prefix against the LMS row's 16-bit fixture.
+        row = c['items']()[index]['metadata']['title']
+        source = (c['base'] / ('input-' + row.split()[-1] + '.wav')).read_bytes()[44:44+4096]
+        expected = b''.join(b'\0' + source[i:i+2] for i in range(0, len(source), 2))
+        assert s.audible_bodies[-1][44:] == expected[:4096], ('PCM', row)
+        wait(lambda: len(packets('STMs')) == index + 1)
+        wait(lambda: cli('playlist index ?', mac)[-1] == str(index))
+        assert cli('title ?', mac)[-1] == row
+        with s.lock:
+            s.position['RelTime'] = '00:00:22'
+        time.sleep(2)
+        s.finish_row()
+    wait(lambda: cli('mode ?', mac)[-1] == 'stop')
+    assert s.transport_state == 'STOPPED' and len(packets('STMu')) == 1
+    assert len(packets('STMs')) == 3
+    print('PASS 1,2 LMS order, three starts, one natural stop', flush=True)
+
+
+def run(c, case):
+    # A mode inherited from a previous controller must survive release exactly.
+    s, cli, mac, wait = (c[k] for k in ('sonos', 'cli', 'mac', 'wait'))
+    s.realtime = True
+    s.play_mode = 'SHUFFLE_REPEAT_ONE'
+    cli('playlistcontrol cmd:load track_id:' + ','.join(c['window_ids'][:3]), mac)
+    wait(lambda: len(c['items']()) == 3 and s.transport_state == 'PLAYING')
+    wait(lambda: c['packets']('STMs'))
+    if case == 'order':
+        check_changes(c)
+        play_list(c)
+    else:
+        cli('stop', mac)
+        wait(lambda: not c['items']() and s.crossfade)
+        time.sleep(.5)
+        modes = [r[1]['NewPlayMode'] for r in s.actions('SetPlayMode')]
+        assert modes == ['NORMAL', 'SHUFFLE_REPEAT_ONE'], ('take and restore', modes)
+        assert s.play_mode == modes[-1]
+        print('PASS 6 exact mode restored', modes, flush=True)

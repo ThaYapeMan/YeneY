@@ -19,6 +19,9 @@ struct QueueOwnershipIO {
     std::function<std::vector<SavedQueue>()> playlists;
     std::function<std::string(const std::string &)> save;
     std::function<void()> prepareTransport;
+    // Save and restore the active queue's policy with its crossfade setting.
+    std::function<std::string()> playMode;
+    std::function<void(const std::string &, const std::string &)> setPlayMode;
     std::function<bool()> crossfade;
     std::function<void(bool)> setCrossfade;
     std::function<void()> stop;
@@ -30,7 +33,7 @@ struct QueueOwnershipIO {
 // cleanup at the first failure, without retries against an old ordinal snapshot.
 class QueueOwnership {
     QueueOwnershipIO io;
-    std::string session;
+    std::string session, savedPlayMode;
     bool held = false, restoring = false, savedCrossfade = false;
     bool owns(const std::string &) const;
 

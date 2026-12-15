@@ -186,7 +186,10 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
                        diagnostic(result.faultDescription) + " request=" + diagnostic(body)
                  : ""));
     // A missing status leaves the write outcome unknown. Keep answered faults on the SOAP path.
-    if (!http.status && (action == "AddURIToQueue" || action == "AddMultipleURIsToQueue" ||
+    // A refused optional setting is already logged above. Let playback continue.
+    if ((action == "SetPlayMode" || action == "GetTransportSettings") && http.status && !result.faultCode.empty())
+        return result;
+    if (!http.status && (action == "SetPlayMode" || action == "AddURIToQueue" || action == "AddMultipleURIsToQueue" ||
                          action == "RemoveTrackRangeFromQueue" || action == "Play" ||
                          action == "Pause" || action == "Seek" || action == "SetAVTransportURI"))
         throw QueueWriteUnanswered(action);
@@ -220,7 +223,9 @@ SoapResult QueueCoordinator::transport(const std::string &action, const SoapArgu
     return raw("AVTransport", action, args);
 }
 SoapResult QueueCoordinator::releaseTransport(const std::string &action, const SoapArguments &args) {
-    if (action != "Stop" && action != "RemoveTrackRangeFromQueue" && action != "SetCrossfadeMode" && action != "GetCrossfadeMode")
+    // Restore the room's play mode under the same source fence as crossfade.
+    if (action != "SetPlayMode" && action != "GetTransportSettings" &&
+        action != "Stop" && action != "RemoveTrackRangeFromQueue" && action != "SetCrossfadeMode" && action != "GetCrossfadeMode")
         throw std::logic_error("queue-invalid-release-action");
     if (action.compare(0, 3, "Get")) {
         invalidateIdentity();

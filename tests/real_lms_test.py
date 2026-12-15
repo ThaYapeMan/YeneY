@@ -323,7 +323,7 @@ for i,rate in enumerate(rates):
     if scale_mb:
         seconds = (scale_mb*1000000 + rate*4-1)//(rate*4)
     source=bytearray(wav(rate,seconds,noise=True))
-    if playqueue_case or study_pacing or mixed_rows or packed_rows or os.environ.get('YENEY_REAL_LMS_NAV_INVARIANTS')=='1' or os.environ.get('YENEY_FULLQ')=='1':
+    if os.environ.get('YENEY_PLAY_MODE_CASE') or playqueue_case or study_pacing or mixed_rows or packed_rows or os.environ.get('YENEY_REAL_LMS_NAV_INVARIANTS')=='1' or os.environ.get('YENEY_FULLQ')=='1':
         # Distinct PCM makes a same-rate wrong-track binding observable.
         np.frombuffer(source,dtype=np.uint8,offset=44)[:] ^= np.uint8(((i+1)*17) % 256)
     if (depth_rows and i == 1) or packed_rows in ('benchmark', 'pressure'):
@@ -687,6 +687,11 @@ try:
     if os.environ.get('YENEY_ROOM_TRANSITION_CASE'):
         from websocket_room_lifecycle import run_transition
         run_transition(globals(), os.environ['YENEY_ROOM_TRANSITION_CASE'])
+        raise SystemExit(0)
+    # Check queue policy against the real LMS shuffle order.
+    if os.environ.get('YENEY_PLAY_MODE_CASE'):
+        from play_mode_real_lms import run
+        run(globals(), os.environ['YENEY_PLAY_MODE_CASE'])
         raise SystemExit(0)
     # Intercept individual transport replies on the loopback renderer.
     if os.environ.get("YENEY_TRANSPORT_CASE"):

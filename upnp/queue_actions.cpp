@@ -62,6 +62,13 @@ SoapResult QueueActions::play() { return call("Play", {{"InstanceID", "0"}, {"Sp
 SoapResult QueueActions::pause() { return call("Pause", {{"InstanceID", "0"}}); }
 SoapResult QueueActions::stop() { return call("Stop", {{"InstanceID", "0"}}); }
 SoapResult QueueActions::position() { return call("GetPositionInfo", {{"InstanceID", "0"}}); }
+// Use the same coordinator lease as the other transport settings.
+SoapResult QueueActions::playMode() {
+    return call("GetTransportSettings", {{"InstanceID", "0"}});
+}
+SoapResult QueueActions::playMode(const std::string &mode) {
+    return call("SetPlayMode", {{"InstanceID", "0"}, {"NewPlayMode", mode}});
+}
 SoapResult QueueActions::crossfade() { return call("GetCrossfadeMode", {{"InstanceID", "0"}}); }
 SoapResult QueueActions::crossfade(bool enabled) {
     return call("SetCrossfadeMode", {{"InstanceID", "0"}, {"CrossfadeMode", enabled ? "1" : "0"}});

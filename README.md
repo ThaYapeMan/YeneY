@@ -370,8 +370,11 @@ As of 27 November 2026:
   playlist works.
 - **Next in the Sonos app** can restart the new track from the beginning after
   about a second, when that track had been prepared as the gapless follow-on.
-- **Repeat and shuffle set on the speaker itself** are not yet overruled by LMS;
-  switch them off in the Sonos app.
+- **Repeat and shuffle in queue mode.** YeneY requests NORMAL while it owns
+  the queue, follows the shuffled order shown by LMS and restores the previous
+  speaker mode on release. A speaker that refuses the setting keeps its own
+  mode. Leave the Sonos controls unchanged during playback. LMS repeat one
+  and repeat all are still unsupported.
 - **A seek soon after a track starts** can wait for its target. A three-minute
   44.1 kHz row arrived at about 214 times play speed in a loopback test.
 - **A seek far ahead early in a track** can show 0:00 in the Sonos app for that
