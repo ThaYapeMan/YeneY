@@ -281,6 +281,16 @@ class Coordinator(ThreadingHTTPServer):
         with self.lock:
             self.items.append({'uri': uri}); self.update += 1
 
+    def prefetch_row(self, row):
+        # Both rooms fetch the next prefix before changing the audible clock.
+        uri = self.items[row - 1]['uri']
+        connection, response = request(uri)
+        try:
+            assert response.status == 200 and RowReader(response).read_pcm(1)
+        finally:
+            response.close()
+            connection.close()
+
     def finish_row(self):
         # The Study returns to row one stopped. Repeat uses the advertised
         # modes. For shuffle, use a reproducible reverse permutation.
