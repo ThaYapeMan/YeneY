@@ -23,6 +23,8 @@ struct ModeStatus {
     std::string positionSource = "upnp", positionPrecision = "second";
     std::string positionLink = "unavailable";
     std::optional<double> positionPrecisionMs, positionLastTrustedAnswer;
+    // The projected speaker position and its monotonic reference travel together.
+    std::optional<uint64_t> positionMs, positionMonoMs;
     QueueBackupSetting queueBackup;
     ConvertedJoinSetting convertedJoin;
     bool owned = false;
@@ -86,6 +88,9 @@ public:
         if (!v.path.empty())
             out << ",\"path\":" << q(v.path);
         if (v.active == "queue") {
+            // Null means the current owned row has no usable millisecond fit.
+            out << ",\"position_ms\":" << (v.positionMs ? std::to_string(*v.positionMs) : "null")
+                << ",\"position_mono_ms\":" << (v.positionMonoMs ? std::to_string(*v.positionMonoMs) : "null");
             out << ",\"position_source\":" << q(v.positionSource)
                 << ",\"position_link\":" << q(v.positionLink)
                 << ",\"position_precision_ms\":";

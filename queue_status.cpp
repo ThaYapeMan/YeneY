@@ -42,6 +42,18 @@ void QueueRoom::Impl::publish() {
         v.positionLink = link.uneven ? "uneven" : "even";
         if (v.positionSource == "websocket") v.positionPrecisionMs = link.precisionMs;
         v.positionLastTrustedAnswer = link.lastTrustedAnswer;
+        // Export the same owned speaker clock as STAT. Never use a previous
+        // item's coordinate while its successor is being identified.
+        if (v.positionSource == "websocket" && playing != items.end() && playing->item &&
+            !externalReleased && (state == "PLAYING" || state == "PAUSED")) {
+            const auto now = positionMonotonic();
+            const auto sample = websocketPosition->position(now);
+            if (sample && !sample->held && sample->item == std::to_string(playing - items.begin() + 1) &&
+                !speakerTransitioning(sample->state) && current == queue.audibleOccurrence()) {
+                v.positionMs = queue.audibleElapsedMs(current);
+                if (v.positionMs) v.positionMonoMs = uint64_t(now * 1000);
+            }
+        }
     }
     v.owned = ownership.active() && !externalReleased;
     v.occurrence = current;
