@@ -514,6 +514,41 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
         }
     }
 }
+// A speaker cycle must cover exactly the same material as the LMS cycle.
+std::string QueueRoom::Impl::rendererMode(const queue_audio::PlaylistSnapshot &snapshot, bool partial) {
+    std::string reason;
+    if (snapshot.repeat) {
+        if (snapshot.entries.size() > window.cap()) reason = "window";
+        else if (partial) reason = "partial";
+        else for (const auto &track : snapshot.entries) {
+            if (!track.finiteRemote() || remotePlaybackSource(track.id, track.remote, track.url)) {
+                reason = "remote-or-unknown";
+                break;
+            }
+        }
+        if (reason.empty()) for (const auto &row : rowOwner.layout()) {
+            if (row.segmentOffset) reason = "continuation";
+            else if (row.originMs) reason = "partial";
+            else if ((row.item && row.item->evicted()) || (!row.item &&
+                rowOwner.replacementReason(rowOwner.sourceToken(row.stream).value_or(0)) == "evicted"))
+                reason = "evicted";
+            else if (row.item && row.item->descriptor().kind != queue_audio::PromiseKind::Exact)
+                reason = "uncertain";
+            if (!reason.empty()) break;
+        }
+    }
+    if (!reason.empty() && reason != repeatExclusion)
+        logQueue("repeat unsupported reason=" + reason + " mode=NORMAL");
+    // STMu alone advances LMS to a repeat it already prepared before switch-off.
+    if (!snapshot.repeat && repeatMode != "NORMAL" && queue.latestOccurrence() > current)
+        cancelledRepeat = current;
+    if (snapshot.repeat) cancelledRepeat = 0;
+    repeatExclusion = reason;
+    repeatMode = !reason.empty() ? "NORMAL" : snapshot.repeat == 1 ? "REPEAT_ONE" :
+        snapshot.repeat == 2 ? "REPEAT_ALL" : "NORMAL";
+    return repeatMode;
+}
+
 void QueueRoom::Impl::append() {
     const auto &items = rowOwner.layout();
     if (!paths.isRelay() || faulted || externalReleased || (started && sourceAway))
@@ -671,7 +706,9 @@ void QueueRoom::Impl::append() {
                 title = "Before YeneY (" + room.name + ") " + timestamp;
             }
             queueSelectedForAdmission = false;
-            ownership.acquire(title);
+            // Apply the target directly, without an intermediate NORMAL.
+            repeatExclusion.clear();
+            ownership.acquire(title, rendererMode(playlist, record.originMs != 0));
             logQueue("ownership acquired");
             publish();
         }
@@ -788,7 +825,7 @@ void QueueRoom::Impl::append() {
         if (record.parent) logQueue("continuation insertion confirmed parent=" + std::to_string(record.parent) +
                                    " occurrence=" + std::to_string(record.source.occurrence));
         rowOwner.insertRow(insertion, {record.source.occurrence, metadata.url, record.item, track.url,
-                                                metadata.frames, metadata.title, record.parent, record.segmentOffset, didl});
+                                                metadata.frames, metadata.title, record.parent, record.segmentOffset, didl, record.originMs});
         windowDirty = true;
         publish();
         if (!started) {

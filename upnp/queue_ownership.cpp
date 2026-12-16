@@ -19,7 +19,13 @@ bool QueueOwnership::owns(const std::string &uri) const {
     const auto path = scheme == std::string::npos ? 0 : uri.find('/', scheme + 3);
     return path != std::string::npos && uri.compare(path, 10 + session.size(), "/yeney/q/" + session + "/") == 0;
 }
-void QueueOwnership::acquire(const std::string &title) {
+// Keep the initial mode for release across all subsequent LMS changes.
+void QueueOwnership::requestMode(const std::string &mode) {
+    if (savedPlayMode.empty() || requestedMode == mode) return;
+    io.setPlayMode(requestedMode, mode);
+    requestedMode = mode;
+}
+void QueueOwnership::acquire(const std::string &title, const std::string &mode) {
     if (held || restoring)
         throw std::logic_error("queue ownership already held");
     auto queue = io.browse();
@@ -50,8 +56,8 @@ void QueueOwnership::acquire(const std::string &title) {
     // LMS already orders the rows. Leave an unreadable setting alone.
     if (io.playMode) {
         savedPlayMode = io.playMode();
-        if (!savedPlayMode.empty() && savedPlayMode != "NORMAL")
-            io.setPlayMode(savedPlayMode, "NORMAL");
+        requestedMode = savedPlayMode;
+        requestMode(mode);
     }
     // A single fenced removal preserves the verified backup. The callback must
     // reject stale UpdateID, and must never substitute RemoveAll on conflict.

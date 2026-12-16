@@ -69,6 +69,8 @@ void QueueRoom::Impl::reconcileWindow() {
         }
     }
     if (!acceptSnapshot(snapshot)) return;
+    // Settings are independent of playlist revision and queue edits.
+    ownership.requestMode(rendererMode(snapshot, navigationItem && navigationItem->originMs));
     if (!lmsNavigation) {
         // A published declaration does not mean the old audible anchor is
         // current. Let a fresh speaker poll adopt the selected row first.

@@ -105,6 +105,11 @@ struct QueueRoom::Impl {
     uint64_t cleanedRest = 0;
     void updateBackupRest();
     upnp::QueueOwnership ownership;
+    // The policy describes the complete owned queue, including deferred rows.
+    std::string repeatMode = "NORMAL", repeatExclusion;
+    std::string rendererMode(const queue_audio::PlaylistSnapshot &, bool partial = false);
+    bool repeatClock(size_t row, uint64_t positionMs);
+    uint64_t cancelledRepeat = 0;
     RoomStatus status;
     std::shared_ptr<SpeakerChanges> speakerChanges = std::make_shared<SpeakerChanges>();
     std::string publishedState, publishedUri;

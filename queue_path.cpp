@@ -386,6 +386,11 @@ void QueueRoom::Impl::selectPath() {
         const auto &next = playlist.entries[size_t(selectedIndex + 1)];
         continues = (!remotePlaybackSource(next.id, next.remote, next.url) || next.finiteRemote()) == selectedLocal;
     }
+    // Continuous streams have no owned track boundary to repeat.
+    if (!selectedLocal && playlist.repeat && repeatExclusion != "stream") {
+        repeatExclusion = "stream";
+        logQueue("repeat unsupported reason=stream");
+    }
     paths.mayContinue(continues);
     metadataIndex = !selectedLocal && !selectedNewPlay ? selectedIndex : -1;
     pathReason = selectedLocal ? (remotePlaybackSource(selectedTrack.id, selectedTrack.remote, selectedTrack.url)

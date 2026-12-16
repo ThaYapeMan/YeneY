@@ -33,14 +33,16 @@ struct QueueOwnershipIO {
 // cleanup at the first failure, without retries against an old ordinal snapshot.
 class QueueOwnership {
     QueueOwnershipIO io;
-    std::string session, savedPlayMode;
+    std::string session, savedPlayMode, requestedMode;
     bool held = false, restoring = false, savedCrossfade = false;
     bool owns(const std::string &) const;
 
 public:
     QueueOwnership(QueueOwnershipIO, std::string session);
     // An empty title disables playlist backup.
-    void acquire(const std::string &backupTitle);
+    void acquire(const std::string &backupTitle, const std::string &mode = "NORMAL");
+    // Follow LMS changes without polling or fighting the speaker app.
+    void requestMode(const std::string &mode);
     void release(bool cleanup = true, std::function<bool(const std::string &)> cleanupOwns = {}, bool stop = false) noexcept;
     // A renderer returning to its existing queue requires no preparation or edits.
     void adopt() { held = restoring = true; }

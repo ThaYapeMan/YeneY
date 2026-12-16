@@ -108,6 +108,36 @@ bool QueueRoom::Impl::resolveObservation(Row &it, Row previousItem, const EndEvi
     return true;
 }
 
+// A prepared repeat shares the immutable row. Adopt its producer only on
+// the playing clock reset, so decode-ahead alone cannot generate STMs.
+bool QueueRoom::Impl::repeatClock(size_t row, uint64_t positionMs) {
+    const auto &entry = rowOwner.layout()[row];
+    if (repeatMode != "REPEAT_ONE" && !(repeatMode == "REPEAT_ALL" && rowOwner.layout().size() == 1))
+        return false;
+    if (positionMs >= 1500 || lastElapsed <= positionMs / 1000 ||
+        entry.frames > (lastElapsed + 2) * entry.item->descriptor().rate) return false;
+    for (const auto &record : queue.snapshot()) {
+        if (record.source.occurrence <= current || !record.pairedFrom || record.item != entry.item ||
+            record.parent || record.seekPositionMs || record.originMs) continue;
+        using Production = queue_audio::QueueRowOwner::Production;
+        const auto result = rowOwner.producerOutcome(record);
+        if (result != Production::Writing && result != Production::Complete) continue;
+        std::lock_guard<std::mutex> lock(sourceMutex);
+        rowOwner.rebindClock(row, record.source.occurrence);
+        logQueue("natural repeat occurrence=" + std::to_string(entry.stream));
+        return true;
+    }
+    // A late switch can leave LMS without the repeated producer. Report
+    // the observed rewind via the same owned selection as an app rewind.
+    const auto owner = entry.owner ? entry.owner : entry.stream;
+    const auto index = rowOwner.sourceIndex(owner);
+    const auto token = rowOwner.sourceToken(owner);
+    if (!index || !token) return false;
+    rowOwner.enqueueSelection(*index, *token, 0);
+    advanceSelections();
+    return true;
+}
+
 void QueueRoom::Impl::observe() {
     const auto &items = rowOwner.layout();
     const auto live = speaker->speaker();
@@ -346,7 +376,8 @@ void QueueRoom::Impl::observe() {
             previousItem->owner ? previousItem->owner : previousItem->stream;
         const auto previousIndex = rowOwner.sourceIndex(previousOwner);
         const bool naturalBoundary = previousItem != items.end() && previousItem->item &&
-            previousIndex && slot && slot->index == *previousIndex + 1 &&
+            previousIndex && slot && (slot->index == *previousIndex + 1 ||
+                (repeatMode == "REPEAT_ALL" && finalItem && it == items.begin() && it->stream > current)) &&
             previousItem->frames <= (lastElapsed + 3) * previousItem->item->descriptor().rate;
         shadow.row(uri, unsigned(it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
         if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
@@ -396,7 +427,9 @@ void QueueRoom::Impl::observe() {
         std::chrono::duration_cast<std::chrono::seconds>(now - lastPositionAt).count();
     if ((positionValid || precise) && it != items.end() && it == previousItem &&
         (transport == "PLAYING" || (precise && speakerTransitioning(precise->state))) && !lmsNavigation && !navigationSelecting &&
-        (precise ? preciseSeek : (reportedElapsed < lastElapsed || reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance)))) {
+        (precise ? preciseSeek : (reportedElapsed < lastElapsed || reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
+        // A natural repeat already has its own frame-zero LMS clock.
+        !repeatClock(size_t(it - items.begin()), reportedMs)) {
         const auto owner = it->owner ? it->owner : it->stream;
         const auto index = rowOwner.sourceIndex(owner);
         const auto token = rowOwner.sourceToken(owner);
@@ -565,6 +598,8 @@ void QueueRoom::Impl::observe() {
         std::lock_guard<std::mutex> lock(mutex);
         if (!commands.empty()) return; // New LMS control wins over an app echo.
     }
+    // Clear only the successor left queued by a live repeat switch-off.
+    if (naturalEnd && current == cancelledRepeat && !pending()) speakerCommand("stop", "speaker-stop");
     if (!mutation.empty())
         speakerCommand(mutation, mutation == "pause 1" ? "speaker-pause" : "speaker-resume");
 }

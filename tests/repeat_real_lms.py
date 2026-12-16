@@ -21,6 +21,8 @@ def boundary(c, expected):
     mark = len(s.requests)
     count = len(c['packets']('STMs'))
     start = time.monotonic()
+    # Prefetched changes stay playing, with no synthetic seek buffering.
+    s.local_api.buffering_seconds = 0
     s.finish_row()
     stable = None
     while time.monotonic() - start < 1.5:
@@ -41,7 +43,10 @@ def boundary(c, expected):
 def moves(c):
     # A controller selection still moves the renderer once, even across the end.
     s = c['sonos']
-    for command, row in [('+1', 2), ('-1', 1), ('2', 3), ('+1', 1)]:
+    # LMS skip uses the prepared same row under repeat one.
+    steps = [('+1', 1), ('2', 3), ('-1', 2)] if s.play_mode == 'REPEAT_ONE' else [
+        ('+1', 2), ('-1', 1), ('2', 3), ('+1', 1)]
+    for command, row in steps:
         mark = len(s.requests)
         c['cli']('playlist index '+command, c['mac'])
         c['wait'](lambda: int(s.position['Track']) == row, 5, command)
