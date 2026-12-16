@@ -8419,6 +8419,40 @@
       "time_judging": true
     },
     {
+      "name": "play-mode-1",
+      "target": "main",
+      "command": "YENEY_PLAY_MODE_CASE=1 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 42,
+      "reason": "Verify speaker play mode, shuffle order and room cleanup.",
+      "modes": [
+        "full"
+      ],
+      "label": "play-mode-1",
+      "time_judging": true
+    },
+    {
+      "name": "play-mode-2",
+      "target": "main",
+      "command": "YENEY_PLAY_MODE_CASE=2 YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 42,
+      "reason": "Verify speaker play mode, shuffle order and room cleanup.",
+      "modes": [
+        "full"
+      ],
+      "label": "play-mode-2",
+      "time_judging": true
+    },
+    {
       "name": "play-mode-order",
       "target": "main",
       "command": "YENEY_PLAY_MODE_CASE=order YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=upnp python3 tests/real_lms_test.py",
@@ -9002,6 +9036,8 @@
       "transport-reply-changed",
       "transport-reply-fault",
       "transport-reply-three",
+      "play-mode-1",
+      "play-mode-2",
       "play-mode-order",
       "play-mode-restore",
       "play-mode-replies",

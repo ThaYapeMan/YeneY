@@ -13,7 +13,12 @@ def check_changes(c):
         cli(f'playlist repeat {repeat}', mac)
         time.sleep(1)
         assert cli('playlist repeat ?', mac)[-1] == str(repeat)
-    assert all(r[0].startswith('Get') or r[0] == 'Browse' for r in s.requests[mark:])
+    # A repeat change writes only the setting and preserves the playing clock.
+    from repeat_real_lms import writes
+    assert writes(s, mark) == ['SetPlayMode'] * 3, writes(s, mark)
+    assert [r[1]['NewPlayMode'] for r in s.requests[mark:] if r[0] == 'SetPlayMode'] == [
+        'REPEAT_ONE', 'REPEAT_ALL', 'NORMAL']
+    mark = len(s.requests)
     cli('playlist shuffle 1', mac)
     order = [w[6:] for w in cli('status 0 3 tags:d', mac) if w.startswith('title:')]
     wait(lambda: [i['metadata']['title'] for i in items()] == order, 5, 'LMS order')
@@ -53,6 +58,10 @@ def play_list(c):
 def run(c, case):
     # A mode inherited from a previous controller must survive release exactly.
     s, cli, mac, wait = (c[k] for k in ('sonos', 'cli', 'mac', 'wait'))
+    # Run the repeat cases in the same isolated real server fixture.
+    if case in ('1', '2'):
+        import repeat_real_lms
+        return repeat_real_lms.run(c, case)
     s.realtime = True
     s.play_mode = 'SHUFFLE_REPEAT_ONE'
     cli('playlistcontrol cmd:load track_id:' + ','.join(c['window_ids'][:3]), mac)
