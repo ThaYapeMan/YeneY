@@ -569,6 +569,9 @@ class Handler(BaseHTTPRequestHandler):
                 ET.fromstring(a['CurrentURIMetaData']) # strict XML 1.0, including nested DIDL
             assert a['CurrentURI'] == 'x-rincon-queue:RINCON_TEST#0'
             s.uri = a['CurrentURI']; s.renumber_current(); return {}, None
+        if action in ('Next', 'Previous'):
+            target = int(s.position['Track']) + (1 if action == 'Next' else -1)
+            return self.action(service, 'Seek', dict(Unit='TRACK_NR', Target=str(target)))
         if action == 'Seek':
             if a['Unit'] == 'TRACK_NR':
                 track = int(a['Target'])

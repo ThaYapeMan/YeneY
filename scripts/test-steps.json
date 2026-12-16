@@ -136,6 +136,14 @@
   },
   "steps": [
     {
+      "name": "real-room-app",
+      "target": "main",
+      "command": "python3 tests/sonos_app_test.py",
+      "environment": {},
+      "phase": "prepare",
+      "modes": ["fast", "full"]
+    },
+    {
       "name": "yeney-generated-artwork",
       "target": "main",
       "command": "python3 scripts/make-icon.py --check",
@@ -8718,6 +8726,7 @@
   ],
   "orders": {
     "full": [
+      "real-room-app",
       "yeney-generated-artwork",
       "queue-body-pacing",
       "work-driven-room-isolation",
@@ -9013,6 +9022,7 @@
       "exact-position-t8"
     ],
     "fast": [
+      "real-room-app",
       "yeney-generated-artwork",
       "queue-packed-quota-album",
       "queue-body-pacing",
