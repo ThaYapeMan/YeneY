@@ -27,6 +27,12 @@ playlist and the sound.
 - **The Sonos app controls LMS.** Play, pause, stop, Next, Previous, seeking and a
   tap on any row in the Sonos app all reach LMS. The speaker moves by itself and
   YeneY reports its choice to LMS.
+- **Repeat in queue mode.** Choose repeat one or repeat all in LMS. YeneY
+  copies the setting to the speaker and leaves shuffle to LMS. The speaker
+  repeats the row or returns to the first row itself. Changing repeat leaves
+  the current track running. With repeat off, the last track ends in a stop.
+  YeneY restores the speaker's previous mode on release. See the repeat
+  limits below.
 - **Timing.** YeneY reads the playback position from the speaker's own clock in
   milliseconds. On a cabled Sonos Port the position LMS shows was within a median
   of 1.3 ms of the speaker (measured 19 November 2026). The same timing is
@@ -363,18 +369,19 @@ Yes, for noncommercial use, under the
 
 ## Known problems
 
-As of 27 November 2026:
+As of 16 December 2026
 
-- **End of a playlist.** After the last track the room can stay on "playing" in
-  LMS, and a new start inside the same playlist can then fail. Starting another
-  playlist works.
 - **Next in the Sonos app** can restart the new track from the beginning after
   about a second, when that track had been prepared as the gapless follow-on.
-- **Repeat and shuffle in queue mode.** YeneY requests NORMAL while it owns
-  the queue, follows the shuffled order shown by LMS and restores the previous
-  speaker mode on release. A speaker that refuses the setting keeps its own
-  mode. Leave the Sonos controls unchanged during playback. LMS repeat one
-  and repeat all are still unsupported.
+- **Repeat limits.** Speaker repeat requires a complete queue of local,
+  known-length tracks that each fit in one row. YeneY requests NORMAL for
+  playlists larger than the queue window, continuation rows, rows starting
+  partway through a track, evicted audio awaiting replacement, and remote or
+  uncertain-length material. Continuous streams have no repeatable queue row.
+  Leave the speaker's own repeat and shuffle controls alone during play.
+  Speakers that refuse a setting keep their own mode. Use the default LMS
+  setting that keeps the shuffled order on repeat. A new shuffle order at
+  the wrap is unsupported.
 - **A seek soon after a track starts** can wait for its target. A three-minute
   44.1 kHz row arrived at about 214 times play speed in a loopback test.
 - **A seek far ahead early in a track** can show 0:00 in the Sonos app for that

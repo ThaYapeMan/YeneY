@@ -352,8 +352,10 @@ transition and 50 ms GENA echo, calibrated from the owner's 12 November Study
 journal. The 600 ms profile is an optional stress test, not device acceptance.
 
 Static-mirror SOAP contract, measured from the trigger to first audible PCM:
-- LMS Next, Previous, jump and repeat wrap: one `Seek TRACK_NR`; add `Play`
+- LMS Next (including last to first), Previous and jump: one `Seek TRACK_NR`; add `Play`
   only when playback is not already running. No Browse, topology read or edits.
+- Speaker repeat or wrap sends no renderer commands. With repeat off,
+  preserve the ordinary playlist-end decision.
 - App Next, Back and row tap: no SOAP writes; exactly one LMS `playlist index`.
 - In-item LMS seek: one `Seek REL_TIME`, no queue edits.
 - Cold ownership: one fresh topology read, reused within the owned sequence;
@@ -385,6 +387,25 @@ logged after both removal and row publication complete.
 
 
 ## Decisions — FULLQ-01d cache-pressure admission
+
+REPEAT-01. Acquire with the LMS repeat mode, keeping speaker shuffle off.
+Change the setting through the existing unanswered-write path only when
+the target changes. Restore the saved mode on release. Restrict repeat to
+complete local queues with one full row per track (see README). LMS shuffle
+must keep its order across cycles. The speaker app's mode changes are outside
+this contract.
+
+A prepared same-row producer shares the current audio. Keep its clock parked
+until the speaker goes from the end back to the beginning while playing.
+Adopt that producer once and report STMs through the ordinary observation
+path. A prepared last-to-first wrap also takes the natural path. If LMS still
+has the old policy's successor after a live switch, report the observed
+selection through the existing index or rewind arbiter. A stop with a
+cancelled repeat pending also needs LMS stop to retire that successor.
+
+Room status exports position_ms with position_mono_ms for the audible
+millisecond clock. Both are null when unavailable. Project from the monotonic
+timestamp only while playing. This is separate from the stream SHM contract.
 
 Decode-ahead uses the playlist repeat policy: repeat-one stays at the current
 index; repeat-all wraps to index zero. Using an out-of-range successor at the
