@@ -276,7 +276,7 @@ def perl_environment(base):
     print('REAL LMS private dependency: '+result.stdout.strip(),flush=True)
     return env
 
-from test_storage import workspace
+from test_storage import succeeded, workspace
 base=workspace('real-lms')
 print('REAL LMS transcript directory: '+str(base),flush=True)
 install()
@@ -1103,3 +1103,5 @@ finally:
                 print('EVIDENCE ' + line, flush=True)
     if failures and (active_error is None or isinstance(active_error,SystemExit) and active_error.code in (None,0)):
         raise failures[0]
+    if active_error is None or isinstance(active_error, SystemExit) and active_error.code in (None, 0):
+        succeeded(base)

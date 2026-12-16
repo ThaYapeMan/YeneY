@@ -13,6 +13,19 @@ ROOT=Path(__file__).resolve().parents[1]
 
 
 class StorageTests(unittest.TestCase):
+    def test_failed_attempt_survives_rotation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = dict(os.environ, TMPDIR=directory, YENEY_TEST_CACHE=directory)
+            code = ("from test_storage import workspace, succeeded; root = workspace('trial'); "
+                    "(root/'trace.log').write_text('first'); ")
+            for i in range(8):
+                attempt = code + ("succeeded(root)" if i else "raise SystemExit(1)")
+                result = subprocess.run([sys.executable, '-c', attempt], cwd=ROOT/'tests', env=env)
+                self.assertEqual(result.returncode, int(i == 0))
+            cache = Path(directory)
+            self.assertEqual(len(list((cache/'runs').iterdir())), 5)
+            self.assertEqual([p.read_text() for p in (cache/'failed').glob('*/trace.log')], ['first'])
+
     def test_cleanup_failure_interruption_and_retention(self):
         with tempfile.TemporaryDirectory(dir=(os.environ.get('TMPDIR') or '/var/tmp')) as directory:
             base=Path(directory);tmp=base/'tmp';tmp.mkdir()
