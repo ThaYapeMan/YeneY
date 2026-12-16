@@ -404,6 +404,80 @@ class Room:
             self.notes.append(f'restart {self.fresh()}ms')
             check(len(ends) == 1 and m == 'stop', 'end decision or LMS stop')
 
+    def repeat_edge(self, index, mode, change=None):
+        # Exclude the setup seek from the natural boundary's command count.
+        if index and self.sample()[1] != index:
+            self.lms(f'playlist index {index}')
+            self.playing(index)
+        time.sleep(1)
+        self.lms(f"time {int(float(self.album[index]['duration'])-8)}")
+        self.wait(lambda m,i,s,r,a,b: i == index and s == 'PLAYING' and b > 60 and abs(a-b) < 2)
+        time.sleep(1)
+        start = time.time()
+        if change is not None:
+            self.lms(f'playlist repeat {change}')
+            mode = change
+        samples = []
+        while ms(start) < 10000:
+            samples.append(self.sample())
+            time.sleep(.2)
+        log = self.logs(start)
+        actions = [m[1] for _, l in log if (m := re.search(r'SOAP action=(\w+)', l))
+                   and not m[1].startswith('Get') and m[1] != 'Browse']
+        starts = sum('core: STMs ' in l for _,l in log)
+        m,i,s,r,a,b = samples[-1]
+        states = sorted({x[2] for x in samples})
+        self.notes.append(f'{states} {m}/{i} row {r} {a:.2f}/{b:g}s starts={starts} writes={actions}')
+        if mode:
+            target = index if mode == 1 else 0
+            check(states == ['PLAYING'] and (m,i,r) == ('play',target,target+1), 'repeat row or transport')
+            check(0 <= a < 6 and 0 <= b < 6 and abs(a-b) < 1.5, 'repeat clock')
+            check(starts == 1, 'repeat start count')
+        else:
+            check((m,s) == ('stop','STOPPED') and starts == 0, 'repeat off')
+        if not mode and change is not None:
+            check(actions.count('SetPlayMode') == 1, 'repeat off writes')
+        if mode:
+            check(actions == ([] if change is None else ['SetPlayMode']), 'repeat writes')
+
+    def repeat_case(self, case):
+        # Cover acquisition, live changes and a subsequent ordinary end.
+        last = len(self.album)-1
+        if case == 'take':
+            self.release()
+            self.app.mode('SHUFFLE_NOREPEAT')
+            self.lms('playlist shuffle 0')
+            self.lms('playlist repeat 1')
+            start = time.time()
+            self.load()
+            self.mirror()
+            mode = self.mode()
+            count = sum('SOAP action=SetPlayMode ' in l for _,l in self.logs(start))
+            self.release()
+            restored = self.mode()
+            self.notes.append(f'take {mode} writes={count} restored {restored}')
+            self.app.mode(self.before['playmode'])
+            check((mode,count,restored) == ('REPEAT_ONE',1,'SHUFFLE_NOREPEAT'), 'takeover mode')
+            return
+        self.fresh(repeat={'one':1,'all':2,'off':2,'change':0}[case])
+        if case == 'change':
+            self.repeat_edge(last, 0, 1)
+            self.repeat_edge(last, 1, 0)
+        elif case == 'off':
+            self.wait_mode('REPEAT_ALL')
+            self.lms('playlist repeat 0')
+            self.wait_mode('NORMAL')
+            self.repeat_edge(last, 0)
+        else:
+            self.repeat_edge(0 if case == 'one' else last, 1 if case == 'one' else 2)
+
+    def wait_mode(self, expected):
+        # The bridge reads LMS policy on its regular playlist poll.
+        end = time.time()+3
+        while self.mode() != expected:
+            check(time.time() < end, f'missing {expected}')
+            time.sleep(.2)
+
     def shuffle(self):
         self.fresh()
         self.lms('playlist shuffle 1')
@@ -550,8 +624,8 @@ class Room:
         yield '10 end', self.ending, 0
         yield '11 shuffle', self.shuffle
         yield '12 ownership', self.ownership
-        yield '13 one', self.ending, 1
-        yield '13 all', self.ending, 2
+        for case in ('one', 'all', 'off', 'change', 'take'):
+            yield '13 '+case, self.repeat_case, case
         yield '14 modes', self.buttons
         for kind in sorted(self.formats):
             yield '15 '+kind, self.format, kind
@@ -568,7 +642,7 @@ class Room:
         for attempt in range(1, 4):
             start = time.time()
             self.notes = []
-            result = 'observed only' if name.startswith(('13 ', '14 ')) else 'pass'
+            result = 'observed only' if name.startswith('14 ') else 'pass'
             try:
                 result = fn(*args) or result
             except Denied:
