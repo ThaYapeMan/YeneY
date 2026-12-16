@@ -1,0 +1,7 @@
+{
+  "gateway": ["gateway.example.invalid", 9000],
+  "rooms": {
+    "Loft": {"player": "02:00:00:00:00:01", "minutes": 20},
+    "Den": {"player": "02:00:00:00:00:02", "minutes": 30, "interrupt": true}
+  }
+}
