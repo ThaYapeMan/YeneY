@@ -376,8 +376,9 @@ As of 16 December 2026
 - **Repeat limits.** Speaker repeat requires a complete queue of local,
   known-length tracks that each fit in one row. YeneY requests NORMAL for
   playlists larger than the queue window, continuation rows, rows starting
-  partway through a track, evicted audio awaiting replacement, and remote or
-  uncertain-length material. Continuous streams have no repeatable queue row.
+  partway through a track, and remote or uncertain-length material. If the
+  stored audio was evicted, the same queue row receives fresh audio from LMS.
+  Continuous streams have no repeatable queue row.
   Leave the speaker's own repeat and shuffle controls alone during play.
   Speakers that refuse a setting keep their own mode. Use the default LMS
   setting that keeps the shuffled order on repeat. A new shuffle order at

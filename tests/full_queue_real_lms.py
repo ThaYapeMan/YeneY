@@ -110,7 +110,13 @@ def run(c):
     assert len({sonos.item_ids[i['uri']] for i in items()}) == count
     assert all(i['resource']['duration'] == '0:00:24' for i in items())
     immutable = [i['uri'] for i in items()]
+    # Account for the repeat change separately from the next TRACK_NR.
+    policy_mark = len(sonos.requests)
     cli('playlist repeat 2', mac)
+    wait(lambda: sonos.play_mode == 'REPEAT_ALL', 5, 'repeat-all policy applied')
+    policy = [r[0] for r in sonos.requests[policy_mark:] if not r[0].startswith('Get')]
+    assert policy == ['SetPlayMode'], policy
+    print('PASS Q2 repeat change, one SetPlayMode before navigation', flush=True)
     for index in (1, 2, 3, 2, 1, 9, count - 1, 0):
         mark, logmark = len(sonos.requests), len(text())
         start = time.monotonic()

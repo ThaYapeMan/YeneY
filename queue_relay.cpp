@@ -529,9 +529,8 @@ std::string QueueRoom::Impl::rendererMode(const queue_audio::PlaylistSnapshot &s
         if (reason.empty()) for (const auto &row : rowOwner.layout()) {
             if (row.segmentOffset) reason = "continuation";
             else if (row.originMs) reason = "partial";
-            else if ((row.item && row.item->evicted()) || (!row.item &&
-                rowOwner.replacementReason(rowOwner.sourceToken(row.stream).value_or(0)) == "evicted"))
-                reason = "evicted";
+            // Eviction preserves the lazy URI. The new frame-zero producer
+            // repopulates it in append, including the first row at a wrap.
             else if (row.item && row.item->descriptor().kind != queue_audio::PromiseKind::Exact)
                 reason = "uncertain";
             if (!reason.empty()) break;
