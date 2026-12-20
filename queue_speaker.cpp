@@ -264,6 +264,23 @@ void QueueRoom::Impl::consumeSpeakerEvents(ClockReading &clock) {
     }
 }
 
+// Keep the held position fresh while buffering and throttle routine polls (I5).
+bool QueueRoom::Impl::pollDue(ClockReading &clock) {
+    if (clock.waitingForPosition) {
+        requestStatus();
+        return false;
+    }
+    // LMS keeps extrapolating while the room is playing. Refresh the held
+    // BUFFERING coordinate without reporting a pause; the core coalesces
+    // requested reports at its existing 50 ms limit.
+    if (clock.precise && speakerTransitioning(clock.precise->state)) requestStatus();
+    clock.event = eventDirty->exchange(false) || clock.websocketEvent;
+    if (!clock.event && clock.now < nextPoll)
+        return false;
+    nextPoll = clock.now + std::chrono::milliseconds(clock.precise && state != "STOPPED" ? 20 : clock.now < fastUntil ? 100 : pollMs);
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -273,19 +290,8 @@ void QueueRoom::Impl::observe() {
     if (!selectPosition(clock)) return;
     publishPositionSource(clock);
     consumeSpeakerEvents(clock);
-    if (clock.waitingForPosition) {
-        requestStatus();
-        return;
-    }
-    // LMS keeps extrapolating while the room is playing. Refresh the held
-    // BUFFERING coordinate without reporting a pause; the core coalesces
-    // requested reports at its existing 50 ms limit.
-    if (clock.precise && speakerTransitioning(clock.precise->state)) requestStatus();
-    const bool event = eventDirty->exchange(false) || clock.websocketEvent;
-    if (!event && clock.now < nextPoll)
-        return;
-    nextPoll = clock.now + std::chrono::milliseconds(clock.precise && state != "STOPPED" ? 20 : clock.now < fastUntil ? 100 : pollMs);
-    const bool identityPoll = !clock.precise || event || cachedPosition.empty() || clock.now >= nextIdentityPoll ||
+    if (!pollDue(clock)) return;
+    const bool identityPoll = !clock.precise || clock.event || cachedPosition.empty() || clock.now >= nextIdentityPoll ||
         clock.precise->item != lastWebsocketItem ||
         (clock.precise && previousPrecisePosition && clock.precise->state != previousPrecisePosition->state);
     if (identityPoll) {
