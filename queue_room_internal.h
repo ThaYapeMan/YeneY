@@ -258,6 +258,7 @@ struct QueueRoom::Impl {
                             std::string &mutation);
     void observeStream();
     bool canObserveQueue();
+    bool observationPending();
     void observe();
     void run();
     void shutdown();

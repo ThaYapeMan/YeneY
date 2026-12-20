@@ -184,15 +184,17 @@ bool QueueRoom::Impl::canObserveQueue() {
     return true;
 }
 
+// Let a new control supersede a speaker read before committing it (I1).
+bool QueueRoom::Impl::observationPending() {
+    std::lock_guard<std::mutex> lock(mutex);
+    return !commands.empty();
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
     const auto &items = rowOwner.layout();
     if (!canObserveQueue()) return;
-    const auto pending = [this] {
-        std::lock_guard<std::mutex> lock(mutex);
-        return !commands.empty();
-    };
     auto now = std::chrono::steady_clock::now();
     const auto selectedPosition = positionSources.select(positionMonotonic());
     auto precise = selectedPosition.first && std::string(selectedPosition.first->precision()) == "ms" ?
@@ -270,7 +272,7 @@ void QueueRoom::Impl::observe() {
     auto position = speakerChanges->poll(positionStarted,
         {{"CurrentTrack", p.value("Track")}, {"CurrentTrackURI", p.value("TrackURI")},
          {"RelativeTimePosition", p.value("RelTime")}});
-    if (pending()) return false;
+    if (observationPending()) return false;
     const auto transportStarted = std::chrono::steady_clock::now();
     const auto transportRevision = speaker->transportRevision();
     const auto info = coordinator.transport("GetTransportInfo", {{"InstanceID", "0"}}).response;
@@ -278,7 +280,7 @@ void QueueRoom::Impl::observe() {
     const auto transportFields = speakerChanges->poll(transportStarted,
         {{"TransportState", info.value("CurrentTransportState")},
          {"TransportStatus", info.value("CurrentTransportStatus")}});
-    if (pending()) return false;
+    if (observationPending()) return false;
     const auto mediaStarted = std::chrono::steady_clock::now();
     const auto media = coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response;
     const auto mediaFields = speakerChanges->poll(mediaStarted,
@@ -543,7 +545,7 @@ void QueueRoom::Impl::observe() {
         // send one explicit stop in place of the ordinary drained signal.
         remoteNaturalSuccessor = false;
         publish();
-        if (!pending()) speakerCommand("stop", "playlist-limit");
+        if (!observationPending()) speakerCommand("stop", "playlist-limit");
         return;
     }
     queue.speakerPosition(current, naturalEnd ? end.realEnd :
@@ -578,7 +580,7 @@ void QueueRoom::Impl::observe() {
         const auto target = queue.audibleElapsedMs(queue.audibleOccurrence());
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
         bool acknowledged = false;
-        while (target && !pending() && std::chrono::steady_clock::now() < deadline) {
+        while (target && !observationPending() && std::chrono::steady_clock::now() < deadline) {
             requestStatus();
             std::string reply;
             if (!queue_audio::controlLms(host, mac, "time ?", 9090, &reply, 40)) break;
@@ -593,7 +595,7 @@ void QueueRoom::Impl::observe() {
             std::this_thread::sleep_for(std::chrono::milliseconds(4));
         }
         logQueue(std::string("precise pause clock=") + (acknowledged ? "acknowledged" : "unconfirmed"));
-        if (pending()) return;
+        if (observationPending()) return;
         const auto latest = selectedPosition.first->position(positionMonotonic());
         if (latest && (latest->item != precise->item || speakerPlaying(latest->state))) {
             expectedState = "PLAYING";
@@ -624,7 +626,7 @@ void QueueRoom::Impl::observe() {
         if (!commands.empty()) return; // New LMS control wins over an app echo.
     }
     // Clear only the successor left queued by a live repeat switch-off.
-    if (naturalEnd && current == cancelledRepeat && !pending()) speakerCommand("stop", "speaker-stop");
+    if (naturalEnd && current == cancelledRepeat && !observationPending()) speakerCommand("stop", "speaker-stop");
     if (!mutation.empty())
         speakerCommand(mutation, mutation == "pause 1" ? "speaker-pause" : "speaker-resume");
 }
