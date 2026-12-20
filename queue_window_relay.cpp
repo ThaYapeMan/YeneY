@@ -865,11 +865,36 @@ void QueueRoom::Impl::rebaseWindow(WindowPlan &plan) {
     logQueue("window edit rebased reason=speaker-navigation lms_commands=0");
 }
 
+// Defer publication if a concurrent speaker move requires a fresh plan (I1).
+bool QueueRoom::Impl::editWindow(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    queue_audio::PlaylistSnapshot &snapshot,
+    bool &overlap) {
+    const auto &items = rowOwner.layout();
+    using Edits = queue_audio::WindowEdits;
+    const auto originalAnchor = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
+        return entry.stream == current;
+    });
+    const auto originalUri = originalAnchor == items.end() ? std::string{} : originalAnchor->uri;
+    Edits::IO io;
+    upnp::QueueSnapshot value;
+    configureWindowEdits(plan, snapshot, originalUri, value, io);
+    const auto partialReplacements = shortenedRows(plan);
+    try {
+        applyWindowChanges(nav, plan, pairing, io, partialReplacements, overlap);
+    } catch (const SpeakerMovedDuringEdit &) {
+        rebaseWindow(plan);
+        return false;
+    }
+    return true;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
     const auto &items = rowOwner.layout();
-    using Edits = queue_audio::WindowEdits;
     WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
     auto &navigationToken = nav.navigationToken;
     auto &navigationItem = nav.navigationItem;
@@ -912,21 +937,8 @@ void QueueRoom::Impl::reconcileWindow() {
     if (!pairTarget(nav, plan, pairing)) return;
     leaveSeekSuffix(nav, plan, pairing);
     if (!planWindowRows(nav, plan, pairing)) return;
-    const auto originalAnchor = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
-        return entry.stream == current;
-    });
-    const auto originalUri = originalAnchor == items.end() ? std::string{} : originalAnchor->uri;
-    Edits::IO io;
-    upnp::QueueSnapshot value;
-    configureWindowEdits(plan, snapshot, originalUri, value, io);
-    const auto partialReplacements = shortenedRows(plan);
     bool overlap = false;
-    try {
-        applyWindowChanges(nav, plan, pairing, io, partialReplacements, overlap);
-    } catch (const SpeakerMovedDuringEdit &) {
-        rebaseWindow(plan);
-        return;
-    }
+    if (!editWindow(nav, plan, pairing, snapshot, overlap)) return;
     for (const auto &lazy : retiredLazy) lazy->cancel();
     for (const auto &entry : retired) {
         const auto owner = entry.owner ? entry.owner : entry.stream;

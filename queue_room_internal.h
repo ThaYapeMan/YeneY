@@ -325,6 +325,12 @@ struct QueueRoom::Impl {
         const std::vector<unsigned> &partialReplacements,
         bool &overlap);
     void rebaseWindow(WindowPlan &plan);
+    bool editWindow(
+        WindowTarget &nav,
+        WindowPlan &plan,
+        WindowPairing &pairing,
+        queue_audio::PlaylistSnapshot &snapshot,
+        bool &overlap);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,
