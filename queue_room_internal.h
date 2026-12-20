@@ -312,6 +312,11 @@ struct QueueRoom::Impl {
         queue_audio::WindowEdits::IO &io,
         std::vector<queue_audio::WindowEdits::Parent>::iterator old,
         std::vector<queue_audio::WindowEdits::Parent>::iterator target);
+    void replaceEditAnchor(
+        WindowTarget &nav,
+        WindowPlan &plan,
+        WindowPairing &pairing,
+        queue_audio::WindowEdits::IO &io);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

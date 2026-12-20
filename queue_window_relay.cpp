@@ -788,6 +788,30 @@ void QueueRoom::Impl::replaceAnchoredSegments(
     old->uris = target->uris;
 }
 
+// Replace the selected parent only when it is still current and its URI list changed (I1).
+void QueueRoom::Impl::replaceEditAnchor(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    queue_audio::WindowEdits::IO &io) {
+    auto &navigationToken = nav.navigationToken;
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    auto &anchor = plan.anchor;
+    auto &superseded = pairing.superseded;
+    if (lmsNavigation && anchor == navigationToken && !superseded) {
+        auto old = std::find_if(before.begin(), before.end(), [navigationToken](const auto &parent) {
+            return parent.token == navigationToken;
+        });
+        const auto target = std::find_if(wanted.begin(), wanted.end(), [navigationToken](const auto &parent) {
+            return parent.token == navigationToken;
+        });
+        if (old != before.end() && target != wanted.end() && old->uris != target->uris) {
+            replaceAnchoredSegments(nav, plan, pairing, io, old, target);
+        }
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -847,17 +871,7 @@ void QueueRoom::Impl::reconcileWindow() {
     std::optional<uint64_t> editAnchor = anchor;
     bool overlap = false;
     try {
-        if (lmsNavigation && anchor == navigationToken && !superseded) {
-            auto old = std::find_if(before.begin(), before.end(), [navigationToken](const auto &parent) {
-                return parent.token == navigationToken;
-            });
-            const auto target = std::find_if(wanted.begin(), wanted.end(), [navigationToken](const auto &parent) {
-                return parent.token == navigationToken;
-            });
-            if (old != before.end() && target != wanted.end() && old->uris != target->uris) {
-                replaceAnchoredSegments(nav, plan, pairing, io, old, target);
-            }
-        }
+        replaceEditAnchor(nav, plan, pairing, io);
         if (lmsNavigation) {
             editAnchor.reset();
             for (const auto &old : before) for (const auto &next : wanted) {
