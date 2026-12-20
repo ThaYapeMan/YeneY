@@ -282,6 +282,7 @@ struct QueueRoom::Impl {
     void pollNearBoundary(const TransportReading &reading, const AudibleRows &rows, PlaybackUpdate &update);
     void finishBoundaryPoll(const EndEvidence &end);
     void acknowledgePlayback(const AudibleRows &rows, PlaybackUpdate &update);
+    std::optional<int64_t> remotePauseTime(const AudibleRows &rows, const PlaybackUpdate &update, const std::string &mutation);
     void observe();
     void run();
     void shutdown();

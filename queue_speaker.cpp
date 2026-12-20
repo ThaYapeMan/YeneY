@@ -595,6 +595,22 @@ void QueueRoom::Impl::acknowledgePlayback(const AudibleRows &rows, PlaybackUpdat
                                                        : "STOPPED";
 }
 
+// Derive the remote resume coordinate from the same LMS source (I5).
+std::optional<int64_t> QueueRoom::Impl::remotePauseTime(const AudibleRows &rows, const PlaybackUpdate &update, const std::string &mutation) {
+    std::optional<int64_t> pauseTime;
+    if (mutation == "pause 1" && pathReason == "remote-finite") {
+        try {
+            const auto snapshot = readPlaylist();
+            const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
+            const auto before = queue.audibleElapsedMs(owner);
+            if (before && snapshot.index < snapshot.entries.size() &&
+                snapshot.entries[snapshot.index].url == rows.it->sourceUrl)
+                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / update.rate + update.elapsedMs) - *before;
+        } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
+    }
+    return pauseTime;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -667,17 +683,7 @@ void QueueRoom::Impl::observe() {
     pollNearBoundary(reading, rows, update);
     finishBoundaryPoll(end);
     acknowledgePlayback(rows, update);
-    std::optional<int64_t> pauseTime;
-    if (mutation == "pause 1" && pathReason == "remote-finite") {
-        try {
-            const auto snapshot = readPlaylist();
-            const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
-            const auto before = queue.audibleElapsedMs(owner);
-            if (before && snapshot.index < snapshot.entries.size() &&
-                snapshot.entries[snapshot.index].url == rows.it->sourceUrl)
-                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / update.rate + update.elapsedMs) - *before;
-        } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
-    }
+    const auto pauseTime = remotePauseTime(rows, update, mutation);
     if (naturalEnd && rows.limitStop) {
         // LMS has queued another stream. STMu alone leaves it playing, so
         // send one explicit stop in place of the ordinary drained signal.
