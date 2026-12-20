@@ -755,6 +755,28 @@ bool QueueRoom::Impl::useExistingRow(const queue_audio::QueueRecord &record, uin
     return false;
 }
 
+struct QueueRoom::Impl::AppendPlan {
+    queue_audio::PlaylistEntry track;
+    std::vector<std::string> expected;
+    upnp::QueueSnapshot before;
+    upnp::QueueMetadata metadata;
+    size_t insertion = 0;
+    std::string didl;
+};
+
+// Read the producer metadata under its ownership lock (I1, I6).
+void QueueRoom::Impl::loadAppendTrack(const queue_audio::QueueRecord &record, AppendPlan &plan) {
+    auto &track = plan.track;
+    {
+        std::lock_guard<std::mutex> lock(sourceMutex);
+        const auto found = rowOwner.sourceTrack(record.parent ? record.parent : record.source.occurrence);
+        if (!found)
+            throw std::runtime_error("queue-stream-metadata-missing");
+        track = *found;
+        remote[record.source.occurrence] = false;
+    }
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -768,15 +790,9 @@ void QueueRoom::Impl::append() {
         std::optional<uint64_t> length;
         if (!readRowLength(record, length)) continue;
         if (useExistingRow(record, owner, length)) continue;
-        queue_audio::PlaylistEntry track;
-        {
-            std::lock_guard<std::mutex> lock(sourceMutex);
-            const auto found = rowOwner.sourceTrack(record.parent ? record.parent : record.source.occurrence);
-            if (!found)
-                throw std::runtime_error("queue-stream-metadata-missing");
-            track = *found;
-            remote[record.source.occurrence] = false;
-        }
+        AppendPlan plan;
+        auto &track = plan.track;
+        loadAppendTrack(record, plan);
         if (!ownership.active()) {
             std::string title;
             if (backup.enabled) {
