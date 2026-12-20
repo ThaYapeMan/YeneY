@@ -386,6 +386,51 @@ bool QueueRoom::Impl::bindReplacement(
     return true;
 }
 
+// Replace a mismatched declaration and retire its previous segments after the edit (I1, I3).
+bool QueueRoom::Impl::replaceTarget(
+    WindowTarget &nav,
+    WindowPairing &pairing,
+    std::vector<Entry> &target,
+    const std::shared_ptr<queue_audio::LazyItem> &lazy,
+    bool &declarationMismatch) {
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto &bound = pairing.bound;
+    auto &rejection = pairing.rejection;
+    auto &retired = pairing.retired;
+    auto &retiredLazy = pairing.retiredLazy;
+    auto &packedMismatch = pairing.packedMismatch;
+    describeRejectedRow(nav, pairing, target);
+    const auto reason = target.empty() ? "incomplete" :
+        target.front().item && target.front().item->evicted() ? "evicted" :
+        target.front().originMs || navigationItem->originMs ? "seek-partial" :
+        target.front().sourceUrl != navigationItem->sourceUrl ? "source-mismatch" : "incomplete";
+    auto replacement = *navigationItem;
+    if (!bindReplacement(nav, pairing, target, lazy, replacement, declarationMismatch)) return false;
+    if (!bound) {
+        if (declarationMismatch)
+            logQueue("window pairing lms_index=" + std::to_string(audible->index) +
+                (packedMismatch ? " decision=fallback reason=immutable-packed-mismatch" :
+                                  " decision=fallback reason=immutable-wav-mismatch"));
+        retired.insert(retired.end(), target.begin(), target.end());
+        if (lazy) retiredLazy.push_back(lazy);
+        const auto row = makeRow(*audible, &replacement);
+        owned.erase(replacement.uri);
+        replacement.uri = row.uri;
+        replacement.didl = row.didl;
+    }
+    target = {replacement};
+    rowOwner.noteReplacement(navigationToken, packedMismatch ? "immutable-packed-mismatch" :
+        declarationMismatch ? "immutable-wav-mismatch" : reason);
+    rejection = rowOwner.replacementReason(navigationToken);
+    if (std::string(reason) != "evicted")
+        logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
+            " origin_ms=" + std::to_string(navigationItem->originMs) +
+            " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *rowOwner.replacementReason(navigationToken));
+    return true;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -475,33 +520,7 @@ void QueueRoom::Impl::reconcileWindow() {
             if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
             reused = true;
         } else {
-            describeRejectedRow(nav, pairing, target);
-            const auto reason = target.empty() ? "incomplete" :
-                target.front().item && target.front().item->evicted() ? "evicted" :
-                target.front().originMs || navigationItem->originMs ? "seek-partial" :
-                target.front().sourceUrl != navigationItem->sourceUrl ? "source-mismatch" : "incomplete";
-            auto replacement = *navigationItem;
-            if (!bindReplacement(nav, pairing, target, lazy, replacement, declarationMismatch)) return;
-            if (!bound) {
-                if (declarationMismatch)
-                    logQueue("window pairing lms_index=" + std::to_string(audible->index) +
-                        (packedMismatch ? " decision=fallback reason=immutable-packed-mismatch" :
-                                          " decision=fallback reason=immutable-wav-mismatch"));
-                retired.insert(retired.end(), target.begin(), target.end());
-                if (lazy) retiredLazy.push_back(lazy);
-                const auto row = makeRow(*audible, &replacement);
-                owned.erase(replacement.uri);
-                replacement.uri = row.uri;
-                replacement.didl = row.didl;
-            }
-            target = {replacement};
-            rowOwner.noteReplacement(navigationToken, packedMismatch ? "immutable-packed-mismatch" :
-                declarationMismatch ? "immutable-wav-mismatch" : reason);
-            rejection = rowOwner.replacementReason(navigationToken);
-            if (std::string(reason) != "evicted")
-                logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
-                    " origin_ms=" + std::to_string(navigationItem->originMs) +
-                    " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *rowOwner.replacementReason(navigationToken));
+            if (!replaceTarget(nav, pairing, target, lazy, declarationMismatch)) return;
         }
     }
     pairing.superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);

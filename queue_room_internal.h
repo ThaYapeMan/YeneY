@@ -266,6 +266,12 @@ struct QueueRoom::Impl {
         const std::shared_ptr<queue_audio::LazyItem> &lazy,
         Entry &replacement,
         bool &declarationMismatch);
+    bool replaceTarget(
+        WindowTarget &nav,
+        WindowPairing &pairing,
+        std::vector<Entry> &target,
+        const std::shared_ptr<queue_audio::LazyItem> &lazy,
+        bool &declarationMismatch);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,
