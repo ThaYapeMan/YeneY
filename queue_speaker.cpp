@@ -488,6 +488,33 @@ bool QueueRoom::Impl::verifySeek(const ClockReading &clock, const TransportReadi
     return true;
 }
 
+// Ask LMS to rewind only below the source start offset (I4, I5).
+void QueueRoom::Impl::followSpeakerSeek(const AudibleRows &rows, const SeekReading &seek) {
+    const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
+    const auto index = rowOwner.sourceIndex(owner);
+    const auto token = rowOwner.sourceToken(owner);
+    const auto records = queue.snapshot();
+    const auto producer = std::find_if(records.begin(), records.end(), [&](const auto &r) {
+        return r.source.occurrence == rows.it->stream;
+    });
+    if (index && token && producer != records.end()) {
+        const auto offset = producer->seekPositionMs;
+        // A finite remote WAV starts at its saved source origin even
+        // though its informational duration still describes the full item.
+        const auto originMs = producer->estimated ? producer->sourceOriginMs : producer->originMs;
+        const auto positionMs = uint64_t(originMs) +
+            rows.it->segmentOffset * 1000 / rows.it->item->descriptor().rate + seek.reportedMs;
+        const bool rewind = positionMs < offset;
+        logQueue("speaker-seek lms_index=" + std::to_string(*index) +
+            " position_ms=" + std::to_string(positionMs) + " lms_offset_ms=" + std::to_string(offset) +
+            " decision=" + (rewind ? "time-command" : "stat") + " lms_commands=" + (rewind ? "1" : "0"));
+        if (rewind) {
+            rowOwner.enqueueSelection(*index, *token, positionMs / 1000 * 1000);
+            advanceSelections();
+        }
+    }
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -545,29 +572,7 @@ void QueueRoom::Impl::observe() {
         (clock.precise ? seek.preciseSeek : (seek.reportedElapsed < lastElapsed || seek.reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
         // A natural repeat already has its own frame-zero LMS clock.
         !repeatClock(size_t(rows.it - items.begin()), seek.reportedMs)) {
-        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
-        const auto index = rowOwner.sourceIndex(owner);
-        const auto token = rowOwner.sourceToken(owner);
-        const auto records = queue.snapshot();
-        const auto producer = std::find_if(records.begin(), records.end(), [&](const auto &r) {
-            return r.source.occurrence == rows.it->stream;
-        });
-        if (index && token && producer != records.end()) {
-            const auto offset = producer->seekPositionMs;
-            // A finite remote WAV starts at its saved source origin even
-            // though its informational duration still describes the full item.
-            const auto originMs = producer->estimated ? producer->sourceOriginMs : producer->originMs;
-            const auto positionMs = uint64_t(originMs) +
-                rows.it->segmentOffset * 1000 / rows.it->item->descriptor().rate + seek.reportedMs;
-            const bool rewind = positionMs < offset;
-            logQueue("speaker-seek lms_index=" + std::to_string(*index) +
-                " position_ms=" + std::to_string(positionMs) + " lms_offset_ms=" + std::to_string(offset) +
-                " decision=" + (rewind ? "time-command" : "stat") + " lms_commands=" + (rewind ? "1" : "0"));
-            if (rewind) {
-                rowOwner.enqueueSelection(*index, *token, positionMs / 1000 * 1000);
-                advanceSelections();
-            }
-        }
+        followSpeakerSeek(rows, seek);
     }
     if (seek.positionValid || clock.precise) lastPositionAt = clock.now;
     // Decide the end before publishing a position for the resolved row.
