@@ -272,6 +272,7 @@ struct QueueRoom::Impl {
     bool acceptTransport(const TransportReading &reading);
     struct AudibleRows;
     void locateAudibleRow(const TransportReading &reading, AudibleRows &rows);
+    bool inspectRow(AudibleRows &rows);
     void observe();
     void run();
     void shutdown();

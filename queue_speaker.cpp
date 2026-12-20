@@ -432,6 +432,22 @@ void QueueRoom::Impl::locateAudibleRow(const TransportReading &reading, AudibleR
     rows.checked = rows.it != items.end() && !rows.limitStop ? rows.it : rows.previousItem;
 }
 
+// Defer a lazy or evicted row and carry cancellation into the end decision (I1, I6).
+bool QueueRoom::Impl::inspectRow(AudibleRows &rows) {
+    const auto &items = rowOwner.layout();
+    if (rows.checked != items.end() && !rows.checked->item) return false;
+    if (rows.checked != items.end()) {
+        if (discardEvicted(size_t(rows.checked - items.begin()))) return false;
+        try {
+            (void)rows.checked->item->contentLength();
+        } catch (const queue_audio::ItemCancelled &) {
+            if (discardEvicted(size_t(rows.checked - items.begin()))) return false;
+            rows.cancelledCurrent = true;
+        }
+    }
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -479,16 +495,7 @@ void QueueRoom::Impl::observe() {
         if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
     }
     shadow.row(reading.uri, rows.it == items.end() ? 0 : unsigned(rows.it - items.begin()) + 1);
-    if (rows.checked != items.end() && !rows.checked->item) return;
-    if (rows.checked != items.end()) {
-        if (discardEvicted(size_t(rows.checked - items.begin()))) return;
-        try {
-            (void)rows.checked->item->contentLength();
-        } catch (const queue_audio::ItemCancelled &) {
-            if (discardEvicted(size_t(rows.checked - items.begin()))) return;
-            rows.cancelledCurrent = true;
-        }
-    }
+    if (!inspectRow(rows)) return;
     unsigned ph = 0, pm = 0, ps = 0;
     const bool positionValid = sscanf(reading.position.at("RelativeTimePosition").c_str(), "%u:%u:%u", &ph, &pm, &ps) == 3;
     const uint64_t reportedMs = clock.precise ? uint64_t(clock.precise->positionMs) :
