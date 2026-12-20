@@ -799,6 +799,25 @@ void QueueRoom::Impl::acquireAppendQueue(const queue_audio::QueueRecord &record)
     }
 }
 
+// Verify the existing URI vector unless owned navigation already fences the edit (I1).
+void QueueRoom::Impl::checkAppendQueue(const queue_audio::QueueRecord &record, uint64_t owner, AppendPlan &plan) {
+    const auto &items = rowOwner.layout();
+    auto &expected = plan.expected;
+    auto &before = plan.before;
+    for (const auto &i : items) expected.push_back(i.uri);
+    const auto selection = rowOwner.selectionAt(navigationFrom);
+    const bool retainedRewind = lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent &&
+        record.sourceToken == rowOwner.navigationToken() &&
+        selection && selection->token == rowOwner.navigationToken() && selection->rewindMs &&
+        std::any_of(items.begin(), items.end(), [&](const auto &entry) { return entry.item == record.item; });
+    const bool ownedNavigation = lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent &&
+        record.sourceToken == rowOwner.navigationToken() && ownership.active();
+    if (!retainedRewind && !ownedNavigation) {
+        before = coordinator.browse();
+        if (before.uris != expected) throw std::runtime_error("queue-changed-while-owned");
+    }
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -814,22 +833,11 @@ void QueueRoom::Impl::append() {
         if (useExistingRow(record, owner, length)) continue;
         AppendPlan plan;
         auto &track = plan.track;
+        auto &expected = plan.expected;
+        auto &before = plan.before;
         loadAppendTrack(record, plan);
         acquireAppendQueue(record);
-        std::vector<std::string> expected;
-        for (const auto &i : items) expected.push_back(i.uri);
-        const auto selection = rowOwner.selectionAt(navigationFrom);
-        const bool retainedRewind = lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent &&
-            record.sourceToken == rowOwner.navigationToken() &&
-            selection && selection->token == rowOwner.navigationToken() && selection->rewindMs &&
-            std::any_of(items.begin(), items.end(), [&](const auto &entry) { return entry.item == record.item; });
-        const bool ownedNavigation = lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent &&
-            record.sourceToken == rowOwner.navigationToken() && ownership.active();
-        upnp::QueueSnapshot before;
-        if (!retainedRewind && !ownedNavigation) {
-            before = coordinator.browse();
-            if (before.uris != expected) throw std::runtime_error("queue-changed-while-owned");
-        }
+        checkAppendQueue(record, owner, plan);
         upnp::QueueMetadata metadata;
         // Fixed legacy route namespace, not a playback epoch. Stream
         // occurrence IDs are unique for the lifetime of this connection.

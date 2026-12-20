@@ -429,6 +429,7 @@ struct QueueRoom::Impl {
     struct AppendPlan;
     void loadAppendTrack(const queue_audio::QueueRecord &record, AppendPlan &plan);
     void acquireAppendQueue(const queue_audio::QueueRecord &record);
+    void checkAppendQueue(const queue_audio::QueueRecord &record, uint64_t owner, AppendPlan &plan);
     void observe();
     void run();
     void shutdown();
