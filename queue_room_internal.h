@@ -279,6 +279,7 @@ struct QueueRoom::Impl {
     void detectSpeakerSeek(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek);
     struct PlaybackUpdate;
     bool choosePlayback(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek, const EndEvidence &end, PlaybackUpdate &update);
+    void pollNearBoundary(const TransportReading &reading, const AudibleRows &rows, PlaybackUpdate &update);
     void observe();
     void run();
     void shutdown();

@@ -550,6 +550,21 @@ bool QueueRoom::Impl::choosePlayback(const ClockReading &clock, const TransportR
     return true;
 }
 
+// Poll faster when a row changes or approaches its final frame.
+void QueueRoom::Impl::pollNearBoundary(const TransportReading &reading, const AudibleRows &rows, PlaybackUpdate &update) {
+    const auto elapsed = update.elapsedMs / 1000;
+    if (reading.transport != "STOPPED")
+        lastElapsed = elapsed;
+    const auto frames = rows.it->frames;
+    update.rate = rows.it->item->descriptor().rate;
+    if (reading.transport == "PLAYING" && frames <= (elapsed + 3) * update.rate)
+        fastPoll();
+    if (rows.it->stream != current) {
+        fastPoll();
+        if (current && reading.transport == "PLAYING" && queue.queueItemProduced(current)) trackFaults.clear();
+    }
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -619,17 +634,7 @@ void QueueRoom::Impl::observe() {
     }
     PlaybackUpdate update;
     if (!choosePlayback(clock, reading, rows, seek, end, update)) return;
-    const auto elapsed = update.elapsedMs / 1000;
-    if (reading.transport != "STOPPED")
-        lastElapsed = elapsed;
-    const auto frames = rows.it->frames;
-    const auto rate = rows.it->item->descriptor().rate;
-    if (reading.transport == "PLAYING" && frames <= (elapsed + 3) * rate)
-        fastPoll();
-    if (rows.it->stream != current) {
-        fastPoll();
-        if (current && reading.transport == "PLAYING" && queue.queueItemProduced(current)) trackFaults.clear();
-    }
+    pollNearBoundary(reading, rows, update);
     if (naturalEnd) {
         // The boundary has arrived. Resume ordinary status reads immediately.
         fastUntil = {};
@@ -659,7 +664,7 @@ void QueueRoom::Impl::observe() {
             const auto before = queue.audibleElapsedMs(owner);
             if (before && snapshot.index < snapshot.entries.size() &&
                 snapshot.entries[snapshot.index].url == rows.it->sourceUrl)
-                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / rate + update.elapsedMs) - *before;
+                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / update.rate + update.elapsedMs) - *before;
         } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
     }
     if (naturalEnd && rows.limitStop) {
