@@ -548,27 +548,35 @@ std::string QueueRoom::Impl::rendererMode(const queue_audio::PlaylistSnapshot &s
     return repeatMode;
 }
 
+// Separate active producers from cancelled, pending or failed records (I1, I6).
+bool QueueRoom::Impl::producerReady(const queue_audio::QueueRecord &record, uint64_t owner) {
+    if (owner < firstStream || (record.source.occurrence > UINT64_MAX / 2 && !record.parent))
+        return false;
+    using Production = queue_audio::QueueRowOwner::Production;
+    switch (rowOwner.producerOutcome(record)) {
+    case Production::Pending:
+    case Production::Cancelled:
+    case Production::Evicted:
+        return false;
+    case Production::Faulted:
+        if (record.storageFault) throw std::runtime_error(record.fault);
+        throw TrackFault(record.fault);
+    case Production::Writing:
+    case Production::Complete:
+        break;
+    }
+    return true;
+}
+
+// Admit only current producers, try retained and lazy rows first, then
+// prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
     const auto &items = rowOwner.layout();
     if (!paths.isRelay() || faulted || externalReleased || (started && sourceAway))
         return;
     for (const auto &record : queue.snapshot()) {
         const auto owner = record.parent ? record.parent : record.source.occurrence;
-        if (owner < firstStream || (record.source.occurrence > UINT64_MAX / 2 && !record.parent))
-            continue;
-        using Production = queue_audio::QueueRowOwner::Production;
-        switch (rowOwner.producerOutcome(record)) {
-        case Production::Pending:
-        case Production::Cancelled:
-        case Production::Evicted:
-            continue;
-        case Production::Faulted:
-            if (record.storageFault) throw std::runtime_error(record.fault);
-            throw TrackFault(record.fault);
-        case Production::Writing:
-        case Production::Complete:
-            break;
-        }
+        if (!producerReady(record, owner)) continue;
         if (!record.parent) {
             std::lock_guard<std::mutex> lock(sourceMutex);
             const auto token = rowOwner.sourceToken(owner);
