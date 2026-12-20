@@ -195,6 +195,36 @@ bool QueueRoom::Impl::selectAudibleSlot(WindowTarget &nav, WindowPlan &plan, que
     return true;
 }
 
+// Acknowledge the retained row and retire the completed seek without editing the queue (I4).
+void QueueRoom::Impl::finishWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot) {
+    auto &navigationToken = nav.navigationToken;
+    auto &audible = nav.audible;
+    auto &selected = nav.selected;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &entries = plan.entries;
+    unsigned history = 0;
+    for (const auto &slot : window.around(audible->index))
+        if (slot.index < audible->index && entries.count(slot.token)) ++history;
+    logQueue("window lms-nav from_index=" + std::to_string(navigationFrom) +
+        " to_index=" + std::to_string(audible->index) +
+        " action=slide history=" + std::to_string(history) + " lms_commands=0 kind=seek edits=0");
+    if (rewindEcho) requestStatus();
+    if (rewindEcho) logQueue("window pairing lms_index=" + std::to_string(audible->index) +
+        " decision=paired reason=speaker-rewind elapsed_ms=" + std::to_string(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - selected->issued).count()) +
+        " lms_commands=0");
+    rowOwner.retireSelection(audible->index);
+    rowOwner.retireAppEcho(navigationToken);
+    rowOwner.clearReplacement(navigationToken);
+    lmsNavigation = navigationSelecting = false;
+    rowOwner.clearNavigationTarget();
+    publishedWindowIndex = audible->index;
+    playlist = std::move(snapshot);
+    publishedWindowPolicy = window.policy();
+    windowDirty = false;
+    publish();
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -266,27 +296,7 @@ void QueueRoom::Impl::reconcileWindow() {
                 lastElapsed = *rendererMs / 1000;
                 speakerChanges->selected();
                 fastPoll();
-                unsigned history = 0;
-                for (const auto &slot : window.around(audible->index))
-                    if (slot.index < audible->index && entries.count(slot.token)) ++history;
-                logQueue("window lms-nav from_index=" + std::to_string(navigationFrom) +
-                    " to_index=" + std::to_string(audible->index) +
-                    " action=slide history=" + std::to_string(history) + " lms_commands=0 kind=seek edits=0");
-                if (rewindEcho) requestStatus();
-                if (rewindEcho) logQueue("window pairing lms_index=" + std::to_string(audible->index) +
-                    " decision=paired reason=speaker-rewind elapsed_ms=" + std::to_string(
-                    std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - selected->issued).count()) +
-                    " lms_commands=0");
-                rowOwner.retireSelection(audible->index);
-                rowOwner.retireAppEcho(navigationToken);
-                rowOwner.clearReplacement(navigationToken);
-                lmsNavigation = navigationSelecting = false;
-                rowOwner.clearNavigationTarget();
-                publishedWindowIndex = audible->index;
-                playlist = std::move(snapshot);
-                publishedWindowPolicy = window.policy();
-                windowDirty = false;
-                publish();
+                finishWindowSeek(nav, plan, snapshot);
                 return;
             }
             logQueue("window seek lms_index=" + std::to_string(audible->index) +
