@@ -565,6 +565,18 @@ void QueueRoom::Impl::pollNearBoundary(const TransportReading &reading, const Au
     }
 }
 
+// Restore ordinary polling and remember a possible remote successor.
+void QueueRoom::Impl::finishBoundaryPoll(const EndEvidence &end) {
+    const bool naturalEnd = end.naturalEnd;
+    if (naturalEnd) {
+        // The boundary has arrived. Resume ordinary status reads immediately.
+        fastUntil = {};
+        expectedState = "STOPPED";
+        remoteNaturalSuccessor = end.estimated && selectedIndex >= 0 &&
+            size_t(selectedIndex+1) < playlist.entries.size();
+    }
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -635,13 +647,7 @@ void QueueRoom::Impl::observe() {
     PlaybackUpdate update;
     if (!choosePlayback(clock, reading, rows, seek, end, update)) return;
     pollNearBoundary(reading, rows, update);
-    if (naturalEnd) {
-        // The boundary has arrived. Resume ordinary status reads immediately.
-        fastUntil = {};
-        expectedState = "STOPPED";
-        remoteNaturalSuccessor = end.estimated && selectedIndex >= 0 &&
-            size_t(selectedIndex+1) < playlist.entries.size();
-    }
+    finishBoundaryPoll(end);
     const auto previous = current;
     const auto old = state;
     current = rows.it->stream;
