@@ -138,6 +138,30 @@ bool QueueRoom::Impl::repeatClock(size_t row, uint64_t positionMs) {
     return true;
 }
 
+// Confirm the continuous URI before acknowledging the stream handoff.
+void QueueRoom::Impl::observeStream() {
+    auto info = speaker->transportInfo();
+    std::string uri;
+    if (handoffAt != std::chrono::steady_clock::time_point{}) {
+        if (!speaker->readTransportInfo(info) || !speaker->currentUri(uri))
+            return;
+        if (uri != streamUrl())
+            return;
+    }
+    const auto next = info.state == "PLAYING"           ? "PLAYING"
+                      : info.state == "PAUSED_PLAYBACK" ? "PAUSED"
+                                                        : "STOPPED";
+    shadow.state(next);
+    if (state != next) {
+        state = next;
+        publish();
+    }
+    if (state == "PLAYING" && handoffAt != std::chrono::steady_clock::time_point{})
+        handoffComplete();
+}
+
+// Check ownership, sample the clock and transport, then identify the audible
+// row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
     const auto &items = rowOwner.layout();
     const auto live = speaker->speaker();
@@ -147,24 +171,7 @@ void QueueRoom::Impl::observe() {
         return;
     }
     if (!paths.isRelay()) {
-        auto info = speaker->transportInfo();
-        std::string uri;
-        if (handoffAt != std::chrono::steady_clock::time_point{}) {
-            if (!speaker->readTransportInfo(info) || !speaker->currentUri(uri))
-                return;
-            if (uri != streamUrl())
-                return;
-        }
-        const auto next = info.state == "PLAYING"           ? "PLAYING"
-                          : info.state == "PAUSED_PLAYBACK" ? "PAUSED"
-                                                            : "STOPPED";
-        shadow.state(next);
-        if (state != next) {
-            state = next;
-            publish();
-        }
-        if (state == "PLAYING" && handoffAt != std::chrono::steady_clock::time_point{})
-            handoffComplete();
+        observeStream();
         return;
     }
     if (!started || faulted)

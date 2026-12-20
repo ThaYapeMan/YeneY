@@ -256,6 +256,7 @@ struct QueueRoom::Impl {
     bool resolveObservation(Row &it, Row previousItem, const EndEvidence &end, bool cancelledCurrent,
                             const std::string &transport, const std::string &avUri, Clock::time_point now,
                             std::string &mutation);
+    void observeStream();
     void observe();
     void run();
     void shutdown();
