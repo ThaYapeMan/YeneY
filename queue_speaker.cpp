@@ -331,6 +331,48 @@ bool QueueRoom::Impl::refreshIdentity(ClockReading &clock) {
     return true;
 }
 
+struct QueueRoom::Impl::TransportReading {
+    std::map<std::string, std::string> position;
+    std::string uri, avUri, transport, reportedStatus;
+};
+
+// Use the owned URI across row renumbering and reject superseded observations (I1).
+bool QueueRoom::Impl::identifySource(const ClockReading &clock, TransportReading &reading) {
+    const auto &items = rowOwner.layout();
+    reading.position = cachedPosition;
+    const auto &mediaFields = cachedMedia;
+    if (clock.precise) lastWebsocketItem = clock.precise->item;
+    // Only this exact owned URI identifies the audible item. CurrentTrack and
+    // NumberOfTracks may renumber during our edits without a playback boundary.
+    reading.uri = reading.position.at("CurrentTrackURI");
+    if (clock.precise && !clock.precise->item.empty() && clock.precise->item.find_first_not_of("0123456789") == std::string::npos &&
+        clock.precise->item != reading.position.at("CurrentTrack") && !itemDisagreementLogged) {
+        logQueue("speaker itemId disagrees with UPnP row; owned URI wins itemId=" + clock.precise->item + " row=" + reading.position.at("CurrentTrack"));
+        itemDisagreementLogged = true;
+    }
+    if (clock.precise && clock.precise->item == reading.position.at("CurrentTrack")) {
+        const auto owned = std::find_if(items.begin(), items.end(), [&](const auto &entry) { return entry.uri == reading.uri; });
+        if (owned != items.end() && owned->item) {
+            const auto &descriptor = owned->item->descriptor();
+            if (descriptor.kind == queue_audio::PromiseKind::Exact && descriptor.promisedFrames && descriptor.rate)
+                websocketExactLengths[clock.precise->item] = double(*descriptor.promisedFrames) * 1000 / descriptor.rate;
+        }
+    }
+    reading.avUri = mediaFields.at("AVTransportURI");
+    if (cachedMediaUri) {
+        sourceAway = !reading.avUri.empty() && reading.avUri != "x-rincon-queue:" + room.uuid + "#0";
+        takeoverSource = transportSourceClass(reading.avUri);
+    }
+    if (!reading.uri.empty() && std::none_of(items.begin(), items.end(), [&](const auto &i) { return i.uri == reading.uri; }))
+        sourceAway = true;
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!commands.empty())
+            return false; // SlimProto arrived while SOAP was in flight.
+    }
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -342,42 +384,13 @@ void QueueRoom::Impl::observe() {
     consumeSpeakerEvents(clock);
     if (!pollDue(clock)) return;
     if (!refreshIdentity(clock)) return;
-    auto position = cachedPosition;
+    TransportReading reading;
     const auto &transportFields = cachedTransport;
-    const auto &mediaFields = cachedMedia;
-    if (clock.precise) lastWebsocketItem = clock.precise->item;
-    // Only this exact owned URI identifies the audible item. CurrentTrack and
-    // NumberOfTracks may renumber during our edits without a playback boundary.
-    const auto uri = position.at("CurrentTrackURI");
-    if (clock.precise && !clock.precise->item.empty() && clock.precise->item.find_first_not_of("0123456789") == std::string::npos &&
-        clock.precise->item != position.at("CurrentTrack") && !itemDisagreementLogged) {
-        logQueue("speaker itemId disagrees with UPnP row; owned URI wins itemId=" + clock.precise->item + " row=" + position.at("CurrentTrack"));
-        itemDisagreementLogged = true;
-    }
-    if (clock.precise && clock.precise->item == position.at("CurrentTrack")) {
-        const auto owned = std::find_if(items.begin(), items.end(), [&](const auto &entry) { return entry.uri == uri; });
-        if (owned != items.end() && owned->item) {
-            const auto &descriptor = owned->item->descriptor();
-            if (descriptor.kind == queue_audio::PromiseKind::Exact && descriptor.promisedFrames && descriptor.rate)
-                websocketExactLengths[clock.precise->item] = double(*descriptor.promisedFrames) * 1000 / descriptor.rate;
-        }
-    }
-    const auto avUri = mediaFields.at("AVTransportURI");
-    if (cachedMediaUri) {
-        sourceAway = !avUri.empty() && avUri != "x-rincon-queue:" + room.uuid + "#0";
-        takeoverSource = transportSourceClass(avUri);
-    }
-    if (!uri.empty() && std::none_of(items.begin(), items.end(), [&](const auto &i) { return i.uri == uri; }))
-        sourceAway = true;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (!commands.empty())
-            return; // SlimProto arrived while SOAP was in flight.
-    }
+    if (!identifySource(clock, reading)) return;
     const bool buffering = clock.precise && speakerTransitioning(clock.precise->state);
     const auto &polledTransport = transportFields.at("TransportState");
     const bool announcedPlaying = clock.precise && clock.precise->event && speakerPlaying(clock.precise->state) &&
-        clock.precise->item == position.at("CurrentTrack") && polledTransport == "TRANSITIONING";
+        clock.precise->item == reading.position.at("CurrentTrack") && polledTransport == "TRANSITIONING";
     const auto transport = buffering ? (state == "PAUSED" ? std::string("PAUSED_PLAYBACK") : std::string("PLAYING"))
                                      : announcedPlaying ? "PLAYING" : polledTransport;
     const auto reportedStatus = transportFields.at("TransportStatus");
@@ -385,29 +398,29 @@ void QueueRoom::Impl::observe() {
     if (pathReason == "remote-finite" && state == "PLAYING" && transport == "PAUSED_PLAYBACK") {
         const auto stamp = std::chrono::steady_clock::now();
         const auto pausedPosition = actions.position().response;
-        if (pausedPosition.value("TrackURI") == uri)
-            position = speakerChanges->poll(stamp,
-                {{"CurrentTrack", pausedPosition.value("Track")}, {"CurrentTrackURI", uri},
+        if (pausedPosition.value("TrackURI") == reading.uri)
+            reading.position = speakerChanges->poll(stamp,
+                {{"CurrentTrack", pausedPosition.value("Track")}, {"CurrentTrackURI", reading.uri},
                  {"RelativeTimePosition", pausedPosition.value("RelTime")}});
     }
     if (reportedStatus != transportStatus) {
         transportStatus = reportedStatus;
-        logQueue("TransportStatus=" + transportStatus + " uri=" + transportSourceLog(uri));
+        logQueue("TransportStatus=" + transportStatus + " uri=" + transportSourceLog(reading.uri));
         publish();
     }
-    auto it = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.uri == uri; });
+    auto it = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.uri == reading.uri; });
     if (sourceAway) {
         externalStop("speaker-source-change");
         return; // Neither an error nor the echo guard authorises stopping a foreign source.
     }
     if (!reportedStatus.empty() && reportedStatus != "OK")
-        throw std::runtime_error("playback-fault action=Play uri=" + uri +
+        throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
                                  " TransportStatus=" + reportedStatus);
     if (transport == "TRANSITIONING") return;
     shadow.state(transport);
     if (waitingForPlay && transport == "STOPPED" &&
         std::chrono::steady_clock::now() - playAt > std::chrono::seconds(3))
-        throw std::runtime_error("playback-fault action=Play uri=" + uri +
+        throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
                                  " TransportStatus=" + reportedStatus + " stopped-after-play");
     auto previousItem =
         std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
@@ -439,10 +452,10 @@ void QueueRoom::Impl::observe() {
             previousIndex && slot && (slot->index == *previousIndex + 1 ||
                 (repeatMode == "REPEAT_ALL" && finalItem && it == items.begin() && it->stream > current)) &&
             previousItem->frames <= (lastElapsed + 3) * previousItem->item->descriptor().rate;
-        shadow.row(uri, unsigned(it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
+        shadow.row(reading.uri, unsigned(it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
         if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
     }
-    shadow.row(uri, it == items.end() ? 0 : unsigned(it - items.begin()) + 1);
+    shadow.row(reading.uri, it == items.end() ? 0 : unsigned(it - items.begin()) + 1);
     if (checked != items.end() && !checked->item) return;
     if (checked != items.end()) {
         if (discardEvicted(size_t(checked - items.begin()))) return;
@@ -454,11 +467,11 @@ void QueueRoom::Impl::observe() {
         }
     }
     unsigned ph = 0, pm = 0, ps = 0;
-    const bool positionValid = sscanf(position.at("RelativeTimePosition").c_str(), "%u:%u:%u", &ph, &pm, &ps) == 3;
+    const bool positionValid = sscanf(reading.position.at("RelativeTimePosition").c_str(), "%u:%u:%u", &ph, &pm, &ps) == 3;
     const uint64_t reportedMs = clock.precise ? uint64_t(clock.precise->positionMs) :
         positionValid ? uint64_t(ph * 3600 + pm * 60 + ps) * 1000 : 0;
     if (!clock.precise && positionValid)
-        upnpPosition.update({uri, transport, double(reportedMs), positionMonotonic(), 0});
+        upnpPosition.update({reading.uri, transport, double(reportedMs), positionMonotonic(), 0});
     const uint64_t reportedElapsed = reportedMs / 1000;
     shadow.position(reportedElapsed, positionValid || bool(clock.precise));
     const bool rendererEcho = clock.precise && rendererSeekPosition &&
@@ -519,7 +532,7 @@ void QueueRoom::Impl::observe() {
     const auto end = endEvidence(it, previousItem, finalItem, cancelledCurrent, reportedElapsed, transport);
     if (!reportStop(end, previousItem, finalItem, transport)) return;
     std::string mutation;
-    if (!resolveObservation(it, previousItem, end, cancelledCurrent, transport, avUri, clock.now, mutation)) return;
+    if (!resolveObservation(it, previousItem, end, cancelledCurrent, transport, reading.avUri, clock.now, mutation)) return;
     const bool naturalEnd = end.naturalEnd;
     if (transport == "PLAYING")
         waitingForPlay = false;

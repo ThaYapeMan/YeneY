@@ -266,6 +266,8 @@ struct QueueRoom::Impl {
     bool pollDue(ClockReading &clock);
     bool readIdentity(const ClockReading &clock);
     bool refreshIdentity(ClockReading &clock);
+    struct TransportReading;
+    bool identifySource(const ClockReading &clock, TransportReading &reading);
     void observe();
     void run();
     void shutdown();
