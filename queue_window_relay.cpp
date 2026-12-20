@@ -967,14 +967,55 @@ void QueueRoom::Impl::selectWindowTarget(WindowTarget &nav, WindowPairing &pairi
     fastPoll();
 }
 
+// Classify the move and record its edit, pairing and rewind outcome (I3, I5).
+void QueueRoom::Impl::logWindowMove(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    queue_audio::PlaylistSnapshot &snapshot,
+    const queue_audio::QueueWindow::Policy &previous,
+    bool &overlap) {
+    auto &navigationToken = nav.navigationToken;
+    auto &audible = nav.audible;
+    auto &selected = nav.selected;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &wanted = plan.wanted;
+    auto &reused = pairing.reused;
+    auto &bound = pairing.bound;
+    if (!overlap) logQueue("window rebuild reason=" + std::string(snapshot.shuffle != previous.shuffle ? "reorder" : "out-of-range") + " lms_commands=0");
+    unsigned history = 0;
+    for (const auto &parent : wanted) {
+        if (parent.token == navigationToken) break;
+        ++history;
+    }
+    logQueue("window lms-nav from_index=" + std::to_string(navigationFrom) + " to_index=" +
+        std::to_string(audible->index) + " action=" + (overlap ? "slide" : "rebuild") +
+        " history=" + std::to_string(history) + " lms_commands=" +
+        std::to_string(rowOwner.appCommands(navigationToken)) + " kind=" +
+        (navigationFrom == audible->index ? (snapshot.timeMs < 500 ? "previous" : "seek") : navigationFrom + 1 == audible->index ? "next" :
+         navigationFrom == audible->index + 1 ? "previous" : "jump") +
+        " edits=" + std::to_string(queueEdits - navigationEdits));
+    if (const auto reason = rowOwner.replacementReason(navigationToken); reason)
+        logQueue("window pairing lms_index=" + std::to_string(audible->index) +
+            " decision=re-produced reason=" + *reason +
+            " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)));
+    else if (reused || bound) logQueue("window pairing lms_index=" + std::to_string(audible->index) +
+        " decision=paired lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)));
+    if (reused) logQueue("window retained target audio reused lms_commands=0");
+    if (bound) logQueue("window lazy target producer adopted lms_commands=0");
+    if (rewindEcho) requestStatus();
+    if (rewindEcho) logQueue("window pairing lms_index=" + std::to_string(audible->index) +
+        " decision=paired reason=speaker-rewind elapsed_ms=" + std::to_string(
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - selected->issued).count()) +
+        " lms_commands=0");
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
     WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
     auto &navigationToken = nav.navigationToken;
     auto &audible = nav.audible;
-    auto &selected = nav.selected;
-    auto &rewindEcho = nav.rewindEcho;
     queue_audio::PlaylistSnapshot snapshot;
     if (!readWindowSnapshot(nav, snapshot)) return;
     queue_audio::QueueWindow::Policy previous;
@@ -988,8 +1029,6 @@ void QueueRoom::Impl::reconcileWindow() {
     if (!tryWindowSeek(nav, plan, snapshot)) return;
     if (lmsNavigation) exactPosition.supersede();
     WindowPairing pairing;
-    auto &reused = pairing.reused;
-    auto &bound = pairing.bound;
     auto &deferredUpcoming = pairing.deferredUpcoming;
     const auto reportRejection = [&]() noexcept {
         reportPairingRejection(nav, pairing);
@@ -1016,32 +1055,7 @@ void QueueRoom::Impl::reconcileWindow() {
     rowOwner.commitLayout(std::move(reordered));
     if (lmsNavigation) {
         selectWindowTarget(nav, pairing);
-        if (!overlap) logQueue("window rebuild reason=" + std::string(snapshot.shuffle != previous.shuffle ? "reorder" : "out-of-range") + " lms_commands=0");
-        unsigned history = 0;
-        for (const auto &parent : wanted) {
-            if (parent.token == navigationToken) break;
-            ++history;
-        }
-        logQueue("window lms-nav from_index=" + std::to_string(navigationFrom) + " to_index=" +
-            std::to_string(audible->index) + " action=" + (overlap ? "slide" : "rebuild") +
-            " history=" + std::to_string(history) + " lms_commands=" +
-            std::to_string(rowOwner.appCommands(navigationToken)) + " kind=" +
-            (navigationFrom == audible->index ? (snapshot.timeMs < 500 ? "previous" : "seek") : navigationFrom + 1 == audible->index ? "next" :
-             navigationFrom == audible->index + 1 ? "previous" : "jump") +
-            " edits=" + std::to_string(queueEdits - navigationEdits));
-        if (const auto reason = rowOwner.replacementReason(navigationToken); reason)
-            logQueue("window pairing lms_index=" + std::to_string(audible->index) +
-                " decision=re-produced reason=" + *reason +
-                " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)));
-        else if (reused || bound) logQueue("window pairing lms_index=" + std::to_string(audible->index) +
-            " decision=paired lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)));
-        if (reused) logQueue("window retained target audio reused lms_commands=0");
-        if (bound) logQueue("window lazy target producer adopted lms_commands=0");
-        if (rewindEcho) requestStatus();
-        if (rewindEcho) logQueue("window pairing lms_index=" + std::to_string(audible->index) +
-            " decision=paired reason=speaker-rewind elapsed_ms=" + std::to_string(
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - selected->issued).count()) +
-            " lms_commands=0");
+        logWindowMove(nav, plan, pairing, snapshot, previous, overlap);
         rowOwner.clearReplacement(navigationToken);
         rowOwner.retireSelection(audible->index);
         lmsNavigation = navigationSelecting = false;
