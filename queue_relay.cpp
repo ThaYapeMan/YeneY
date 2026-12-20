@@ -568,6 +568,32 @@ bool QueueRoom::Impl::producerReady(const queue_audio::QueueRecord &record, uint
     return true;
 }
 
+// Exclude stale producers and duplicates before allowing publication (I1, I3).
+bool QueueRoom::Impl::producerCurrent(const queue_audio::QueueRecord &record, uint64_t owner) {
+    const auto &items = rowOwner.layout();
+    if (!record.parent) {
+        std::lock_guard<std::mutex> lock(sourceMutex);
+        const auto token = rowOwner.sourceToken(owner);
+        if (token) {
+            if (rowOwner.predatesAppSelection(*token, owner))
+                return false; // Our selection cancels decode-ahead; only its paired producer may bind.
+        }
+        if (token && !window.find(*token)) {
+            queue.releaseParent(owner);
+            return false; // An LMS edit removed this producer before publication.
+        }
+    }
+    if (std::any_of(items.begin(), items.end(),
+                    [&](const auto &i) { return i.stream == record.source.occurrence || i.owner == record.source.occurrence; }))
+        return false;
+    if (lmsNavigation && owner < rowOwner.navigationFirst())
+        return false; // A superseded producer cannot enlarge the controller's navigation window.
+    if (record.source.rate > queue.maxSampleRate())
+        throw TrackFault("queue-rate-unsupported rate=" + std::to_string(record.source.rate) +
+                                 " cap=" + std::to_string(queue.maxSampleRate()));
+    return true;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -577,26 +603,7 @@ void QueueRoom::Impl::append() {
     for (const auto &record : queue.snapshot()) {
         const auto owner = record.parent ? record.parent : record.source.occurrence;
         if (!producerReady(record, owner)) continue;
-        if (!record.parent) {
-            std::lock_guard<std::mutex> lock(sourceMutex);
-            const auto token = rowOwner.sourceToken(owner);
-            if (token) {
-                if (rowOwner.predatesAppSelection(*token, owner))
-                    continue; // Our selection cancels decode-ahead; only its paired producer may bind.
-            }
-            if (token && !window.find(*token)) {
-                queue.releaseParent(owner);
-                continue; // An LMS edit removed this producer before publication.
-            }
-        }
-        if (std::any_of(items.begin(), items.end(),
-                        [&](const auto &i) { return i.stream == record.source.occurrence || i.owner == record.source.occurrence; }))
-            continue;
-        if (lmsNavigation && owner < rowOwner.navigationFirst())
-            continue; // A superseded producer cannot enlarge the controller's navigation window.
-        if (record.source.rate > queue.maxSampleRate())
-            throw TrackFault("queue-rate-unsupported rate=" + std::to_string(record.source.rate) +
-                                     " cap=" + std::to_string(queue.maxSampleRate()));
+        if (!producerCurrent(record, owner)) continue;
         std::optional<uint64_t> length;
         try {
             length = record.item->contentLength();
