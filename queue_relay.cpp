@@ -673,6 +673,35 @@ bool QueueRoom::Impl::useRetainedRow(
     return false;
 }
 
+// Publish the reason for reuse or reproduction before retiring the selection (I1, I3).
+void QueueRoom::Impl::reportLazyBinding(
+    const queue_audio::QueueRecord &record,
+    Row entry,
+    const std::optional<uint64_t> &token,
+    unsigned index,
+    bool speakerSelection) {
+    const auto &items = rowOwner.layout();
+    {
+        const auto reason = rowOwner.replacementReason(*token);
+        if (reason) {
+            const auto commands = std::to_string(rowOwner.appCommands(*token));
+            if (*reason != "evicted")
+                logQueue("window target re-produced lms_index=" + std::to_string(index) +
+                    " origin_ms=" + std::to_string(record.originMs) + " lms_commands=" + commands + " reason=" + *reason);
+            logWindowRejection(index, unsigned(entry - items.begin()) + 1, *token,
+                               *entry, rowOwner.rejectedRow(*token), *reason, speakerSelection, false);
+            logQueue("window pairing lms_index=" + std::to_string(index) +
+                " decision=re-produced reason=" + *reason + " lms_commands=" + commands);
+            rowOwner.clearReplacement(*token);
+        } else if (speakerSelection) logQueue("window pairing lms_index=" + std::to_string(index) +
+            " decision=paired lms_commands=1");
+    }
+    logQueue("lazy bound lms_index=" + std::to_string(index) +
+        " lms_commands=" + std::to_string(rowOwner.appCommands(*token)));
+    selectionPublished(index);
+    windowDirty = true;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -706,25 +735,7 @@ void QueueRoom::Impl::append() {
                         rowOwner.retireSelection(index);
                         continue;
                     }
-                    {
-                        const auto reason = rowOwner.replacementReason(*token);
-                        if (reason) {
-                            const auto commands = std::to_string(rowOwner.appCommands(*token));
-                            if (*reason != "evicted")
-                                logQueue("window target re-produced lms_index=" + std::to_string(index) +
-                                    " origin_ms=" + std::to_string(record.originMs) + " lms_commands=" + commands + " reason=" + *reason);
-                            logWindowRejection(index, unsigned(entry - items.begin()) + 1, *token,
-                                               *entry, rowOwner.rejectedRow(*token), *reason, speakerSelection, false);
-                            logQueue("window pairing lms_index=" + std::to_string(index) +
-                                " decision=re-produced reason=" + *reason + " lms_commands=" + commands);
-                            rowOwner.clearReplacement(*token);
-                        } else if (speakerSelection) logQueue("window pairing lms_index=" + std::to_string(index) +
-                            " decision=paired lms_commands=1");
-                    }
-                    logQueue("lazy bound lms_index=" + std::to_string(index) +
-                        " lms_commands=" + std::to_string(rowOwner.appCommands(*token)));
-                    selectionPublished(index);
-                    windowDirty = true;
+                    reportLazyBinding(record, entry, token, index, speakerSelection);
                     continue;
                 }
             }

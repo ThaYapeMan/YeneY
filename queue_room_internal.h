@@ -413,6 +413,12 @@ struct QueueRoom::Impl {
         unsigned index,
         bool speakerSelection,
         std::unique_lock<std::mutex> &lock);
+    void reportLazyBinding(
+        const queue_audio::QueueRecord &record,
+        Row entry,
+        const std::optional<uint64_t> &token,
+        unsigned index,
+        bool speakerSelection);
     void observe();
     void run();
     void shutdown();
