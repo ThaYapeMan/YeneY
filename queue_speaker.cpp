@@ -688,6 +688,34 @@ bool QueueRoom::Impl::confirmLocalPause(const ClockReading &clock, const std::st
     return true;
 }
 
+// Wait for the remote clock acknowledgement before LMS saves resume time (I5).
+bool QueueRoom::Impl::confirmRemotePause(const std::optional<int64_t> &pauseTime) {
+    if (pauseTime) {
+        // The CLI uses a different connection from SlimProto. Wait for the
+        // server's read-only clock acknowledgement before it saves resumeTime.
+        // This is a state barrier, not an audio delay or a CLI seek.
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        bool acknowledged = false;
+        int64_t observedTime = -1;
+        do {
+            try {
+                auto snapshot = readPlaylist();
+                observedTime = snapshot.timeMs;
+                acknowledged = std::abs(observedTime - *pauseTime) <= 1250;
+                if (acknowledged) break;
+            } catch (const std::exception &) { break; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        } while (std::chrono::steady_clock::now() < deadline);
+        logQueue(std::string("pause position ") + (acknowledged ? "acknowledged" : "unconfirmed") +
+                 " expected_lms_ms=" + std::to_string(*pauseTime) + " observed_lms_ms=" + std::to_string(observedTime));
+    }
+    if (pauseTime) {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!commands.empty()) return false; // New LMS control wins over an app echo.
+    }
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -764,29 +792,7 @@ void QueueRoom::Impl::observe() {
     if (!reportPlayback(clock, rows, end, update)) return;
     publishPlayback(clock, seek, update);
     if (!confirmLocalPause(clock, mutation)) return;
-    if (pauseTime) {
-        // The CLI uses a different connection from SlimProto. Wait for the
-        // server's read-only clock acknowledgement before it saves resumeTime.
-        // This is a state barrier, not an audio delay or a CLI seek.
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
-        bool acknowledged = false;
-        int64_t observedTime = -1;
-        do {
-            try {
-                auto snapshot = readPlaylist();
-                observedTime = snapshot.timeMs;
-                acknowledged = std::abs(observedTime - *pauseTime) <= 1250;
-                if (acknowledged) break;
-            } catch (const std::exception &) { break; }
-            std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        } while (std::chrono::steady_clock::now() < deadline);
-        logQueue(std::string("pause position ") + (acknowledged ? "acknowledged" : "unconfirmed") +
-                 " expected_lms_ms=" + std::to_string(*pauseTime) + " observed_lms_ms=" + std::to_string(observedTime));
-    }
-    if (pauseTime) {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (!commands.empty()) return; // New LMS control wins over an app echo.
-    }
+    if (!confirmRemotePause(pauseTime)) return;
     // Clear only the successor left queued by a live repeat switch-off.
     if (naturalEnd && current == cancelledRepeat && !observationPending()) speakerCommand("stop", "speaker-stop");
     if (!mutation.empty())

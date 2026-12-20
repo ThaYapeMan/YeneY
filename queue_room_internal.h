@@ -286,6 +286,7 @@ struct QueueRoom::Impl {
     bool reportPlayback(const ClockReading &clock, const AudibleRows &rows, const EndEvidence &end, const PlaybackUpdate &update);
     void publishPlayback(const ClockReading &clock, const SeekReading &seek, const PlaybackUpdate &update);
     bool confirmLocalPause(const ClockReading &clock, const std::string &mutation);
+    bool confirmRemotePause(const std::optional<int64_t> &pauseTime);
     void observe();
     void run();
     void shutdown();
