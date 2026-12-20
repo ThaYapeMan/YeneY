@@ -642,6 +642,19 @@ bool QueueRoom::Impl::reportPlayback(const ClockReading &clock, const AudibleRow
     return true;
 }
 
+// Report clock corrections and finish handoff on confirmed playback (I5).
+void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReading &seek, const PlaybackUpdate &update) {
+    if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
+        requestStatus();
+    if (current != update.previous || state != update.old) {
+        publish();
+        logQueue("state=" + state + (state == "PLAYING" ? " audible occurrence=" : " occurrence=") +
+                 std::to_string(current));
+    }
+    if (state == "PLAYING" && handoffAt != std::chrono::steady_clock::time_point{})
+        handoffComplete();
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -716,15 +729,7 @@ void QueueRoom::Impl::observe() {
     acknowledgePlayback(rows, update);
     const auto pauseTime = remotePauseTime(rows, update, mutation);
     if (!reportPlayback(clock, rows, end, update)) return;
-    if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
-        requestStatus();
-    if (current != update.previous || state != update.old) {
-        publish();
-        logQueue("state=" + state + (state == "PLAYING" ? " audible occurrence=" : " occurrence=") +
-                 std::to_string(current));
-    }
-    if (state == "PLAYING" && handoffAt != std::chrono::steady_clock::time_point{})
-        handoffComplete();
+    publishPlayback(clock, seek, update);
     if (mutation == "pause 1" && clock.precise && clock.precise->state == "PAUSED" && pathReason == "local-source") {
         // LMS snapshots its playing clock when it handles pause. Wait for
         // the held coordinate to cross SlimProto before saving that clock.
