@@ -608,6 +608,36 @@ bool QueueRoom::Impl::readRowLength(const queue_audio::QueueRecord &record, std:
     return true;
 }
 
+// Bind the new clock to the retained URI and release the lock before publishing (I3).
+void QueueRoom::Impl::bindRetainedClock(
+    const queue_audio::QueueRecord &record,
+    Row cached,
+    const std::optional<uint64_t> &token,
+    unsigned index,
+    bool speakerSelection,
+    std::unique_lock<std::mutex> &lock) {
+    const auto &items = rowOwner.layout();
+    const bool clockChanged = cached->stream != record.source.occurrence;
+    // After LMS Previous, natural decode-ahead may revisit
+    // a retained upcoming parent. Bind its new producer
+    // clock to the existing URI instead of appending it.
+    if (lmsNavigation && *token == rowOwner.navigationToken() && speakerSelection) {
+        lmsNavigation = navigationSelecting = false;
+        navigationDeadline = {};
+        rowOwner.clearNavigationTarget();
+        logQueue("window pairing lms_index=" + std::to_string(index) +
+            " decision=paired lms_commands=1");
+    }
+    if (current == cached->stream) current = record.source.occurrence;
+    rowOwner.rebindClock(size_t(cached - items.begin()), record.source.occurrence);
+    selectionPublished(index);
+    windowDirty = true;
+    if (clockChanged) {
+        lock.unlock();
+        publish();
+    }
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -651,25 +681,7 @@ void QueueRoom::Impl::append() {
                         // audible start while the speaker still plays the same row.
                         if (current == cached->stream && !lmsNavigation && record.pairedFrom)
                             continue;
-                        const bool clockChanged = cached->stream != record.source.occurrence;
-                        // After LMS Previous, natural decode-ahead may revisit
-                        // a retained upcoming parent. Bind its new producer
-                        // clock to the existing URI instead of appending it.
-                        if (lmsNavigation && *token == rowOwner.navigationToken() && speakerSelection) {
-                            lmsNavigation = navigationSelecting = false;
-                            navigationDeadline = {};
-                            rowOwner.clearNavigationTarget();
-                            logQueue("window pairing lms_index=" + std::to_string(index) +
-                                " decision=paired lms_commands=1");
-                        }
-                        if (current == cached->stream) current = record.source.occurrence;
-                        rowOwner.rebindClock(size_t(cached - items.begin()), record.source.occurrence);
-                        selectionPublished(index);
-                        windowDirty = true;
-                        if (clockChanged) {
-                            lock.unlock();
-                            publish();
-                        }
+                        bindRetainedClock(record, cached, token, index, speakerSelection, lock);
                         continue;
                     }
                 }

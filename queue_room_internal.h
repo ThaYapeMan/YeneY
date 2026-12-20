@@ -400,6 +400,13 @@ struct QueueRoom::Impl {
     bool producerReady(const queue_audio::QueueRecord &record, uint64_t owner);
     bool producerCurrent(const queue_audio::QueueRecord &record, uint64_t owner);
     bool readRowLength(const queue_audio::QueueRecord &record, std::optional<uint64_t> &length);
+    void bindRetainedClock(
+        const queue_audio::QueueRecord &record,
+        Row cached,
+        const std::optional<uint64_t> &token,
+        unsigned index,
+        bool speakerSelection,
+        std::unique_lock<std::mutex> &lock);
     void observe();
     void run();
     void shutdown();
