@@ -911,10 +911,38 @@ bool QueueRoom::Impl::appendStillCurrent(const queue_audio::QueueRecord &record,
     return true;
 }
 
+// Send the verified ordinal and measure continuation headroom (I1, I6).
+void QueueRoom::Impl::enqueueAppend(const queue_audio::QueueRecord &record, AppendPlan &plan) {
+    const auto &items = rowOwner.layout();
+    auto &before = plan.before;
+    auto &metadata = plan.metadata;
+    auto &insertion = plan.insertion;
+    auto &didl = plan.didl;
+    try {
+        // Preserve the append precondition for a lost reply.
+        enqueue(before, insertion == items.size() ? 0 : unsigned(insertion + 1),
+                metadata.url, didl, "queue-enqueue-unconfirmed");
+    } catch (const std::exception &e) {
+        if (record.parent) logQueue("continuation insertion failed parent=" + std::to_string(record.parent) +
+                                   " reason=" + e.what());
+        throw;
+    }
+    if (record.parent) {
+        double remaining = double(record.segmentOffset) / metadata.rate;
+        const auto playing = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
+        if (playing != items.end() && (playing->stream == record.parent || playing->owner == record.parent))
+            remaining -= double(playing->segmentOffset) / metadata.rate + lastElapsed;
+        const auto margin = remaining - 10;
+        logQueue(std::string(margin < 0 ? "WARNING " : "") + "continuation inserted parent=" +
+                 std::to_string(record.parent) + " decision=" + record.continuationDecision + " prefetch_margin_s=" + std::to_string(margin));
+    }
+    logQueue("item occurrence=" + std::to_string(record.source.occurrence) +
+             " title=" + RoomStatus::quote(metadata.title));
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
-    const auto &items = rowOwner.layout();
     if (!paths.isRelay() || faulted || externalReleased || (started && sourceAway))
         return;
     for (const auto &record : queue.snapshot()) {
@@ -937,26 +965,7 @@ void QueueRoom::Impl::append() {
         if (!describeAppend(record, owner, length, plan)) continue;
         locateInsertion(record, plan);
         if (!appendStillCurrent(record, owner, plan)) return;
-        try {
-            // Preserve the append precondition for a lost reply.
-            enqueue(before, insertion == items.size() ? 0 : unsigned(insertion + 1),
-                    metadata.url, didl, "queue-enqueue-unconfirmed");
-        } catch (const std::exception &e) {
-            if (record.parent) logQueue("continuation insertion failed parent=" + std::to_string(record.parent) +
-                                       " reason=" + e.what());
-            throw;
-        }
-        if (record.parent) {
-            double remaining = double(record.segmentOffset) / metadata.rate;
-            const auto playing = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
-            if (playing != items.end() && (playing->stream == record.parent || playing->owner == record.parent))
-                remaining -= double(playing->segmentOffset) / metadata.rate + lastElapsed;
-            const auto margin = remaining - 10;
-            logQueue(std::string(margin < 0 ? "WARNING " : "") + "continuation inserted parent=" +
-                     std::to_string(record.parent) + " decision=" + record.continuationDecision + " prefetch_margin_s=" + std::to_string(margin));
-        }
-        logQueue("item occurrence=" + std::to_string(record.source.occurrence) +
-                 " title=" + RoomStatus::quote(metadata.title));
+        enqueueAppend(record, plan);
         expected.insert(expected.begin() + insertion, metadata.url);
         const auto after = coordinator.browse();
         if (after.uris != expected ||
