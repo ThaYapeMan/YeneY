@@ -439,6 +439,7 @@ struct QueueRoom::Impl {
     bool appendStillCurrent(const queue_audio::QueueRecord &record, uint64_t owner, AppendPlan &plan);
     void enqueueAppend(const queue_audio::QueueRecord &record, AppendPlan &plan);
     void confirmAppend(const queue_audio::QueueRecord &record, AppendPlan &plan);
+    void startAppendedQueue();
     void observe();
     void run();
     void shutdown();

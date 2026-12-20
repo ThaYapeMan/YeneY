@@ -964,6 +964,21 @@ void QueueRoom::Impl::confirmAppend(const queue_audio::QueueRecord &record, Appe
     publish();
 }
 
+// Select the queue once and wait for evidence of the first playing row (I1).
+void QueueRoom::Impl::startAppendedQueue() {
+    if (!started) {
+        if (!queueSelectedForAdmission) actions.selectQueue(room.uuid);
+        actions.seekTrack(1);
+        expectedState = "PLAYING";
+
+        actions.play();
+        playAt = std::chrono::steady_clock::now();
+        waitingForPlay = true;
+        fastPoll();
+        started = true;
+    }
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -985,17 +1000,7 @@ void QueueRoom::Impl::append() {
         if (!appendStillCurrent(record, owner, plan)) return;
         enqueueAppend(record, plan);
         confirmAppend(record, plan);
-        if (!started) {
-            if (!queueSelectedForAdmission) actions.selectQueue(room.uuid);
-            actions.seekTrack(1);
-            expectedState = "PLAYING";
-
-            actions.play();
-            playAt = std::chrono::steady_clock::now();
-            waitingForPlay = true;
-            fastPoll();
-            started = true;
-        }
+        startAppendedQueue();
     }
 }
 void QueueRoom::Impl::roomFault(const std::string &reason, bool member) {
