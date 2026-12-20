@@ -275,6 +275,7 @@ struct QueueRoom::Impl {
     void adoptPublishedTarget(WindowTarget &nav, WindowPairing &pairing, std::vector<Entry> &target);
     bool pairTarget(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing);
     void leaveSeekSuffix(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing);
+    void checkWindowAudio(WindowPlan &plan, WindowRows::iterator &found, bool &unavailable, bool &evicted);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

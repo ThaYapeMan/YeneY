@@ -531,6 +531,22 @@ void QueueRoom::Impl::leaveSeekSuffix(WindowTarget &nav, WindowPlan &plan, Windo
     }
 }
 
+// Recognize evicted, short and cancelled audio before planning lazy history (I1, I6).
+void QueueRoom::Impl::checkWindowAudio(WindowPlan &plan, WindowRows::iterator &found, bool &unavailable, bool &evicted) {
+    auto &entries = plan.entries;
+    if (found != entries.end() && !found->second.empty() && found->second.front().item) {
+        const auto &entry = found->second.front();
+        evicted = entry.item->evicted();
+        try {
+            unavailable = evicted || (entry.item->finished() &&
+                entry.item->descriptor().kind == queue_audio::PromiseKind::Exact &&
+                entry.item->producedFrames() < entry.frames);
+        } catch (const queue_audio::ItemCancelled &) {
+            unavailable = true;
+        }
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -581,17 +597,7 @@ void QueueRoom::Impl::reconcileWindow() {
     for (const auto &slot : window.around(audible->index)) {
         auto found = entries.find(slot.token);
         bool unavailable = false, evicted = false;
-        if (found != entries.end() && !found->second.empty() && found->second.front().item) {
-            const auto &entry = found->second.front();
-            evicted = entry.item->evicted();
-            try {
-                unavailable = evicted || (entry.item->finished() &&
-                    entry.item->descriptor().kind == queue_audio::PromiseKind::Exact &&
-                    entry.item->producedFrames() < entry.frames);
-            } catch (const queue_audio::ItemCancelled &) {
-                unavailable = true;
-            }
-        }
+        checkWindowAudio(plan, found, unavailable, evicted);
         if (slot.index != audible->index && found != entries.end() &&
             !found->second.empty() && found->second.front().item &&
             (found->second.front().originMs || unavailable)) {
