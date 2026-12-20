@@ -306,6 +306,41 @@ bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_a
     return true;
 }
 
+struct QueueRoom::Impl::WindowPairing {
+    bool reused = false, bound = false, deferredUpcoming = false;
+    bool selectedTarget = false, seekSent = false;
+    std::optional<queue_audio::QueueRowOwner::RejectedRow> rejectedCandidate;
+    std::string firstRejection;
+    std::optional<std::string> rejection;
+    unsigned rejectedOrdinal = 0;
+    std::vector<Entry> retired;
+    std::vector<std::shared_ptr<queue_audio::LazyItem>> retiredLazy;
+    bool packedMismatch = false, superseded = false;
+};
+
+// Record the first rejected pairing once, even on a failed edit (I6).
+void QueueRoom::Impl::reportPairingRejection(WindowTarget &nav, WindowPairing &pairing) noexcept {
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &speakerSelection = nav.speakerSelection;
+    auto &seekSent = pairing.seekSent;
+    auto &rejectedCandidate = pairing.rejectedCandidate;
+    auto &firstRejection = pairing.firstRejection;
+    auto &rejection = pairing.rejection;
+    auto &rejectedOrdinal = pairing.rejectedOrdinal;
+    if (!rejection || !navigationItem) return;
+    try {
+        logWindowRejection(audible->index, rejectedOrdinal, navigationToken,
+                           *navigationItem, rejectedCandidate, firstRejection.empty() ? *rejection : firstRejection,
+                           speakerSelection || rewindEcho, seekSent);
+    } catch (const std::exception &) {
+        // A diagnostic must not turn a rejected pairing into a room fault.
+    }
+    rejection.reset();
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -332,30 +367,28 @@ void QueueRoom::Impl::reconcileWindow() {
     if (!selectAudibleSlot(nav, plan, snapshot)) return;
     if (!tryWindowSeek(nav, plan, snapshot)) return;
     if (lmsNavigation) exactPosition.supersede();
-    bool reused = false, bound = false, deferredUpcoming = false;
-    bool selectedTarget = false, seekSent = false;
-    std::optional<queue_audio::QueueRowOwner::RejectedRow> rejectedCandidate;
-    std::string firstRejection;
-    std::optional<std::string> rejection;
-    unsigned rejectedOrdinal = 0;
+    WindowPairing pairing;
+    auto &reused = pairing.reused;
+    auto &bound = pairing.bound;
+    auto &deferredUpcoming = pairing.deferredUpcoming;
+    auto &selectedTarget = pairing.selectedTarget;
+    auto &seekSent = pairing.seekSent;
+    auto &rejectedCandidate = pairing.rejectedCandidate;
+    auto &firstRejection = pairing.firstRejection;
+    auto &rejection = pairing.rejection;
+    auto &rejectedOrdinal = pairing.rejectedOrdinal;
+    auto &retired = pairing.retired;
+    auto &retiredLazy = pairing.retiredLazy;
+    auto &packedMismatch = pairing.packedMismatch;
+    auto &superseded = pairing.superseded;
     const auto reportRejection = [&]() noexcept {
-        if (!rejection || !navigationItem) return;
-        try {
-            logWindowRejection(audible->index, rejectedOrdinal, navigationToken,
-                               *navigationItem, rejectedCandidate, firstRejection.empty() ? *rejection : firstRejection,
-                               speakerSelection || rewindEcho, seekSent);
-        } catch (const std::exception &) {
-            // A diagnostic must not turn a rejected pairing into a room fault.
-        }
-        rejection.reset();
+        reportPairingRejection(nav, pairing);
     };
     struct ReportOnExit {
         const decltype(reportRejection) &report;
         ~ReportOnExit() { report(); }
     } reportOnExit{reportRejection};
-    std::vector<Entry> retired;
-    std::vector<std::shared_ptr<queue_audio::LazyItem>> retiredLazy;
-    const bool packedMismatch = lmsNavigation && rowOwner.replacementReason(navigationToken) ==
+    pairing.packedMismatch = lmsNavigation && rowOwner.replacementReason(navigationToken) ==
         std::optional<std::string>("immutable-packed-mismatch");
     if (lmsNavigation) {
         auto &target = entries[navigationToken];
@@ -448,7 +481,7 @@ void QueueRoom::Impl::reconcileWindow() {
                     " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *rowOwner.replacementReason(navigationToken));
         }
     }
-    const auto superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
+    pairing.superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
     if (lmsNavigation) {
         const auto outgoing = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
             return entry.stream == current;
