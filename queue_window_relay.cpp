@@ -106,27 +106,24 @@ bool QueueRoom::Impl::windowChanged(queue_audio::PlaylistSnapshot &snapshot, que
     return true;
 }
 
-// Confirm the playlist and audible anchor, resolve a retained seek or pair a
-// target, then verify queue edits before retiring rows and publishing the move.
-void QueueRoom::Impl::reconcileWindow() {
-    const auto &items = rowOwner.layout();
-    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
-    auto &navigationToken = nav.navigationToken;
-    auto &navigationItem = nav.navigationItem;
-    queue_audio::PlaylistSnapshot snapshot;
-    if (!readWindowSnapshot(nav, snapshot)) return;
-    queue_audio::QueueWindow::Policy previous;
-    if (!windowChanged(snapshot, previous)) return;
-    using Edits = queue_audio::WindowEdits;
-    std::vector<Edits::Parent> before, wanted;
-    std::map<uint64_t, std::vector<Entry>> entries;
+struct QueueRoom::Impl::WindowPlan {
+    std::vector<queue_audio::WindowEdits::Parent> before, wanted;
+    WindowRows entries;
     uint64_t anchor = 0;
+};
+
+// Group contiguous segments by their producer tokens without speculative matching (I1).
+bool QueueRoom::Impl::collectWindowRows(WindowPlan &plan) {
+    const auto &items = rowOwner.layout();
+    auto &before = plan.before;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
     {
         std::lock_guard<std::mutex> lock(sourceMutex);
         for (const auto &entry : items) {
             const auto owner = entry.owner ? entry.owner : entry.stream;
             const auto token = rowOwner.sourceToken(owner);
-            if (!token) return; // No speculative identity matching.
+            if (!token) return false; // No speculative identity matching.
             if (before.empty() || before.back().token != *token)
                 before.push_back({*token, {}});
             before.back().uris.push_back(entry.uri);
@@ -135,6 +132,27 @@ void QueueRoom::Impl::reconcileWindow() {
             if (const auto slot = window.find(*token)) rowOwner.locate(owner, slot->index);
         }
     }
+    return true;
+}
+
+// Confirm the playlist and audible anchor, resolve a retained seek or pair a
+// target, then verify queue edits before retiring rows and publishing the move.
+void QueueRoom::Impl::reconcileWindow() {
+    const auto &items = rowOwner.layout();
+    using Edits = queue_audio::WindowEdits;
+    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    queue_audio::PlaylistSnapshot snapshot;
+    if (!readWindowSnapshot(nav, snapshot)) return;
+    queue_audio::QueueWindow::Policy previous;
+    if (!windowChanged(snapshot, previous)) return;
+    WindowPlan plan;
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
+    if (!collectWindowRows(plan)) return;
     // An app burst may select another row while the preceding fresh producer
     // is being paired. Fence edits around the row actually selected now.
     const auto navigationRow = entries.find(navigationToken);
