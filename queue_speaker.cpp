@@ -515,6 +515,21 @@ void QueueRoom::Impl::followSpeakerSeek(const AudibleRows &rows, const SeekReadi
     }
 }
 
+// Distinguish a same-row seek from normal progress and a prepared repeat (I3, I4).
+void QueueRoom::Impl::detectSpeakerSeek(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek) {
+    const auto &items = rowOwner.layout();
+    const auto playbackAdvance = lastPositionAt == std::chrono::steady_clock::time_point{} ? 0 :
+        std::chrono::duration_cast<std::chrono::seconds>(clock.now - lastPositionAt).count();
+    if ((seek.positionValid || clock.precise) && rows.it != items.end() && rows.it == rows.previousItem &&
+        (reading.transport == "PLAYING" || (clock.precise && speakerTransitioning(clock.precise->state))) && !lmsNavigation && !navigationSelecting &&
+        (clock.precise ? seek.preciseSeek : (seek.reportedElapsed < lastElapsed || seek.reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
+        // A natural repeat already has its own frame-zero LMS clock.
+        !repeatClock(size_t(rows.it - items.begin()), seek.reportedMs)) {
+        followSpeakerSeek(rows, seek);
+    }
+    if (seek.positionValid || clock.precise) lastPositionAt = clock.now;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -565,16 +580,7 @@ void QueueRoom::Impl::observe() {
     if (!inspectRow(rows)) return;
     SeekReading seek;
     if (!verifySeek(clock, reading, seek)) return;
-    const auto playbackAdvance = lastPositionAt == std::chrono::steady_clock::time_point{} ? 0 :
-        std::chrono::duration_cast<std::chrono::seconds>(clock.now - lastPositionAt).count();
-    if ((seek.positionValid || clock.precise) && rows.it != items.end() && rows.it == rows.previousItem &&
-        (reading.transport == "PLAYING" || (clock.precise && speakerTransitioning(clock.precise->state))) && !lmsNavigation && !navigationSelecting &&
-        (clock.precise ? seek.preciseSeek : (seek.reportedElapsed < lastElapsed || seek.reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
-        // A natural repeat already has its own frame-zero LMS clock.
-        !repeatClock(size_t(rows.it - items.begin()), seek.reportedMs)) {
-        followSpeakerSeek(rows, seek);
-    }
-    if (seek.positionValid || clock.precise) lastPositionAt = clock.now;
+    detectSpeakerSeek(clock, reading, rows, seek);
     // Decide the end before publishing a position for the resolved row.
     const auto end = endEvidence(rows.it, rows.previousItem, rows.finalItem, rows.cancelledCurrent, seek.reportedElapsed, reading.transport);
     if (!reportStop(end, rows.previousItem, rows.finalItem, reading.transport)) return;
