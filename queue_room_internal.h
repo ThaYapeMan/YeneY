@@ -239,6 +239,8 @@ struct QueueRoom::Impl {
     void enqueue(const upnp::QueueSnapshot &before, unsigned first, const std::string &uri,
                  const std::string &didl, const char *failure);
     void advancePrefix(upnp::QueueSnapshot &before, unsigned ordinal, const std::string &uri);
+    struct WindowTarget;
+    bool readWindowSnapshot(WindowTarget &nav, queue_audio::PlaylistSnapshot &snapshot);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

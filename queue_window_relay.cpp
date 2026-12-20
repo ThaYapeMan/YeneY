@@ -43,34 +43,52 @@ void QueueRoom::Impl::logWindowRejection(
         " origin=" + (appOrigin ? "app" : "lms") + " seek=" + (seek ? "yes" : "no"));
 }
 
-void QueueRoom::Impl::reconcileWindow() {
-    const auto &items = rowOwner.layout();
-    const auto navigationToken = rowOwner.navigationToken();
-    const auto &navigationItem = rowOwner.navigationTarget();
-    if (!started || faulted || externalReleased || sourceAway || !current || selecting) return;
-    if (lmsNavigation && !navigationItem) return;
+struct QueueRoom::Impl::WindowTarget {
+    uint64_t navigationToken;
+    const std::optional<Entry> &navigationItem;
+    std::optional<queue_audio::QueueWindow::Slot> audible{};
+    std::optional<Selection> selected{};
+    bool rewindEcho = false, speakerSelection = false;
+};
+
+// Use a fresh, uninterrupted playlist read before changing policy (I2).
+bool QueueRoom::Impl::readWindowSnapshot(WindowTarget &nav, queue_audio::PlaylistSnapshot &snapshot) {
+    auto &navigationItem = nav.navigationItem;
+    if (!started || faulted || externalReleased || sourceAway || !current || selecting) return false;
+    if (lmsNavigation && !navigationItem) return false;
     const auto now = std::chrono::steady_clock::now();
-    if (now < nextWindowPoll) return;
+    if (now < nextWindowPoll) return false;
     nextWindowPoll = now + std::chrono::milliseconds(pollMs);
-    queue_audio::PlaylistSnapshot snapshot;
     try {
         snapshot = readPlaylist();
     } catch (const std::exception &) {
         // A failed read supplies no evidence of an LMS edit. Keep the last
         // confirmed window; the next ordinary worker poll may try a new read.
         logQueue("window snapshot unavailable reason=cli-read");
-        return;
+        return false;
     }
     {
         std::lock_guard<std::mutex> lock(mutex);
         if (!commands.empty()) {
             nextWindowPoll = {};
-            return; // A controller move superseded this status read.
+            return false; // A controller move superseded this status read.
         }
     }
-    if (!acceptSnapshot(snapshot)) return;
+    if (!acceptSnapshot(snapshot)) return false;
     // Settings are independent of playlist revision and queue edits.
     ownership.requestMode(rendererMode(snapshot, navigationItem && navigationItem->originMs));
+    return true;
+}
+
+// Confirm the playlist and audible anchor, resolve a retained seek or pair a
+// target, then verify queue edits before retiring rows and publishing the move.
+void QueueRoom::Impl::reconcileWindow() {
+    const auto &items = rowOwner.layout();
+    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    queue_audio::PlaylistSnapshot snapshot;
+    if (!readWindowSnapshot(nav, snapshot)) return;
     if (!lmsNavigation) {
         // A published declaration does not mean the old audible anchor is
         // current. Let a fresh speaker poll adopt the selected row first.
