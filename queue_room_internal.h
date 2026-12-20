@@ -298,6 +298,12 @@ struct QueueRoom::Impl {
         const std::vector<uint64_t> &tokens,
         uint32_t update,
         unsigned ordinal);
+    void configureWindowEdits(
+        WindowPlan &plan,
+        queue_audio::PlaylistSnapshot &snapshot,
+        const std::string &originalUri,
+        upnp::QueueSnapshot &value,
+        queue_audio::WindowEdits::IO &io);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

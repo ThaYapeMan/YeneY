@@ -683,6 +683,43 @@ void QueueRoom::Impl::insertWindowRows(
     }
 }
 
+// Bind edit callbacks to the last verified queue snapshot (I1).
+void QueueRoom::Impl::configureWindowEdits(
+    WindowPlan &plan,
+    queue_audio::PlaylistSnapshot &snapshot,
+    const std::string &originalUri,
+    upnp::QueueSnapshot &value,
+    queue_audio::WindowEdits::IO &io) {
+    using Edits = queue_audio::WindowEdits;
+    auto &before = plan.before;
+    auto &entries = plan.entries;
+    // Keep the verified input for each edit, including the navigation fence on removal.
+    io.browse = [this, &value] {
+        value = coordinator.browse();
+        return Edits::Snapshot{value.update, value.uris};
+    };
+    io.remove = [this, &originalUri, &value](auto update, auto first, auto count) {
+        removeWindowRows(originalUri, value, update, first, count);
+    };
+    io.insert = [this, &entries, &value](auto token, auto segment, auto ordinal) {
+        const auto &entry = entries.at(token).at(segment);
+        enqueue(value, ordinal, entry.uri, entry.didl, "queue-window-enqueue-unconfirmed");
+    };
+    io.insertMany = [this, &entries, &value](const auto &tokens, auto update, auto ordinal) {
+        insertWindowRows(entries, value, tokens, update, ordinal);
+    };
+    io.log = [&snapshot, &before, this](const auto &message) {
+        std::string indices;
+        for (const auto &parent : before) {
+            const auto slot = window.find(parent.token);
+            indices += (indices.empty() ? "" : ",") + (slot ? std::to_string(slot->index) : "removed");
+        }
+        logQueue(message + " lms_indices=" + indices + " reason=" +
+                 (lmsNavigation || refreshUpcoming ? "lms-navigation" : "playlist-change") +
+                 " shuffle=" + std::to_string(snapshot.shuffle) + " repeat=" + std::to_string(snapshot.repeat));
+    };
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -736,32 +773,8 @@ void QueueRoom::Impl::reconcileWindow() {
     });
     const auto originalUri = originalAnchor == items.end() ? std::string{} : originalAnchor->uri;
     Edits::IO io;
-    // Keep the verified input for each edit, including the navigation fence on removal.
     upnp::QueueSnapshot value;
-    io.browse = [this, &value] {
-        value = coordinator.browse();
-        return Edits::Snapshot{value.update, value.uris};
-    };
-    io.remove = [this, &originalUri, &value](auto update, auto first, auto count) {
-        removeWindowRows(originalUri, value, update, first, count);
-    };
-    io.insert = [this, &entries, &value](auto token, auto segment, auto ordinal) {
-        const auto &entry = entries.at(token).at(segment);
-        enqueue(value, ordinal, entry.uri, entry.didl, "queue-window-enqueue-unconfirmed");
-    };
-    io.insertMany = [this, &entries, &value](const auto &tokens, auto update, auto ordinal) {
-        insertWindowRows(entries, value, tokens, update, ordinal);
-    };
-    io.log = [&snapshot, &before, this](const auto &message) {
-        std::string indices;
-        for (const auto &parent : before) {
-            const auto slot = window.find(parent.token);
-            indices += (indices.empty() ? "" : ",") + (slot ? std::to_string(slot->index) : "removed");
-        }
-        logQueue(message + " lms_indices=" + indices + " reason=" +
-                 (lmsNavigation || refreshUpcoming ? "lms-navigation" : "playlist-change") +
-                 " shuffle=" + std::to_string(snapshot.shuffle) + " repeat=" + std::to_string(snapshot.repeat));
-    };
+    configureWindowEdits(plan, snapshot, originalUri, value, io);
     std::vector<unsigned> partialReplacements;
     unsigned replacedOrdinal = 1;
     for (const auto &old : before) {
