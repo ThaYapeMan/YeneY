@@ -348,6 +348,7 @@ struct QueueRoom::Impl {
         queue_audio::PlaylistSnapshot &snapshot,
         const queue_audio::QueueWindow::Policy &previous,
         bool &overlap);
+    void publishWindow(WindowTarget &nav, WindowPairing &pairing, queue_audio::PlaylistSnapshot &snapshot);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

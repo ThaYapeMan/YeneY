@@ -1043,12 +1043,29 @@ void QueueRoom::Impl::finishWindowMove(
     }
 }
 
+// Publish the confirmed policy and reschedule deferred history work (I1, I2).
+void QueueRoom::Impl::publishWindow(WindowTarget &nav, WindowPairing &pairing, queue_audio::PlaylistSnapshot &snapshot) {
+    auto &audible = nav.audible;
+    auto &deferredUpcoming = pairing.deferredUpcoming;
+    rowOwner.retireAppEcho(audible->token);
+    publishedWindowIndex = audible->index;
+    playlist = std::move(snapshot);
+    publishedWindowPolicy = window.policy();
+    refreshUpcoming = deferredUpcoming;
+    windowDirty = deferredUpcoming;
+    if (deferredUpcoming) nextWindowPoll = {};
+    if (generationRebuildEdits && !deferredUpcoming) {
+        logQueue("window rebuild reason=playlist-change edits=" + std::to_string(queueEdits - *generationRebuildEdits));
+        generationRebuildEdits.reset();
+    }
+    publish();
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
     WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
     auto &navigationToken = nav.navigationToken;
-    auto &audible = nav.audible;
     queue_audio::PlaylistSnapshot snapshot;
     if (!readWindowSnapshot(nav, snapshot)) return;
     queue_audio::QueueWindow::Policy previous;
@@ -1062,7 +1079,6 @@ void QueueRoom::Impl::reconcileWindow() {
     if (!tryWindowSeek(nav, plan, snapshot)) return;
     if (lmsNavigation) exactPosition.supersede();
     WindowPairing pairing;
-    auto &deferredUpcoming = pairing.deferredUpcoming;
     const auto reportRejection = [&]() noexcept {
         reportPairingRejection(nav, pairing);
     };
@@ -1087,18 +1103,7 @@ void QueueRoom::Impl::reconcileWindow() {
     releaseAbsentRows(plan, retained);
     rowOwner.commitLayout(std::move(reordered));
     finishWindowMove(nav, plan, pairing, snapshot, previous, overlap);
-    rowOwner.retireAppEcho(audible->token);
-    publishedWindowIndex = audible->index;
-    playlist = std::move(snapshot);
-    publishedWindowPolicy = window.policy();
-    refreshUpcoming = deferredUpcoming;
-    windowDirty = deferredUpcoming;
-    if (deferredUpcoming) nextWindowPoll = {};
-    if (generationRebuildEdits && !deferredUpcoming) {
-        logQueue("window rebuild reason=playlist-change edits=" + std::to_string(queueEdits - *generationRebuildEdits));
-        generationRebuildEdits.reset();
-    }
-    publish();
+    publishWindow(nav, pairing, snapshot);
 }
 queue_audio::PlaylistSnapshot QueueRoom::Impl::readPlaylist(bool confirming) {
     auto ready = PlaylistClock::now();
