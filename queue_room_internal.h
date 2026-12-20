@@ -425,6 +425,7 @@ struct QueueRoom::Impl {
         uint64_t owner,
         const DeclaredSelection &choice,
         const std::optional<uint64_t> &length);
+    bool useExistingRow(const queue_audio::QueueRecord &record, uint64_t owner, const std::optional<uint64_t> &length);
     void observe();
     void run();
     void shutdown();

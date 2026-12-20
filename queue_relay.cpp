@@ -735,6 +735,26 @@ bool QueueRoom::Impl::useDeclaredRow(
     return false;
 }
 
+// Resolve cached or lazy ownership before appending a new row (I1, I3).
+bool QueueRoom::Impl::useExistingRow(const queue_audio::QueueRecord &record, uint64_t owner, const std::optional<uint64_t> &length) {
+    if (!record.parent) {
+        std::unique_lock<std::mutex> lock(sourceMutex);
+        const auto token = rowOwner.sourceToken(owner);
+        if (token) {
+            const auto lazy = rowOwner.lazyRow(*token);
+            const auto index = rowOwner.sourceIndex(owner).value();
+            const auto selection = rowOwner.selectionAt(index);
+            const auto speakerSelection = selection && selection->token == *token &&
+                selection->phase == Selection::Producing && rowOwner.appCommands(*token);
+            if (!lmsNavigation || owner < rowOwner.navigationFirst() || *token != rowOwner.navigationToken() || speakerSelection) {
+                if (useRetainedRow(record, token, index, speakerSelection, lock)) return true;
+            }
+            if (useDeclaredRow(record, owner, {lazy, token, index, speakerSelection}, length)) return true;
+        }
+    }
+    return false;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -747,21 +767,7 @@ void QueueRoom::Impl::append() {
         if (!producerCurrent(record, owner)) continue;
         std::optional<uint64_t> length;
         if (!readRowLength(record, length)) continue;
-        if (!record.parent) {
-            std::unique_lock<std::mutex> lock(sourceMutex);
-            const auto token = rowOwner.sourceToken(owner);
-            if (token) {
-                const auto lazy = rowOwner.lazyRow(*token);
-                const auto index = rowOwner.sourceIndex(owner).value();
-                const auto selection = rowOwner.selectionAt(index);
-                const auto speakerSelection = selection && selection->token == *token &&
-                    selection->phase == Selection::Producing && rowOwner.appCommands(*token);
-                if (!lmsNavigation || owner < rowOwner.navigationFirst() || *token != rowOwner.navigationToken() || speakerSelection) {
-                    if (useRetainedRow(record, token, index, speakerSelection, lock)) continue;
-                }
-                if (useDeclaredRow(record, owner, {lazy, token, index, speakerSelection}, length)) continue;
-            }
-        }
+        if (useExistingRow(record, owner, length)) continue;
         queue_audio::PlaylistEntry track;
         {
             std::lock_guard<std::mutex> lock(sourceMutex);
