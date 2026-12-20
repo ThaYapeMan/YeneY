@@ -594,6 +594,20 @@ bool QueueRoom::Impl::producerCurrent(const queue_audio::QueueRecord &record, ui
     return true;
 }
 
+// Wait for the immutable item if storage superseded this snapshot (I1, I6).
+bool QueueRoom::Impl::readRowLength(const queue_audio::QueueRecord &record, std::optional<uint64_t> &length) {
+    try {
+        length = record.item->contentLength();
+    } catch (const queue_audio::PublicationSuperseded &) {
+        return false; // Storage published this pending item after snapshot(); retry the new immutable item.
+    } catch (const queue_audio::ItemCancelled &) {
+        return false;
+    }
+    if (!length)
+        return false;
+    return true;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -605,15 +619,7 @@ void QueueRoom::Impl::append() {
         if (!producerReady(record, owner)) continue;
         if (!producerCurrent(record, owner)) continue;
         std::optional<uint64_t> length;
-        try {
-            length = record.item->contentLength();
-        } catch (const queue_audio::PublicationSuperseded &) {
-            continue; // Storage published this pending item after snapshot(); retry the new immutable item.
-        } catch (const queue_audio::ItemCancelled &) {
-            continue;
-        }
-        if (!length)
-            continue;
+        if (!readRowLength(record, length)) continue;
         if (!record.parent) {
             std::unique_lock<std::mutex> lock(sourceMutex);
             const auto token = rowOwner.sourceToken(owner);

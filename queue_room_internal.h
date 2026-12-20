@@ -399,6 +399,7 @@ struct QueueRoom::Impl {
     bool confirmRemotePause(const std::optional<int64_t> &pauseTime);
     bool producerReady(const queue_audio::QueueRecord &record, uint64_t owner);
     bool producerCurrent(const queue_audio::QueueRecord &record, uint64_t owner);
+    bool readRowLength(const queue_audio::QueueRecord &record, std::optional<uint64_t> &length);
     void observe();
     void run();
     void shutdown();
