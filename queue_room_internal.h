@@ -281,6 +281,7 @@ struct QueueRoom::Impl {
     bool choosePlayback(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek, const EndEvidence &end, PlaybackUpdate &update);
     void pollNearBoundary(const TransportReading &reading, const AudibleRows &rows, PlaybackUpdate &update);
     void finishBoundaryPoll(const EndEvidence &end);
+    void acknowledgePlayback(const AudibleRows &rows, PlaybackUpdate &update);
     void observe();
     void run();
     void shutdown();

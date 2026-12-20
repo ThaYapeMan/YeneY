@@ -577,6 +577,24 @@ void QueueRoom::Impl::finishBoundaryPoll(const EndEvidence &end) {
     }
 }
 
+// Bind the selection acknowledgement to the occurrence actually heard (I1).
+void QueueRoom::Impl::acknowledgePlayback(const AudibleRows &rows, PlaybackUpdate &update) {
+    update.previous = current;
+    update.old = state;
+    current = rows.it->stream;
+    {
+        std::lock_guard<std::mutex> lock(sourceMutex);
+        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
+        const auto index = rowOwner.sourceIndex(owner);
+        const auto token = rowOwner.sourceToken(owner);
+        if (index && token) rowOwner.acknowledgeObservation(*index, *token, current);
+    }
+    if (current != update.previous) windowDirty = true; // Refill lookahead on the audible boundary itself.
+    state = update.playback == yeney::PlaybackState::Playing  ? "PLAYING"
+            : update.playback == yeney::PlaybackState::Paused ? "PAUSED"
+                                                       : "STOPPED";
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -648,20 +666,7 @@ void QueueRoom::Impl::observe() {
     if (!choosePlayback(clock, reading, rows, seek, end, update)) return;
     pollNearBoundary(reading, rows, update);
     finishBoundaryPoll(end);
-    const auto previous = current;
-    const auto old = state;
-    current = rows.it->stream;
-    {
-        std::lock_guard<std::mutex> lock(sourceMutex);
-        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
-        const auto index = rowOwner.sourceIndex(owner);
-        const auto token = rowOwner.sourceToken(owner);
-        if (index && token) rowOwner.acknowledgeObservation(*index, *token, current);
-    }
-    if (current != previous) windowDirty = true; // Refill lookahead on the audible boundary itself.
-    state = update.playback == yeney::PlaybackState::Playing  ? "PLAYING"
-            : update.playback == yeney::PlaybackState::Paused ? "PAUSED"
-                                                       : "STOPPED";
+    acknowledgePlayback(rows, update);
     std::optional<int64_t> pauseTime;
     if (mutation == "pause 1" && pathReason == "remote-finite") {
         try {
@@ -698,9 +703,9 @@ void QueueRoom::Impl::observe() {
             });
         }
     }
-    if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != previous || state != old)
+    if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
         requestStatus();
-    if (current != previous || state != old) {
+    if (current != update.previous || state != update.old) {
         publish();
         logQueue("state=" + state + (state == "PLAYING" ? " audible occurrence=" : " occurrence=") +
                  std::to_string(current));
