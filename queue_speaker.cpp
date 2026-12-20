@@ -212,24 +212,19 @@ bool QueueRoom::Impl::selectPosition(ClockReading &clock) {
     return true;
 }
 
-// Check ownership, sample the clock and transport, then identify the audible
-// row. Resolve movement and end evidence before reporting playback or pause.
-void QueueRoom::Impl::observe() {
-    const auto &items = rowOwner.layout();
-    if (!canObserveQueue()) return;
-    ClockReading clock;
-    if (!selectPosition(clock)) return;
+// Reset fitted time only when the position source changes (I5).
+void QueueRoom::Impl::publishPositionSource(ClockReading &clock) {
     const std::string source = clock.selectedPosition.first ? clock.selectedPosition.first->name() : "upnp";
-    const bool positionSourceChanged = activePositionSource != source;
+    clock.positionSourceChanged = activePositionSource != source;
     const std::string reason = clock.precise ? (websocketPosition ? websocketPosition->connectionState() : "local-api-ready") : websocketPosition ? websocketPosition->failure() : "configured";
     const bool reasonChanged = activePositionReason != reason;
     activePositionReason = reason;
     const double reasonNow = positionMonotonic();
-    if (!clock.precise && websocketPosition && positionFailureLog.due(reasonNow, websocketPosition->failureCount()) && !positionSourceChanged) {
+    if (!clock.precise && websocketPosition && positionFailureLog.due(reasonNow, websocketPosition->failureCount()) && !clock.positionSourceChanged) {
         logQueue("position source=" + source + " reason=" + reason);
     }
-    if (reasonChanged && !positionSourceChanged) publish();
-    if (positionSourceChanged) {
+    if (reasonChanged && !clock.positionSourceChanged) publish();
+    if (clock.positionSourceChanged) {
         activePositionSource = source;
         activePositionPrecision = clock.selectedPosition.first ? clock.selectedPosition.first->precision() : "second";
         queue.positionClock(0, {});
@@ -237,6 +232,16 @@ void QueueRoom::Impl::observe() {
         logQueue("position source=" + source + " reason=" + reason);
         publish();
     }
+}
+
+// Check ownership, sample the clock and transport, then identify the audible
+// row. Resolve movement and end evidence before reporting playback or pause.
+void QueueRoom::Impl::observe() {
+    const auto &items = rowOwner.layout();
+    if (!canObserveQueue()) return;
+    ClockReading clock;
+    if (!selectPosition(clock)) return;
+    publishPositionSource(clock);
     bool websocketEvent = false;
     if (websocketPosition) {
         for (const auto &sample : websocketPosition->takeEvents()) {
@@ -579,7 +584,7 @@ void QueueRoom::Impl::observe() {
             });
         }
     }
-    if (positionSourceChanged || websocketEvent || preciseSeek || rendererPositionConfirmed || current != previous || state != old)
+    if (clock.positionSourceChanged || websocketEvent || preciseSeek || rendererPositionConfirmed || current != previous || state != old)
         requestStatus();
     if (current != previous || state != old) {
         publish();
