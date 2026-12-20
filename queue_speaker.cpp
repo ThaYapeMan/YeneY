@@ -403,6 +403,35 @@ bool QueueRoom::Impl::acceptTransport(const TransportReading &reading) {
     return true;
 }
 
+struct QueueRoom::Impl::AudibleRows {
+    Row it, previousItem, checked;
+    bool finalItem, cancelledCurrent, limitStop;
+};
+
+// Keep the last audible segment when a stopped queue already shows its first row (I1).
+void QueueRoom::Impl::locateAudibleRow(const TransportReading &reading, AudibleRows &rows) {
+    const auto &items = rowOwner.layout();
+    rows.previousItem =
+        std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
+    // A sub-second final continuation may start and finish between polls.
+    // Its owned stopped URI is end evidence for the already-audible parent,
+    // not a fabricated new LMS track start.
+    const bool stoppedContinuation = reading.transport == "STOPPED" && rows.it != items.end() &&
+        rows.previousItem != items.end() && rows.it == std::prev(items.end()) && rows.it->owner &&
+        rows.it->owner == (rows.previousItem->owner ? rows.previousItem->owner : rows.previousItem->stream);
+    if (stoppedContinuation && rows.it != rows.previousItem) {
+        rows.previousItem = rows.it;
+        lastElapsed = 0; // the previous segment's clock is not this segment's position
+    }
+    rows.finalItem = rows.previousItem != items.end() && rows.previousItem == std::prev(items.end());
+    rows.cancelledCurrent = false;
+    // At the limit STOPPED can already show a lazy first row. Check the
+    // final audible item so the ordinary end decision still runs.
+    rows.limitStop = rows.finalItem && reading.transport == "STOPPED" && playlist.entries.size() > window.cap() &&
+        rowOwner.sourceIndex(rows.previousItem->owner ? rows.previousItem->owner : rows.previousItem->stream) == window.cap() - 1;
+    rows.checked = rows.it != items.end() && !rows.limitStop ? rows.it : rows.previousItem;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -431,50 +460,33 @@ void QueueRoom::Impl::observe() {
         logQueue("TransportStatus=" + transportStatus + " uri=" + transportSourceLog(reading.uri));
         publish();
     }
-    auto it = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.uri == reading.uri; });
+    AudibleRows rows;
+    rows.it = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.uri == reading.uri; });
     if (!acceptTransport(reading)) return;
-    auto previousItem =
-        std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
-    // A sub-second final continuation may start and finish between polls.
-    // Its owned stopped URI is end evidence for the already-audible parent,
-    // not a fabricated new LMS track start.
-    const bool stoppedContinuation = reading.transport == "STOPPED" && it != items.end() &&
-        previousItem != items.end() && it == std::prev(items.end()) && it->owner &&
-        it->owner == (previousItem->owner ? previousItem->owner : previousItem->stream);
-    if (stoppedContinuation && it != previousItem) {
-        previousItem = it;
-        lastElapsed = 0; // the previous segment's clock is not this segment's position
-    }
-    const bool finalItem = previousItem != items.end() && previousItem == std::prev(items.end());
-    bool cancelledCurrent = false;
-    // At the limit STOPPED can already show a lazy first row. Check the
-    // final audible item so the ordinary end decision still runs.
-    const bool limitStop = finalItem && reading.transport == "STOPPED" && playlist.entries.size() > window.cap() &&
-        rowOwner.sourceIndex(previousItem->owner ? previousItem->owner : previousItem->stream) == window.cap() - 1;
-    const auto checked = it != items.end() && !limitStop ? it : previousItem;
-    if (current && it != items.end() && it->stream != current && reading.transport == "PLAYING") {
-        const auto owner = it->owner ? it->owner : it->stream;
+    locateAudibleRow(reading, rows);
+    if (current && rows.it != items.end() && rows.it->stream != current && reading.transport == "PLAYING") {
+        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
         const auto identity = rowOwner.sourceToken(owner);
         const auto slot = !identity ? std::optional<queue_audio::QueueWindow::Slot>{} : window.find(*identity);
-        const auto previousOwner = previousItem == items.end() ? 0 :
-            previousItem->owner ? previousItem->owner : previousItem->stream;
+        const auto previousOwner = rows.previousItem == items.end() ? 0 :
+            rows.previousItem->owner ? rows.previousItem->owner : rows.previousItem->stream;
         const auto previousIndex = rowOwner.sourceIndex(previousOwner);
-        const bool naturalBoundary = previousItem != items.end() && previousItem->item &&
+        const bool naturalBoundary = rows.previousItem != items.end() && rows.previousItem->item &&
             previousIndex && slot && (slot->index == *previousIndex + 1 ||
-                (repeatMode == "REPEAT_ALL" && finalItem && it == items.begin() && it->stream > current)) &&
-            previousItem->frames <= (lastElapsed + 3) * previousItem->item->descriptor().rate;
-        shadow.row(reading.uri, unsigned(it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
+                (repeatMode == "REPEAT_ALL" && rows.finalItem && rows.it == items.begin() && rows.it->stream > current)) &&
+            rows.previousItem->frames <= (lastElapsed + 3) * rows.previousItem->item->descriptor().rate;
+        shadow.row(reading.uri, unsigned(rows.it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
         if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
     }
-    shadow.row(reading.uri, it == items.end() ? 0 : unsigned(it - items.begin()) + 1);
-    if (checked != items.end() && !checked->item) return;
-    if (checked != items.end()) {
-        if (discardEvicted(size_t(checked - items.begin()))) return;
+    shadow.row(reading.uri, rows.it == items.end() ? 0 : unsigned(rows.it - items.begin()) + 1);
+    if (rows.checked != items.end() && !rows.checked->item) return;
+    if (rows.checked != items.end()) {
+        if (discardEvicted(size_t(rows.checked - items.begin()))) return;
         try {
-            (void)checked->item->contentLength();
+            (void)rows.checked->item->contentLength();
         } catch (const queue_audio::ItemCancelled &) {
-            if (discardEvicted(size_t(checked - items.begin()))) return;
-            cancelledCurrent = true;
+            if (discardEvicted(size_t(rows.checked - items.begin()))) return;
+            rows.cancelledCurrent = true;
         }
     }
     unsigned ph = 0, pm = 0, ps = 0;
@@ -509,17 +521,17 @@ void QueueRoom::Impl::observe() {
     previousPrecisePosition = clock.precise;
     const auto playbackAdvance = lastPositionAt == std::chrono::steady_clock::time_point{} ? 0 :
         std::chrono::duration_cast<std::chrono::seconds>(clock.now - lastPositionAt).count();
-    if ((positionValid || clock.precise) && it != items.end() && it == previousItem &&
+    if ((positionValid || clock.precise) && rows.it != items.end() && rows.it == rows.previousItem &&
         (reading.transport == "PLAYING" || (clock.precise && speakerTransitioning(clock.precise->state))) && !lmsNavigation && !navigationSelecting &&
         (clock.precise ? preciseSeek : (reportedElapsed < lastElapsed || reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
         // A natural repeat already has its own frame-zero LMS clock.
-        !repeatClock(size_t(it - items.begin()), reportedMs)) {
-        const auto owner = it->owner ? it->owner : it->stream;
+        !repeatClock(size_t(rows.it - items.begin()), reportedMs)) {
+        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
         const auto index = rowOwner.sourceIndex(owner);
         const auto token = rowOwner.sourceToken(owner);
         const auto records = queue.snapshot();
         const auto producer = std::find_if(records.begin(), records.end(), [&](const auto &r) {
-            return r.source.occurrence == it->stream;
+            return r.source.occurrence == rows.it->stream;
         });
         if (index && token && producer != records.end()) {
             const auto offset = producer->seekPositionMs;
@@ -527,7 +539,7 @@ void QueueRoom::Impl::observe() {
             // though its informational duration still describes the full item.
             const auto originMs = producer->estimated ? producer->sourceOriginMs : producer->originMs;
             const auto positionMs = uint64_t(originMs) +
-                it->segmentOffset * 1000 / it->item->descriptor().rate + reportedMs;
+                rows.it->segmentOffset * 1000 / rows.it->item->descriptor().rate + reportedMs;
             const bool rewind = positionMs < offset;
             logQueue("speaker-seek lms_index=" + std::to_string(*index) +
                 " position_ms=" + std::to_string(positionMs) + " lms_offset_ms=" + std::to_string(offset) +
@@ -540,10 +552,10 @@ void QueueRoom::Impl::observe() {
     }
     if (positionValid || clock.precise) lastPositionAt = clock.now;
     // Decide the end before publishing a position for the resolved row.
-    const auto end = endEvidence(it, previousItem, finalItem, cancelledCurrent, reportedElapsed, reading.transport);
-    if (!reportStop(end, previousItem, finalItem, reading.transport)) return;
+    const auto end = endEvidence(rows.it, rows.previousItem, rows.finalItem, rows.cancelledCurrent, reportedElapsed, reading.transport);
+    if (!reportStop(end, rows.previousItem, rows.finalItem, reading.transport)) return;
     std::string mutation;
-    if (!resolveObservation(it, previousItem, end, cancelledCurrent, reading.transport, reading.avUri, clock.now, mutation)) return;
+    if (!resolveObservation(rows.it, rows.previousItem, end, rows.cancelledCurrent, reading.transport, reading.avUri, clock.now, mutation)) return;
     const bool naturalEnd = end.naturalEnd;
     if (reading.transport == "PLAYING")
         waitingForPlay = false;
@@ -559,17 +571,17 @@ void QueueRoom::Impl::observe() {
                           : reading.transport == "PLAYING"           ? yeney::PlaybackState::Playing
                           : reading.transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused
                                                            : yeney::PlaybackState::Stopped;
-    if (playback == yeney::PlaybackState::Stopped && it != std::prev(items.end()))
+    if (playback == yeney::PlaybackState::Stopped && rows.it != std::prev(items.end()))
         return;
     const auto elapsedMs = reading.transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : reportedMs;
     const auto elapsed = elapsedMs / 1000;
     if (reading.transport != "STOPPED")
         lastElapsed = elapsed;
-    const auto frames = it->frames;
-    const auto rate = it->item->descriptor().rate;
+    const auto frames = rows.it->frames;
+    const auto rate = rows.it->item->descriptor().rate;
     if (reading.transport == "PLAYING" && frames <= (elapsed + 3) * rate)
         fastPoll();
-    if (it->stream != current) {
+    if (rows.it->stream != current) {
         fastPoll();
         if (current && reading.transport == "PLAYING" && queue.queueItemProduced(current)) trackFaults.clear();
     }
@@ -582,10 +594,10 @@ void QueueRoom::Impl::observe() {
     }
     const auto previous = current;
     const auto old = state;
-    current = it->stream;
+    current = rows.it->stream;
     {
         std::lock_guard<std::mutex> lock(sourceMutex);
-        const auto owner = it->owner ? it->owner : it->stream;
+        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
         const auto index = rowOwner.sourceIndex(owner);
         const auto token = rowOwner.sourceToken(owner);
         if (index && token) rowOwner.acknowledgeObservation(*index, *token, current);
@@ -598,14 +610,14 @@ void QueueRoom::Impl::observe() {
     if (mutation == "pause 1" && pathReason == "remote-finite") {
         try {
             const auto snapshot = readPlaylist();
-            const auto owner = it->owner ? it->owner : it->stream;
+            const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
             const auto before = queue.audibleElapsedMs(owner);
             if (before && snapshot.index < snapshot.entries.size() &&
-                snapshot.entries[snapshot.index].url == it->sourceUrl)
-                pauseTime = int64_t(snapshot.timeMs) + int64_t(it->segmentOffset * 1000 / rate + elapsedMs) - *before;
+                snapshot.entries[snapshot.index].url == rows.it->sourceUrl)
+                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / rate + elapsedMs) - *before;
         } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
     }
-    if (naturalEnd && limitStop) {
+    if (naturalEnd && rows.limitStop) {
         // LMS has queued another stream. STMu alone leaves it playing, so
         // send one explicit stop in place of the ordinary drained signal.
         remoteNaturalSuccessor = false;
@@ -614,7 +626,7 @@ void QueueRoom::Impl::observe() {
         return;
     }
     queue.speakerPosition(current, naturalEnd ? end.realEnd :
-                          elapsedMs * it->item->descriptor().rate / 1000, playback,
+                          elapsedMs * rows.it->item->descriptor().rate / 1000, playback,
                           std::exchange(recoveredSpeakerPosition, false));
     if (clock.precise && !naturalEnd) {
         const auto owner = queue.audibleOccurrence();

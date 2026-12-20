@@ -270,6 +270,8 @@ struct QueueRoom::Impl {
     bool identifySource(const ClockReading &clock, TransportReading &reading);
     void resolveBuffering(const ClockReading &clock, TransportReading &reading);
     bool acceptTransport(const TransportReading &reading);
+    struct AudibleRows;
+    void locateAudibleRow(const TransportReading &reading, AudibleRows &rows);
     void observe();
     void run();
     void shutdown();
