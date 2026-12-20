@@ -284,6 +284,7 @@ struct QueueRoom::Impl {
         const queue_audio::QueueWindow::Slot &slot,
         WindowRows::iterator &found,
         const WindowAvailability &availability);
+    bool planWindowRows(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

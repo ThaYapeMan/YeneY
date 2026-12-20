@@ -593,6 +593,34 @@ void QueueRoom::Impl::refreshWindowAudio(
     }
 }
 
+// Declare each missing parent in playlist order, preserving live source boundaries (I1, I2).
+bool QueueRoom::Impl::planWindowRows(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing) {
+    using Edits = queue_audio::WindowEdits;
+    auto &audible = nav.audible;
+    auto &wanted = plan.wanted;
+    auto &entries = plan.entries;
+    for (const auto &slot : window.around(audible->index)) {
+        auto found = entries.find(slot.token);
+        bool unavailable = false, evicted = false;
+        checkWindowAudio(plan, found, unavailable, evicted);
+        refreshWindowAudio(nav, plan, pairing, slot, found, {unavailable, evicted});
+        if (found == entries.end()) {
+            entries[slot.token].push_back(makeRow(slot));
+            size_t ordinal = 1;
+            for (const auto &parent : wanted) ordinal += parent.uris.size();
+            logQueue("lazy declared ordinal=" + std::to_string(ordinal) + " lms_index=" + std::to_string(slot.index) +
+                " kind=" + (remotePlaybackSource(slot.track.id, slot.track.remote, slot.track.url) ? "upper-bound" : "deferred"));
+        }
+        Edits::Parent parent{slot.token, {}};
+        for (const auto &entry : entries.at(slot.token)) parent.uris.push_back(entry.uri);
+        wanted.push_back(std::move(parent));
+    }
+    // Live/unknown duration is outside the finite window model. Preserve the
+    // established natural producer path rather than discard its audible URI.
+    if (wanted.empty()) return false;
+    return true;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -640,25 +668,7 @@ void QueueRoom::Impl::reconcileWindow() {
         std::optional<std::string>("immutable-packed-mismatch");
     if (!pairTarget(nav, plan, pairing)) return;
     leaveSeekSuffix(nav, plan, pairing);
-    for (const auto &slot : window.around(audible->index)) {
-        auto found = entries.find(slot.token);
-        bool unavailable = false, evicted = false;
-        checkWindowAudio(plan, found, unavailable, evicted);
-        refreshWindowAudio(nav, plan, pairing, slot, found, {unavailable, evicted});
-        if (found == entries.end()) {
-            entries[slot.token].push_back(makeRow(slot));
-            size_t ordinal = 1;
-            for (const auto &parent : wanted) ordinal += parent.uris.size();
-            logQueue("lazy declared ordinal=" + std::to_string(ordinal) + " lms_index=" + std::to_string(slot.index) +
-                " kind=" + (remotePlaybackSource(slot.track.id, slot.track.remote, slot.track.url) ? "upper-bound" : "deferred"));
-        }
-        Edits::Parent parent{slot.token, {}};
-        for (const auto &entry : entries.at(slot.token)) parent.uris.push_back(entry.uri);
-        wanted.push_back(std::move(parent));
-    }
-    // Live/unknown duration is outside the finite window model. Preserve the
-    // established natural producer path rather than discard its audible URI.
-    if (wanted.empty()) return;
+    if (!planWindowRows(nav, plan, pairing)) return;
     struct SpeakerMovedDuringEdit {};
     const auto originalAnchor = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
         return entry.stream == current;
