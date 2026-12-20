@@ -43,7 +43,7 @@ private:
     }
 public:
     explicit QueueWindow(unsigned cap = 500) : rowCap(cap) {
-        if (!cap || cap > 60000) throw std::invalid_argument("invalid queue row cap");
+        if (!cap || cap > 500) throw std::invalid_argument("invalid queue row cap");
     }
     unsigned cap() const { return rowCap; }
     static bool eligible(const PlaylistEntry &entry) {
@@ -78,14 +78,10 @@ public:
     std::vector<Slot> around(unsigned index) const {
         if (playlist.empty()) return {};
         if (index >= playlist.size()) throw std::out_of_range("window index");
-        if (!eligible(playlist[index].track)) return {};
+        if (index >= rowCap || !eligible(playlist[index].track)) return {};
         // A continuous source divides finite queue ownership. Inside a finite
         // playlist the complete capped prefix is independent of the playhead.
         unsigned first = 0, last = std::min<unsigned>(playlist.size(), rowCap);
-        if (index >= rowCap) {
-            first = index > historyCount ? index - historyCount : 0;
-            last = std::min<unsigned>(playlist.size(), index + upcomingCount + 1);
-        }
         for (unsigned n = first; n < index; ++n)
             if (!eligible(playlist[n].track)) first = n + 1;
         for (unsigned n = first; n < last; ++n) {

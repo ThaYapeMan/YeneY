@@ -21,9 +21,10 @@ playlist and the sound.
   to the Sonos maximum by YeneY's own converter, measured equal to SoX at its
   highest quality setting (`rate -v`): passband ripple below ±0.0002 dB and
   aliasing below −120 dBFS ([measurements](docs/designs/queue-hires-decimation.md)).
-- **Your LMS playlist in the Sonos app.** Every LMS track is its own row in the
-  Sonos queue, with title, artist, album, artwork and duration: the whole playlist,
-  up to 500 rows by default.
+- **Your LMS playlist in the Sonos app.** YeneY mirrors and plays the first
+  500 tracks, then the room stops. Each row shows title, artist, album, artwork
+  and duration. You can lower the limit. Starting or jumping beyond it stops
+  playback. Repeat is unsupported on playlists longer than the limit.
 - **The Sonos app controls LMS.** Play, pause, stop, Next, Previous, seeking and a
   tap on any row in the Sonos app all reach LMS. The speaker moves by itself and
   YeneY reports its choice to LMS.
@@ -73,7 +74,7 @@ for Sonos and LMS only.
 | | YeneY | LMS-uPnP | Music Assistant (Sonos S2) |
 |---|---|---|---|
 | Next, Previous and seeking in the Sonos app | ✔ ([known faults](#known-problems)) | ✘ not possible in this design | ~ Next and Previous; seeking is switched off |
-| The whole playlist visible in the Sonos app | ✔ row for row, up to 500 rows by default | ✘ does not use the Sonos queue | ? the speaker holds a small window of tracks; what the app shows is not verified |
+| The whole playlist visible in the Sonos app | ✔ row for row, up to 500 rows | ✘ does not use the Sonos queue | ? the speaker holds a small window of tracks; what the app shows is not verified |
 | Tap any row in the Sonos app | ✔ | ✘ | ? not verified |
 | A seek from the server keeps the track's row | ✔ | not applicable | ✘ the queue is loaded again |
 | A move from the server (Next, Previous, jump) | ✔ one command to the speaker | ~ a new address per track | ~ the queue is loaded again |
@@ -295,7 +296,7 @@ seek accuracy when you move within a track from LMS.
 | `YENEY_TIMING_PRIOR` | Use the persisted per-UDN drift prior | `1` |
 | `YENEY_TIMING_PUBLISH` | `1`: publish the LampaStream timing contract and core audio tap, only with TIMING_PROBE | off |
 | `YENEY_AUDIBLE_OFFSET_MS` | -500–500 ms acoustic calibration, added to published audible times | `0` |
-| `YENEY_QUEUE_ROWS` | 1–60000: the largest number of LMS playlist rows shown in the Sonos queue | `500` |
+| `YENEY_QUEUE_ROWS` | 1–500 tracks to mirror and play. Larger values log a warning at startup and use 500 | `500` |
 | `YENEY_POSITION_SOURCE` | `auto`: millisecond position from the speaker, whole seconds as fallback · `websocket` · `upnp`: whole seconds only | `auto` |
 
 ### LMS player icon (Material Skin)

@@ -8487,6 +8487,23 @@
       "time_judging": true
     },
     {
+      "name": "playlist-limit",
+      "target": "main",
+      "command": "YENEY_QUEUE_ROWS=2 YENEY_PLAY_MODE_CASE=limit YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 45,
+      "reason": "Verify the playlist limit with real LMS.",
+      "modes": [
+        "full"
+      ],
+      "label": "playlist-limit",
+      "time_judging": true
+    },
+    {
       "name": "play-mode-replies",
       "target": "main",
       "command": "python3 tests/play_mode_test.py",
@@ -9040,6 +9057,7 @@
       "play-mode-2",
       "play-mode-order",
       "play-mode-restore",
+      "playlist-limit",
       "play-mode-replies",
       "reach-upnp-answered-fault",
       "exact-position-t1",

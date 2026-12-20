@@ -84,8 +84,14 @@ both modes. YeneY fetches stream metadata at stream start.
 
 ## Queue mode
 
-Queue mode is the default. It shows the whole LMS playlist in the Sonos queue up to
-`YENEY_QUEUE_ROWS` rows; Next, Previous, seeking and a tap on a row in the Sonos app reach LMS.
+Queue mode is the default. Next, Previous, seeking and a tap on a row in the
+Sonos app reach LMS.
+
+YeneY mirrors and plays up to 500 tracks by default. `YENEY_QUEUE_ROWS`
+can lower this limit to 1–499. Values above 500 log one startup warning
+and use 500. A longer playlist stops after the last mirrored track. Starting
+or jumping beyond the limit stops playback. Repeat is unsupported for longer
+playlists.
 
 Settings apply on room service restart. Queue is built in; existing owner
 `Environment=YENEY_PLAYBACK_MODE=queue` overrides are redundant but harmless and

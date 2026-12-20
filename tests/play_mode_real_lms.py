@@ -56,6 +56,8 @@ def play_list(c):
 
 
 def run(c, case):
+    if case == 'limit':
+        return limited_playlist(c)
     # A mode inherited from a previous controller must survive release exactly.
     s, cli, mac, wait = (c[k] for k in ('sonos', 'cli', 'mac', 'wait'))
     # Run the repeat cases in the same isolated real server fixture.
@@ -78,3 +80,66 @@ def run(c, case):
         assert modes == ['NORMAL', 'SHUFFLE_REPEAT_ONE'], ('take and restore', modes)
         assert s.play_mode == modes[-1]
         print('PASS 6 exact mode restored', modes, flush=True)
+
+
+def limited_playlist(c):
+    """Use a two-row mirror so all boundaries run against a real LMS."""
+    s, cli, mac, wait, packets = (c[k] for k in ('sonos', 'cli', 'mac', 'wait', 'packets'))
+    s.realtime = True
+    load = 'playlistcontrol cmd:load track_id:' + ','.join(c['window_ids'][:4])
+    log = c['base'] / 'bridge.log'
+
+    def command(line):
+        return cli(line, mac)[-1]
+
+    def playing(index):
+        wait(lambda: s.transport_state == 'PLAYING' and len(c['items']()) == 2
+             and int(s.position['Track']) == index + 1 and command('playlist index ?') == str(index))
+
+    errors = []
+    for case, index in [('end', 0), ('jump', 0), ('start', 2), ('repeat', 0)]:
+        command('stop')
+        command('playlist clear')
+        time.sleep(2)
+        command('playlist repeat ' + ('2' if case == 'repeat' else '0'))
+        mark = len(log.read_text())
+        ends = len(packets('STMu'))
+        command(load + ' play_index:' + str(index))
+        if case != 'start':
+            playing(index)
+            time.sleep(2)
+        if case == 'repeat':
+            assert s.play_mode == 'NORMAL' and 'repeat unsupported reason=window' in log.read_text()[mark:]
+            continue
+        if case == 'jump':
+            command('playlist index 2')
+        if case == 'end':
+            command('time 16')
+            time.sleep(4)
+            s.prefetch_row(2)
+            time.sleep(4)
+            s.finish_row()
+            playing(1)
+            time.sleep(2)
+            command('time 16')
+            time.sleep(8)
+            s.finish_row()
+        time.sleep(4)
+        trace = log.read_text()[mark:]
+        stopped = s.transport_state == 'STOPPED' and command('mode ?') == 'stop'
+        stops = trace.count(' command=stop')
+        natural = trace.count('end decision=natural')
+        signals = len(packets('STMu')) - ends
+        print(case, s.transport_state, command('mode ?'), command('playlist index ?'), command('time ?'),
+              'stops', stops, 'natural', natural, 'STMu', signals, flush=True)
+        if case == 'end':
+            if not stopped or natural != 1 or signals + stops != 1:
+                errors.append('last mirrored row did not stop once')
+            if not stopped:
+                continue
+            command('playlist index 0')
+            playing(0)
+        elif not stopped or stops != 1 or trace.count('reason=playlist-limit') != 1 or 'end decision=fault' in trace:
+            errors.append(case + ' beyond limit did not stop cleanly')
+    assert not errors, errors
+    print('PASS playlist limit, restart, jump, start and repeat exclusion', flush=True)

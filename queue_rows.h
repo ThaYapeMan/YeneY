@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 #include <cstdlib>
+#include <cstdio>
 #include <fstream>
 #include <optional>
 #include <stdexcept>
@@ -24,10 +25,17 @@ inline unsigned queueRows(const std::string &room) {
     }
     const char *env = std::getenv("YENEY_QUEUE_ROWS");
     const auto text = env ? std::string(env) : local ? *local : global ? *global : "500";
-    if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos || text.size() > 5)
+    if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos)
         throw std::invalid_argument("invalid YENEY_QUEUE_ROWS");
-    const auto count = std::stoul(text);
-    if (!count || count > 60000) throw std::invalid_argument("invalid YENEY_QUEUE_ROWS");
-    return unsigned(count);
+    unsigned count = 0;
+    for (char digit : text) {
+        count = count * 10 + unsigned(digit - '0');
+        if (count > 500) {
+            std::printf("yeney: YENEY_QUEUE_ROWS exceeds 500, using 500\n");
+            return 500;
+        }
+    }
+    if (!count) throw std::invalid_argument("invalid YENEY_QUEUE_ROWS");
+    return count;
 }
 } // namespace bridge

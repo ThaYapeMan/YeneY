@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "queue_window.h"
+#include "queue_rows.h"
 #include "queue_window_edits.h"
 #include <cassert>
 #include <cstdio>
@@ -56,7 +57,14 @@ int main() {
     assert(window.size() == 10); // continuation does not consume a history slot
     QueueWindow capped(3); capped.reconcile(snapshot);
     assert(capped.around(0).size() == 3 && capped.around(2).size() == 3);
-    assert(capped.around(4).front().index == 2);
+    setenv("YENEY_CONFIG", "/dev/null", 1);
+    unsetenv("YENEY_QUEUE_ROWS");
+    assert(bridge::queueRows("test") == 500);
+    setenv("YENEY_QUEUE_ROWS", "1", 1);
+    assert(bridge::queueRows("test") == 1);
+    setenv("YENEY_QUEUE_ROWS", "60000", 1);
+    assert(bridge::queueRows("test") == 500);
+    assert(capped.around(4).empty());
     std::vector<Token> large(500); std::iota(large.begin(), large.end(), 1);
     assert(QueueWindow::edits(large, large, 250).empty());
     auto reversed = large; std::reverse(reversed.begin(), reversed.end());

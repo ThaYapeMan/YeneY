@@ -16,7 +16,7 @@ void roomLmsCommand(const std::string &host, const std::string &mac,
         (reason == "speaker-rewind" && validTime) ||
         ((reason == "lazy-pcm-get" || reason == "speaker-nav") && validIndex) ||
         (reason == "speaker-volume" && (validVolume || command == "mixer muting 0" || command == "mixer muting 1")) ||
-        (command == "stop" && (reason == "speaker-stop" || reason == "speaker-source-change" ||
+        (command == "stop" && (reason == "playlist-limit" || reason == "speaker-stop" || reason == "speaker-source-change" ||
                                reason == "room-fault" || reason == "group-member" || reason == "track-fault-limit")) ||
         (command == "pause 1" && reason == "speaker-pause") ||
         (command == "pause 0" && reason == "speaker-resume");

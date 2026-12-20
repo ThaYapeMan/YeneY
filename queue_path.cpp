@@ -251,7 +251,13 @@ void QueueRoom::Impl::selectPath() {
             }
             playlist = std::move(snapshot);
             window.reconcile(playlist);
-            if (playlist.index >= window.cap()) logQueue("window rebuild reason=beyond-cap");
+            // Reject a controller start here. Decode-ahead has a different
+            // boundary below because the last mirrored track is still audible.
+            if (playlist.index >= window.cap()) {
+                selecting = false;
+                speakerCommand("stop", "playlist-limit");
+                return;
+            }
             const auto selection = rowOwner.selectionAt(playlist.index);
             const auto pairing = selection && selection->phase == Selection::Producing;
             auto index = playlist.index;
@@ -259,6 +265,11 @@ void QueueRoom::Impl::selectPath() {
                 // Status still names the audible row during decode-ahead.
                 // Repeat-one and repeat-all determine the incoming producer,
                 // including the wrap before the speaker reaches the boundary.
+                if (playlist.entries.size() > window.cap() && index + 1 == window.cap()) {
+                    // Leave the successor unopened. The speaker owns the end.
+                    selecting = false;
+                    return;
+                }
                 index = playlist.successor(index);
             }
             if (navigationSelecting && pairing && playlist.mode != "stop" &&
@@ -382,7 +393,8 @@ void QueueRoom::Impl::selectPath() {
         relayEvents(selectedLocal);
     }
     bool continues = false;
-    if (selectedIndex >= 0 && size_t(selectedIndex + 1) < playlist.entries.size()) {
+    if (selectedIndex >= 0 && unsigned(selectedIndex + 1) < window.cap() &&
+        size_t(selectedIndex + 1) < playlist.entries.size()) {
         const auto &next = playlist.entries[size_t(selectedIndex + 1)];
         continues = (!remotePlaybackSource(next.id, next.remote, next.url) || next.finiteRemote()) == selectedLocal;
     }

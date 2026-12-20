@@ -16,8 +16,13 @@ fault disables batching for the room and logs one fallback; uncertain transport
 failures do not retry and duplicate rows.
 
 Build once per playlist generation; a generation change may release/rebuild
-and logs its edit count. Beyond-cap starts use the previous window path and log
-`window rebuild reason=beyond-cap`. More sophisticated changes are deferred.
+and logs its edit count.
+
+YeneY mirrors and plays up to 500 tracks by default. `YENEY_QUEUE_ROWS`
+can lower this limit to 1–499. Values above 500 log one startup warning
+and use 500. A longer playlist stops after the last mirrored track. Starting
+or jumping beyond the limit stops playback. Repeat is unsupported for longer
+playlists.
 
 LMS Next, Previous, jumps and repeat-wrap select an existing row with TRACK_NR,
 then Play only if needed. App selections pass through the existing index-keyed
@@ -45,8 +50,7 @@ cannot attach to the retained WAV. Each replacement is fenced and logs
 `window replace ordinal=N reason=seek-partial edits=2`. A suffix URI cannot be
 rebound to a full frame-zero resource. History uses a distinct deferred
 frame-zero route, preserving B1/B2/F3's command, PCM and single-switch checks.
-Round 2's sparse full-length resources remove this exception and define cap
-policy. Playlist diffs and SaveQueue changes remain later work.
+Round 2's sparse full-length resources remove this exception. Playlist diffs and SaveQueue changes remain later work.
 
 ## Acceptance and measurements
 

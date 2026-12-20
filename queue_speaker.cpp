@@ -367,7 +367,11 @@ void QueueRoom::Impl::observe() {
     }
     const bool finalItem = previousItem != items.end() && previousItem == std::prev(items.end());
     bool cancelledCurrent = false;
-    const auto checked = it != items.end() ? it : previousItem;
+    // At the limit STOPPED can already show a lazy first row. Check the
+    // final audible item so the ordinary end decision still runs.
+    const bool limitStop = finalItem && transport == "STOPPED" && playlist.entries.size() > window.cap() &&
+        rowOwner.sourceIndex(previousItem->owner ? previousItem->owner : previousItem->stream) == window.cap() - 1;
+    const auto checked = it != items.end() && !limitStop ? it : previousItem;
     if (current && it != items.end() && it->stream != current && transport == "PLAYING") {
         const auto owner = it->owner ? it->owner : it->stream;
         const auto identity = rowOwner.sourceToken(owner);
@@ -520,6 +524,14 @@ void QueueRoom::Impl::observe() {
                 snapshot.entries[snapshot.index].url == it->sourceUrl)
                 pauseTime = int64_t(snapshot.timeMs) + int64_t(it->segmentOffset * 1000 / rate + elapsedMs) - *before;
         } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
+    }
+    if (naturalEnd && limitStop) {
+        // LMS has queued another stream. STMu alone leaves it playing, so
+        // send one explicit stop in place of the ordinary drained signal.
+        remoteNaturalSuccessor = false;
+        publish();
+        if (!pending()) speakerCommand("stop", "playlist-limit");
+        return;
     }
     queue.speakerPosition(current, naturalEnd ? end.realEnd :
                           elapsedMs * it->item->descriptor().rate / 1000, playback,

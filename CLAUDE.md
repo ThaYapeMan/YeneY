@@ -103,8 +103,13 @@ LMS index i-1, up to `YENEY_QUEUE_ROWS` (default 500). Configuration precedence
 is environment, `room.<name>.YENEY_QUEUE_ROWS`, global `YENEY_QUEUE_ROWS`, default.
 Every occurrence has a stable token and a lazy deferred full-length route.
 DIDL uses LMS metadata and duration; size and sampleFrequency are omitted until
-production. Continuous sources keep the stream path. Beyond the cap the legacy
-window path remains and logs `window rebuild reason=beyond-cap`.
+production. Continuous sources keep the stream path.
+
+YeneY mirrors and plays up to 500 tracks by default. `YENEY_QUEUE_ROWS`
+can lower this limit to 1–499. Values above 500 log one startup warning
+and use 500. A longer playlist stops after the last mirrored track. Starting
+or jumping beyond the limit stops playback. Repeat is unsupported for longer
+playlists.
 
 Build the mirror once per playlist generation. Enqueue the current item and
 start playback before adding the rest in batches of at most 16 using
