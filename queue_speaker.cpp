@@ -385,6 +385,24 @@ void QueueRoom::Impl::resolveBuffering(const ClockReading &clock, TransportReadi
     reading.reportedStatus = transportFields.at("TransportStatus");
 }
 
+// Release foreign transport before deciding whether a failed Play is a fault (I6).
+bool QueueRoom::Impl::acceptTransport(const TransportReading &reading) {
+    if (sourceAway) {
+        externalStop("speaker-source-change");
+        return false; // Neither an error nor the echo guard authorises stopping a foreign source.
+    }
+    if (!reading.reportedStatus.empty() && reading.reportedStatus != "OK")
+        throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
+                                 " TransportStatus=" + reading.reportedStatus);
+    if (reading.transport == "TRANSITIONING") return false;
+    shadow.state(reading.transport);
+    if (waitingForPlay && reading.transport == "STOPPED" &&
+        std::chrono::steady_clock::now() - playAt > std::chrono::seconds(3))
+        throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
+                                 " TransportStatus=" + reading.reportedStatus + " stopped-after-play");
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -414,19 +432,7 @@ void QueueRoom::Impl::observe() {
         publish();
     }
     auto it = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.uri == reading.uri; });
-    if (sourceAway) {
-        externalStop("speaker-source-change");
-        return; // Neither an error nor the echo guard authorises stopping a foreign source.
-    }
-    if (!reading.reportedStatus.empty() && reading.reportedStatus != "OK")
-        throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
-                                 " TransportStatus=" + reading.reportedStatus);
-    if (reading.transport == "TRANSITIONING") return;
-    shadow.state(reading.transport);
-    if (waitingForPlay && reading.transport == "STOPPED" &&
-        std::chrono::steady_clock::now() - playAt > std::chrono::seconds(3))
-        throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
-                                 " TransportStatus=" + reading.reportedStatus + " stopped-after-play");
+    if (!acceptTransport(reading)) return;
     auto previousItem =
         std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
     // A sub-second final continuation may start and finish between polls.

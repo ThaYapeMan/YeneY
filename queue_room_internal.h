@@ -269,6 +269,7 @@ struct QueueRoom::Impl {
     struct TransportReading;
     bool identifySource(const ClockReading &clock, TransportReading &reading);
     void resolveBuffering(const ClockReading &clock, TransportReading &reading);
+    bool acceptTransport(const TransportReading &reading);
     void observe();
     void run();
     void shutdown();
