@@ -264,6 +264,7 @@ struct QueueRoom::Impl {
     void publishPositionSource(ClockReading &clock);
     void consumeSpeakerEvents(ClockReading &clock);
     bool pollDue(ClockReading &clock);
+    bool readIdentity(const ClockReading &clock);
     void observe();
     void run();
     void shutdown();

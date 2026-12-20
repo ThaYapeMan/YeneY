@@ -281,6 +281,39 @@ bool QueueRoom::Impl::pollDue(ClockReading &clock) {
     return true;
 }
 
+// Cache position, transport and media from one uninterrupted read (I1).
+bool QueueRoom::Impl::readIdentity(const ClockReading &clock) {
+    const bool observed = coordinator.read([&] {
+        nextIdentityPoll = clock.now + std::chrono::seconds(1);
+        const auto positionStarted = std::chrono::steady_clock::now();
+        const auto p = actions.position().response;
+        auto position = speakerChanges->poll(positionStarted,
+            {{"CurrentTrack", p.value("Track")}, {"CurrentTrackURI", p.value("TrackURI")},
+             {"RelativeTimePosition", p.value("RelTime")}});
+        if (observationPending()) return false;
+        const auto transportStarted = std::chrono::steady_clock::now();
+        const auto transportRevision = speaker->transportRevision();
+        const auto info = coordinator.transport("GetTransportInfo", {{"InstanceID", "0"}}).response;
+        speaker->observeTransportPoll(transportRevision, info);
+        const auto transportFields = speakerChanges->poll(transportStarted,
+            {{"TransportState", info.value("CurrentTransportState")},
+             {"TransportStatus", info.value("CurrentTransportStatus")}});
+        if (observationPending()) return false;
+        const auto mediaStarted = std::chrono::steady_clock::now();
+        const auto media = coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response;
+        const auto mediaFields = speakerChanges->poll(mediaStarted,
+            {{"NumberOfTracks", media.value("NrTracks")}, {"AVTransportURI", media.value("CurrentURI")}});
+        cachedPositionAt = positionStarted; // Preserve the age of this SOAP sample across precise clock updates.
+        cachedPosition = std::move(position);
+        cachedTransport = transportFields;
+        cachedMedia = mediaFields;
+        cachedMediaUri = media.child("CurrentURI");
+        return true;
+    });
+    if (!observed) return false;
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -295,34 +328,7 @@ void QueueRoom::Impl::observe() {
         clock.precise->item != lastWebsocketItem ||
         (clock.precise && previousPrecisePosition && clock.precise->state != previousPrecisePosition->state);
     if (identityPoll) {
-    const bool observed = coordinator.read([&] {
-    nextIdentityPoll = clock.now + std::chrono::seconds(1);
-    const auto positionStarted = std::chrono::steady_clock::now();
-    const auto p = actions.position().response;
-    auto position = speakerChanges->poll(positionStarted,
-        {{"CurrentTrack", p.value("Track")}, {"CurrentTrackURI", p.value("TrackURI")},
-         {"RelativeTimePosition", p.value("RelTime")}});
-    if (observationPending()) return false;
-    const auto transportStarted = std::chrono::steady_clock::now();
-    const auto transportRevision = speaker->transportRevision();
-    const auto info = coordinator.transport("GetTransportInfo", {{"InstanceID", "0"}}).response;
-    speaker->observeTransportPoll(transportRevision, info);
-    const auto transportFields = speakerChanges->poll(transportStarted,
-        {{"TransportState", info.value("CurrentTransportState")},
-         {"TransportStatus", info.value("CurrentTransportStatus")}});
-    if (observationPending()) return false;
-    const auto mediaStarted = std::chrono::steady_clock::now();
-    const auto media = coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response;
-    const auto mediaFields = speakerChanges->poll(mediaStarted,
-        {{"NumberOfTracks", media.value("NrTracks")}, {"AVTransportURI", media.value("CurrentURI")}});
-    cachedPositionAt = positionStarted; // Preserve the age of this SOAP sample across precise clock updates.
-    cachedPosition = std::move(position);
-    cachedTransport = transportFields;
-    cachedMedia = mediaFields;
-    cachedMediaUri = media.child("CurrentURI");
-    return true;
-    });
-    if (!observed) return;
+    if (!readIdentity(clock)) return;
     clock.now = std::chrono::steady_clock::now();
     if (clock.precise) {
         // The serialized identity requests can span a buffering release.
