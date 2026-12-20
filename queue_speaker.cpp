@@ -234,15 +234,9 @@ void QueueRoom::Impl::publishPositionSource(ClockReading &clock) {
     }
 }
 
-// Check ownership, sample the clock and transport, then identify the audible
-// row. Resolve movement and end evidence before reporting playback or pause.
-void QueueRoom::Impl::observe() {
-    const auto &items = rowOwner.layout();
-    if (!canObserveQueue()) return;
-    ClockReading clock;
-    if (!selectPosition(clock)) return;
-    publishPositionSource(clock);
-    bool websocketEvent = false;
+// Publish changed diagnostics and remember which speaker events need a poll.
+void QueueRoom::Impl::consumeSpeakerEvents(ClockReading &clock) {
+    clock.websocketEvent = false;
     if (websocketPosition) {
         for (const auto &sample : websocketPosition->takeEvents()) {
             logQueue("speaker event itemId=" + sample.item + " position_ms=" + std::to_string(sample.positionMs) +
@@ -261,13 +255,24 @@ void QueueRoom::Impl::observe() {
             publish();
         }
         const auto revision = websocketPosition->revision();
-        websocketEvent = revision != websocketRevision;
+        clock.websocketEvent = revision != websocketRevision;
         websocketRevision = revision;
-        if (websocketEvent || clock.now >= nextPositionStatus) {
+        if (clock.websocketEvent || clock.now >= nextPositionStatus) {
             nextPositionStatus = clock.now + std::chrono::seconds(1);
             publish();
         }
     }
+}
+
+// Check ownership, sample the clock and transport, then identify the audible
+// row. Resolve movement and end evidence before reporting playback or pause.
+void QueueRoom::Impl::observe() {
+    const auto &items = rowOwner.layout();
+    if (!canObserveQueue()) return;
+    ClockReading clock;
+    if (!selectPosition(clock)) return;
+    publishPositionSource(clock);
+    consumeSpeakerEvents(clock);
     if (clock.waitingForPosition) {
         requestStatus();
         return;
@@ -276,7 +281,7 @@ void QueueRoom::Impl::observe() {
     // BUFFERING coordinate without reporting a pause; the core coalesces
     // requested reports at its existing 50 ms limit.
     if (clock.precise && speakerTransitioning(clock.precise->state)) requestStatus();
-    const bool event = eventDirty->exchange(false) || websocketEvent;
+    const bool event = eventDirty->exchange(false) || clock.websocketEvent;
     if (!event && clock.now < nextPoll)
         return;
     nextPoll = clock.now + std::chrono::milliseconds(clock.precise && state != "STOPPED" ? 20 : clock.now < fastUntil ? 100 : pollMs);
@@ -584,7 +589,7 @@ void QueueRoom::Impl::observe() {
             });
         }
     }
-    if (clock.positionSourceChanged || websocketEvent || preciseSeek || rendererPositionConfirmed || current != previous || state != old)
+    if (clock.positionSourceChanged || clock.websocketEvent || preciseSeek || rendererPositionConfirmed || current != previous || state != old)
         requestStatus();
     if (current != previous || state != old) {
         publish();
