@@ -818,6 +818,58 @@ void QueueRoom::Impl::checkAppendQueue(const queue_audio::QueueRecord &record, u
     }
 }
 
+// Publish the immutable item and its playlist declaration with matching duration and format (I1, I6).
+bool QueueRoom::Impl::describeAppend(
+    const queue_audio::QueueRecord &record,
+    uint64_t owner,
+    const std::optional<uint64_t> &length,
+    AppendPlan &plan) {
+    auto &track = plan.track;
+    auto &metadata = plan.metadata;
+    // Fixed legacy route namespace, not a playback epoch. Stream
+    // occurrence IDs are unique for the lifetime of this connection.
+    const auto controller = speaker->controllerUri();
+    try {
+        metadata.url = controller + route.publish(room.name, 1, 1, record.item);
+    } catch (const queue_audio::ItemCancelled &) {
+        return false;
+    }
+    metadata.session = session;
+    metadata.title = track.title;
+    metadata.artist = track.artist;
+    metadata.album = track.album;
+    metadata.artwork = track.artwork(host, controller + upnp::iconUri);
+    const auto &descriptor = record.item->descriptor();
+    metadata.frames = (*length - 44) / 6;
+    metadata.rate = descriptor.rate;
+    metadata.bits = route.bitsFor(descriptor);
+    const auto rowFormat = route.formatFor(descriptor.kind, descriptor.rate);
+    metadata.size = queue_audio::rowLength(rowFormat, metadata.frames, metadata.rate, metadata.bits);
+    metadata.omitSize = route.canPack(rowFormat);
+    metadata.preciseDuration = record.estimated;
+    const auto changes = upnp::sanitizeXmlFields({{"title", &metadata.title},
+                                                  {"artist", &metadata.artist},
+                                                  {"album", &metadata.album},
+                                                  {"artwork", &metadata.artwork}});
+    if (!changes.empty())
+        logQueue("metadata sanitized mode=queue occurrence=" + std::to_string(record.source.occurrence) +
+                 " " + changes);
+    if (!record.parent && !lmsNavigation) {
+        std::optional<queue_audio::QueueWindow::Slot> slot;
+        { std::lock_guard<std::mutex> lock(sourceMutex); slot = window.find(rowOwner.sourceToken(owner).value()); }
+        if (slot) {
+            auto row = makeRow(*slot, nullptr, metadata.bits, descriptor.rate);
+            rowOwner.declaredLazyRow(slot->token).publish(record.item, record.source.occurrence);
+            metadata.url = row.uri;
+            metadata.session = session + "-" + std::to_string(slot->token);
+            if (!record.estimated && std::isfinite(slot->track.duration) && slot->track.duration > 0)
+                metadata.playlistDuration = uint64_t(slot->track.duration);
+        }
+    }
+    owned.insert(metadata.url); // include an enqueue whose reply is lost
+    return true;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -835,51 +887,11 @@ void QueueRoom::Impl::append() {
         auto &track = plan.track;
         auto &expected = plan.expected;
         auto &before = plan.before;
+        auto &metadata = plan.metadata;
         loadAppendTrack(record, plan);
         acquireAppendQueue(record);
         checkAppendQueue(record, owner, plan);
-        upnp::QueueMetadata metadata;
-        // Fixed legacy route namespace, not a playback epoch. Stream
-        // occurrence IDs are unique for the lifetime of this connection.
-        const auto controller = speaker->controllerUri();
-        try {
-            metadata.url = controller + route.publish(room.name, 1, 1, record.item);
-        } catch (const queue_audio::ItemCancelled &) {
-            continue;
-        }
-        metadata.session = session;
-        metadata.title = track.title;
-        metadata.artist = track.artist;
-        metadata.album = track.album;
-        metadata.artwork = track.artwork(host, controller + upnp::iconUri);
-        const auto &descriptor = record.item->descriptor();
-        metadata.frames = (*length - 44) / 6;
-        metadata.rate = descriptor.rate;
-        metadata.bits = route.bitsFor(descriptor);
-        const auto rowFormat = route.formatFor(descriptor.kind, descriptor.rate);
-        metadata.size = queue_audio::rowLength(rowFormat, metadata.frames, metadata.rate, metadata.bits);
-        metadata.omitSize = route.canPack(rowFormat);
-        metadata.preciseDuration = record.estimated;
-        const auto changes = upnp::sanitizeXmlFields({{"title", &metadata.title},
-                                                      {"artist", &metadata.artist},
-                                                      {"album", &metadata.album},
-                                                      {"artwork", &metadata.artwork}});
-        if (!changes.empty())
-            logQueue("metadata sanitized mode=queue occurrence=" + std::to_string(record.source.occurrence) +
-                     " " + changes);
-        if (!record.parent && !lmsNavigation) {
-            std::optional<queue_audio::QueueWindow::Slot> slot;
-            { std::lock_guard<std::mutex> lock(sourceMutex); slot = window.find(rowOwner.sourceToken(owner).value()); }
-            if (slot) {
-                auto row = makeRow(*slot, nullptr, metadata.bits, descriptor.rate);
-                rowOwner.declaredLazyRow(slot->token).publish(record.item, record.source.occurrence);
-                metadata.url = row.uri;
-                metadata.session = session + "-" + std::to_string(slot->token);
-                if (!record.estimated && std::isfinite(slot->track.duration) && slot->track.duration > 0)
-                    metadata.playlistDuration = uint64_t(slot->track.duration);
-            }
-        }
-        owned.insert(metadata.url); // include an enqueue whose reply is lost
+        if (!describeAppend(record, owner, length, plan)) continue;
         size_t insertion = items.size();
         if (record.parent) {
             auto previous = std::find_if(items.rbegin(), items.rend(), [&](const auto &i) {
