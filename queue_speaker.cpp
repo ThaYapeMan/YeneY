@@ -314,6 +314,23 @@ bool QueueRoom::Impl::readIdentity(const ClockReading &clock) {
     return true;
 }
 
+// Refresh stale identity and accept a newer clock only for the same item (I1, I5).
+bool QueueRoom::Impl::refreshIdentity(ClockReading &clock) {
+    const bool identityPoll = !clock.precise || clock.event || cachedPosition.empty() || clock.now >= nextIdentityPoll ||
+        clock.precise->item != lastWebsocketItem ||
+        (clock.precise && previousPrecisePosition && clock.precise->state != previousPrecisePosition->state);
+    if (!identityPoll) return true;
+    if (!readIdentity(clock)) return false;
+    clock.now = std::chrono::steady_clock::now();
+    if (clock.precise) {
+        // The serialized identity requests can span a buffering release.
+        // Use the newer clock only for the item whose identity was observed.
+        auto fresh = clock.selectedPosition.first->position(positionMonotonic());
+        if (fresh && !fresh->held && fresh->item == clock.precise->item) clock.precise = std::move(fresh);
+    }
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -324,19 +341,7 @@ void QueueRoom::Impl::observe() {
     publishPositionSource(clock);
     consumeSpeakerEvents(clock);
     if (!pollDue(clock)) return;
-    const bool identityPoll = !clock.precise || clock.event || cachedPosition.empty() || clock.now >= nextIdentityPoll ||
-        clock.precise->item != lastWebsocketItem ||
-        (clock.precise && previousPrecisePosition && clock.precise->state != previousPrecisePosition->state);
-    if (identityPoll) {
-    if (!readIdentity(clock)) return;
-    clock.now = std::chrono::steady_clock::now();
-    if (clock.precise) {
-        // The serialized identity requests can span a buffering release.
-        // Use the newer clock only for the item whose identity was observed.
-        auto fresh = clock.selectedPosition.first->position(positionMonotonic());
-        if (fresh && !fresh->held && fresh->item == clock.precise->item) clock.precise = std::move(fresh);
-    }
-    }
+    if (!refreshIdentity(clock)) return;
     auto position = cachedPosition;
     const auto &transportFields = cachedTransport;
     const auto &mediaFields = cachedMedia;
