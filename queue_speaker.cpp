@@ -160,29 +160,35 @@ void QueueRoom::Impl::observeStream() {
         handoffComplete();
 }
 
-// Check ownership, sample the clock and transport, then identify the audible
-// row. Resolve movement and end evidence before reporting playback or pause.
-void QueueRoom::Impl::observe() {
-    const auto &items = rowOwner.layout();
+// Observe only an owned relay after stream handoff and producer admission (I1).
+bool QueueRoom::Impl::canObserveQueue() {
     const auto live = speaker->speaker();
     if (live.coordinator != room.name && (!stoppedPlay || started || state == "PLAYING" || state == "PAUSED") && !externalReleased) {
         takeoverSource = "other-group member";
         externalStop("speaker-source-change");
-        return;
+        return false;
     }
     if (!paths.isRelay()) {
         observeStream();
-        return;
+        return false;
     }
     if (!started || faulted)
-        return;
+        return false;
     {
         std::lock_guard<std::mutex> lock(mutex);
-        if (selecting && std::chrono::steady_clock::now() < cancelledHeaderUntil) return;
+        if (selecting && std::chrono::steady_clock::now() < cancelledHeaderUntil) return false;
     }
     // Producer admission and live lazy requests take priority over routine
     // SOAP polling. Writes still retain their topology/ownership fences.
-    if (!selecting && (lmsNavigation || rowOwner.waitingForSelectionPublication())) return;
+    if (!selecting && (lmsNavigation || rowOwner.waitingForSelectionPublication())) return false;
+    return true;
+}
+
+// Check ownership, sample the clock and transport, then identify the audible
+// row. Resolve movement and end evidence before reporting playback or pause.
+void QueueRoom::Impl::observe() {
+    const auto &items = rowOwner.layout();
+    if (!canObserveQueue()) return;
     const auto pending = [this] {
         std::lock_guard<std::mutex> lock(mutex);
         return !commands.empty();

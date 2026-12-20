@@ -257,6 +257,7 @@ struct QueueRoom::Impl {
                             const std::string &transport, const std::string &avUri, Clock::time_point now,
                             std::string &mutation);
     void observeStream();
+    bool canObserveQueue();
     void observe();
     void run();
     void shutdown();
