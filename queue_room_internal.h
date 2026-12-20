@@ -305,6 +305,13 @@ struct QueueRoom::Impl {
         upnp::QueueSnapshot &value,
         queue_audio::WindowEdits::IO &io);
     std::vector<unsigned> shortenedRows(WindowPlan &plan);
+    void replaceAnchoredSegments(
+        WindowTarget &nav,
+        WindowPlan &plan,
+        WindowPairing &pairing,
+        queue_audio::WindowEdits::IO &io,
+        std::vector<queue_audio::WindowEdits::Parent>::iterator old,
+        std::vector<queue_audio::WindowEdits::Parent>::iterator target);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

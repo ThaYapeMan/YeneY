@@ -735,6 +735,59 @@ std::vector<unsigned> QueueRoom::Impl::shortenedRows(WindowPlan &plan) {
     return partialReplacements;
 }
 
+// Insert and verify each new segment before removing the old audible declaration (I1, I4).
+void QueueRoom::Impl::replaceAnchoredSegments(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    queue_audio::WindowEdits::IO &io,
+    std::vector<queue_audio::WindowEdits::Parent>::iterator old,
+    std::vector<queue_audio::WindowEdits::Parent>::iterator target) {
+    auto &navigationToken = nav.navigationToken;
+    auto &audible = nav.audible;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &before = plan.before;
+    auto &selectedTarget = pairing.selectedTarget;
+    auto &seekSent = pairing.seekSent;
+    // Restarting an incomplete current parent needs a new declaration.
+    // Insert and select it before removing the old audible URI.
+    unsigned ordinal = 1;
+    std::vector<std::string> expected;
+    for (auto it = before.begin(); it != before.end(); ++it) {
+        if (it < old) ordinal += it->uris.size();
+        expected.insert(expected.end(), it->uris.begin(), it->uris.end());
+    }
+    auto check = [&] {
+        auto value = io.browse();
+        if (value.uris != expected) throw std::runtime_error("queue window ownership changed");
+        return value;
+    };
+    auto update = check().update;
+    for (unsigned segment = 0; segment < target->uris.size(); ++segment) {
+        if (check().update != update) throw std::runtime_error("queue window revision changed");
+        io.insert(target->token, segment, ordinal + segment);
+        expected.insert(expected.begin() + ordinal - 1 + segment, target->uris[segment]);
+        const auto after = check();
+        if (after.update == update) throw std::runtime_error("queue window insertion unconfirmed");
+        update = after.update;
+    }
+    if (!rewindEcho) {
+        // The speaker's queue already includes the target, while
+        // items still describes the outgoing row at this ordinal.
+        speakerChanges->expectTrack(audible->index, navigationToken, target->uris.front(),
+            ordinal, unsigned(expected.size()), "x-rincon-queue:" + room.uuid + "#0");
+        actions.seekTrack(ordinal);
+        seekSent = true;
+    }
+    selectedTarget = true;
+    const auto latest = check();
+    io.remove(latest.update, ordinal + target->uris.size(), old->uris.size());
+    expected.erase(expected.begin() + ordinal - 1 + target->uris.size(),
+                   expected.begin() + ordinal - 1 + target->uris.size() + old->uris.size());
+    if (check().update == latest.update) throw std::runtime_error("queue window removal unconfirmed");
+    old->uris = target->uris;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -802,43 +855,7 @@ void QueueRoom::Impl::reconcileWindow() {
                 return parent.token == navigationToken;
             });
             if (old != before.end() && target != wanted.end() && old->uris != target->uris) {
-                // Restarting an incomplete current parent needs a new declaration.
-                // Insert and select it before removing the old audible URI.
-                unsigned ordinal = 1;
-                std::vector<std::string> expected;
-                for (auto it = before.begin(); it != before.end(); ++it) {
-                    if (it < old) ordinal += it->uris.size();
-                    expected.insert(expected.end(), it->uris.begin(), it->uris.end());
-                }
-                auto check = [&] {
-                    auto value = io.browse();
-                    if (value.uris != expected) throw std::runtime_error("queue window ownership changed");
-                    return value;
-                };
-                auto update = check().update;
-                for (unsigned segment = 0; segment < target->uris.size(); ++segment) {
-                    if (check().update != update) throw std::runtime_error("queue window revision changed");
-                    io.insert(target->token, segment, ordinal + segment);
-                    expected.insert(expected.begin() + ordinal - 1 + segment, target->uris[segment]);
-                    const auto after = check();
-                    if (after.update == update) throw std::runtime_error("queue window insertion unconfirmed");
-                    update = after.update;
-                }
-                if (!rewindEcho) {
-                    // The speaker's queue already includes the target, while
-                    // items still describes the outgoing row at this ordinal.
-                    speakerChanges->expectTrack(audible->index, navigationToken, target->uris.front(),
-                        ordinal, unsigned(expected.size()), "x-rincon-queue:" + room.uuid + "#0");
-                    actions.seekTrack(ordinal);
-                    seekSent = true;
-                }
-                selectedTarget = true;
-                const auto latest = check();
-                io.remove(latest.update, ordinal + target->uris.size(), old->uris.size());
-                expected.erase(expected.begin() + ordinal - 1 + target->uris.size(),
-                               expected.begin() + ordinal - 1 + target->uris.size() + old->uris.size());
-                if (check().update == latest.update) throw std::runtime_error("queue window removal unconfirmed");
-                old->uris = target->uris;
+                replaceAnchoredSegments(nav, plan, pairing, io, old, target);
             }
         }
         if (lmsNavigation) {
