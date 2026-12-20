@@ -913,6 +913,23 @@ void QueueRoom::Impl::retireWindowRows(WindowTarget &nav, WindowPairing &pairing
     }
 }
 
+// Retire absent parents before committing the confirmed segment order (I1).
+void QueueRoom::Impl::releaseAbsentRows(WindowPlan &plan, const std::set<uint64_t> &retained) {
+    auto &before = plan.before;
+    auto &entries = plan.entries;
+    for (const auto &parent : before) {
+        if (retained.count(parent.token)) continue;
+        const auto &entry = entries.at(parent.token).front();
+        if (const auto lazy = rowOwner.lazyRow(parent.token)) lazy->cancel();
+        queue.releaseParent(entry.owner ? entry.owner : entry.stream);
+        releaseWindowParent(parent.token);
+        // A cached target may have a newer LMS producer clock while serving
+        // its retained older audio. Retire both when the parent leaves.
+        if (entry.owner && entry.owner != entry.stream) queue.releaseParent(entry.stream);
+        for (const auto &uri : parent.uris) { route.retire(uri); owned.erase(uri); }
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -928,7 +945,6 @@ void QueueRoom::Impl::reconcileWindow() {
     queue_audio::QueueWindow::Policy previous;
     if (!windowChanged(snapshot, previous)) return;
     WindowPlan plan;
-    auto &before = plan.before;
     auto &wanted = plan.wanted;
     auto &entries = plan.entries;
     if (!collectWindowRows(plan)) return;
@@ -965,17 +981,7 @@ void QueueRoom::Impl::reconcileWindow() {
         retained.insert(parent.token);
         for (const auto &entry : entries.at(parent.token)) reordered.push_back(entry);
     }
-    for (const auto &parent : before) {
-        if (retained.count(parent.token)) continue;
-        const auto &entry = entries.at(parent.token).front();
-        if (const auto lazy = rowOwner.lazyRow(parent.token)) lazy->cancel();
-        queue.releaseParent(entry.owner ? entry.owner : entry.stream);
-        releaseWindowParent(parent.token);
-        // A cached target may have a newer LMS producer clock while serving
-        // its retained older audio. Retire both when the parent leaves.
-        if (entry.owner && entry.owner != entry.stream) queue.releaseParent(entry.stream);
-        for (const auto &uri : parent.uris) { route.retire(uri); owned.erase(uri); }
-    }
+    releaseAbsentRows(plan, retained);
     rowOwner.commitLayout(std::move(reordered));
     if (lmsNavigation) {
         const auto target = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
