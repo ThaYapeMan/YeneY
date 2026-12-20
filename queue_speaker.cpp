@@ -373,6 +373,18 @@ bool QueueRoom::Impl::identifySource(const ClockReading &clock, TransportReading
     return true;
 }
 
+// Resolve buffering and playing announcements against the polled state (I5).
+void QueueRoom::Impl::resolveBuffering(const ClockReading &clock, TransportReading &reading) {
+    const auto &transportFields = cachedTransport;
+    const bool buffering = clock.precise && speakerTransitioning(clock.precise->state);
+    const auto &polledTransport = transportFields.at("TransportState");
+    const bool announcedPlaying = clock.precise && clock.precise->event && speakerPlaying(clock.precise->state) &&
+        clock.precise->item == reading.position.at("CurrentTrack") && polledTransport == "TRANSITIONING";
+    reading.transport = buffering ? (state == "PAUSED" ? std::string("PAUSED_PLAYBACK") : std::string("PLAYING"))
+                                     : announcedPlaying ? "PLAYING" : polledTransport;
+    reading.reportedStatus = transportFields.at("TransportStatus");
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -385,17 +397,10 @@ void QueueRoom::Impl::observe() {
     if (!pollDue(clock)) return;
     if (!refreshIdentity(clock)) return;
     TransportReading reading;
-    const auto &transportFields = cachedTransport;
     if (!identifySource(clock, reading)) return;
-    const bool buffering = clock.precise && speakerTransitioning(clock.precise->state);
-    const auto &polledTransport = transportFields.at("TransportState");
-    const bool announcedPlaying = clock.precise && clock.precise->event && speakerPlaying(clock.precise->state) &&
-        clock.precise->item == reading.position.at("CurrentTrack") && polledTransport == "TRANSITIONING";
-    const auto transport = buffering ? (state == "PAUSED" ? std::string("PAUSED_PLAYBACK") : std::string("PLAYING"))
-                                     : announcedPlaying ? "PLAYING" : polledTransport;
-    const auto reportedStatus = transportFields.at("TransportStatus");
+    resolveBuffering(clock, reading);
     // Seek and rebuffer both pass through TRANSITIONING mid-item.
-    if (pathReason == "remote-finite" && state == "PLAYING" && transport == "PAUSED_PLAYBACK") {
+    if (pathReason == "remote-finite" && state == "PLAYING" && reading.transport == "PAUSED_PLAYBACK") {
         const auto stamp = std::chrono::steady_clock::now();
         const auto pausedPosition = actions.position().response;
         if (pausedPosition.value("TrackURI") == reading.uri)
@@ -403,8 +408,8 @@ void QueueRoom::Impl::observe() {
                 {{"CurrentTrack", pausedPosition.value("Track")}, {"CurrentTrackURI", reading.uri},
                  {"RelativeTimePosition", pausedPosition.value("RelTime")}});
     }
-    if (reportedStatus != transportStatus) {
-        transportStatus = reportedStatus;
+    if (reading.reportedStatus != transportStatus) {
+        transportStatus = reading.reportedStatus;
         logQueue("TransportStatus=" + transportStatus + " uri=" + transportSourceLog(reading.uri));
         publish();
     }
@@ -413,21 +418,21 @@ void QueueRoom::Impl::observe() {
         externalStop("speaker-source-change");
         return; // Neither an error nor the echo guard authorises stopping a foreign source.
     }
-    if (!reportedStatus.empty() && reportedStatus != "OK")
+    if (!reading.reportedStatus.empty() && reading.reportedStatus != "OK")
         throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
-                                 " TransportStatus=" + reportedStatus);
-    if (transport == "TRANSITIONING") return;
-    shadow.state(transport);
-    if (waitingForPlay && transport == "STOPPED" &&
+                                 " TransportStatus=" + reading.reportedStatus);
+    if (reading.transport == "TRANSITIONING") return;
+    shadow.state(reading.transport);
+    if (waitingForPlay && reading.transport == "STOPPED" &&
         std::chrono::steady_clock::now() - playAt > std::chrono::seconds(3))
         throw std::runtime_error("playback-fault action=Play uri=" + reading.uri +
-                                 " TransportStatus=" + reportedStatus + " stopped-after-play");
+                                 " TransportStatus=" + reading.reportedStatus + " stopped-after-play");
     auto previousItem =
         std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.stream == current; });
     // A sub-second final continuation may start and finish between polls.
     // Its owned stopped URI is end evidence for the already-audible parent,
     // not a fabricated new LMS track start.
-    const bool stoppedContinuation = transport == "STOPPED" && it != items.end() &&
+    const bool stoppedContinuation = reading.transport == "STOPPED" && it != items.end() &&
         previousItem != items.end() && it == std::prev(items.end()) && it->owner &&
         it->owner == (previousItem->owner ? previousItem->owner : previousItem->stream);
     if (stoppedContinuation && it != previousItem) {
@@ -438,10 +443,10 @@ void QueueRoom::Impl::observe() {
     bool cancelledCurrent = false;
     // At the limit STOPPED can already show a lazy first row. Check the
     // final audible item so the ordinary end decision still runs.
-    const bool limitStop = finalItem && transport == "STOPPED" && playlist.entries.size() > window.cap() &&
+    const bool limitStop = finalItem && reading.transport == "STOPPED" && playlist.entries.size() > window.cap() &&
         rowOwner.sourceIndex(previousItem->owner ? previousItem->owner : previousItem->stream) == window.cap() - 1;
     const auto checked = it != items.end() && !limitStop ? it : previousItem;
-    if (current && it != items.end() && it->stream != current && transport == "PLAYING") {
+    if (current && it != items.end() && it->stream != current && reading.transport == "PLAYING") {
         const auto owner = it->owner ? it->owner : it->stream;
         const auto identity = rowOwner.sourceToken(owner);
         const auto slot = !identity ? std::optional<queue_audio::QueueWindow::Slot>{} : window.find(*identity);
@@ -471,7 +476,7 @@ void QueueRoom::Impl::observe() {
     const uint64_t reportedMs = clock.precise ? uint64_t(clock.precise->positionMs) :
         positionValid ? uint64_t(ph * 3600 + pm * 60 + ps) * 1000 : 0;
     if (!clock.precise && positionValid)
-        upnpPosition.update({reading.uri, transport, double(reportedMs), positionMonotonic(), 0});
+        upnpPosition.update({reading.uri, reading.transport, double(reportedMs), positionMonotonic(), 0});
     const uint64_t reportedElapsed = reportedMs / 1000;
     shadow.position(reportedElapsed, positionValid || bool(clock.precise));
     const bool rendererEcho = clock.precise && rendererSeekPosition &&
@@ -499,7 +504,7 @@ void QueueRoom::Impl::observe() {
     const auto playbackAdvance = lastPositionAt == std::chrono::steady_clock::time_point{} ? 0 :
         std::chrono::duration_cast<std::chrono::seconds>(clock.now - lastPositionAt).count();
     if ((positionValid || clock.precise) && it != items.end() && it == previousItem &&
-        (transport == "PLAYING" || (clock.precise && speakerTransitioning(clock.precise->state))) && !lmsNavigation && !navigationSelecting &&
+        (reading.transport == "PLAYING" || (clock.precise && speakerTransitioning(clock.precise->state))) && !lmsNavigation && !navigationSelecting &&
         (clock.precise ? preciseSeek : (reportedElapsed < lastElapsed || reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
         // A natural repeat already has its own frame-zero LMS clock.
         !repeatClock(size_t(it - items.begin()), reportedMs)) {
@@ -529,14 +534,14 @@ void QueueRoom::Impl::observe() {
     }
     if (positionValid || clock.precise) lastPositionAt = clock.now;
     // Decide the end before publishing a position for the resolved row.
-    const auto end = endEvidence(it, previousItem, finalItem, cancelledCurrent, reportedElapsed, transport);
-    if (!reportStop(end, previousItem, finalItem, transport)) return;
+    const auto end = endEvidence(it, previousItem, finalItem, cancelledCurrent, reportedElapsed, reading.transport);
+    if (!reportStop(end, previousItem, finalItem, reading.transport)) return;
     std::string mutation;
-    if (!resolveObservation(it, previousItem, end, cancelledCurrent, transport, reading.avUri, clock.now, mutation)) return;
+    if (!resolveObservation(it, previousItem, end, cancelledCurrent, reading.transport, reading.avUri, clock.now, mutation)) return;
     const bool naturalEnd = end.naturalEnd;
-    if (transport == "PLAYING")
+    if (reading.transport == "PLAYING")
         waitingForPlay = false;
-    if (waitingForPlay && transport == "STOPPED")
+    if (waitingForPlay && reading.transport == "STOPPED")
         return;
     if (!positionValid && !clock.precise && !naturalEnd) {
         // A positionless UPnP transition leaves the previous clock in place.
@@ -545,22 +550,22 @@ void QueueRoom::Impl::observe() {
         return;
     }
     const auto playback = clock.precise && speakerTransitioning(clock.precise->state) ? (state == "PAUSED" ? yeney::PlaybackState::Paused : yeney::PlaybackState::Playing)
-                          : transport == "PLAYING"           ? yeney::PlaybackState::Playing
-                          : transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused
+                          : reading.transport == "PLAYING"           ? yeney::PlaybackState::Playing
+                          : reading.transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused
                                                            : yeney::PlaybackState::Stopped;
     if (playback == yeney::PlaybackState::Stopped && it != std::prev(items.end()))
         return;
-    const auto elapsedMs = transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : reportedMs;
+    const auto elapsedMs = reading.transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : reportedMs;
     const auto elapsed = elapsedMs / 1000;
-    if (transport != "STOPPED")
+    if (reading.transport != "STOPPED")
         lastElapsed = elapsed;
     const auto frames = it->frames;
     const auto rate = it->item->descriptor().rate;
-    if (transport == "PLAYING" && frames <= (elapsed + 3) * rate)
+    if (reading.transport == "PLAYING" && frames <= (elapsed + 3) * rate)
         fastPoll();
     if (it->stream != current) {
         fastPoll();
-        if (current && transport == "PLAYING" && queue.queueItemProduced(current)) trackFaults.clear();
+        if (current && reading.transport == "PLAYING" && queue.queueItemProduced(current)) trackFaults.clear();
     }
     if (naturalEnd) {
         // The boundary has arrived. Resume ordinary status reads immediately.
