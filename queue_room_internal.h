@@ -258,6 +258,7 @@ struct QueueRoom::Impl {
     bool tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot);
     struct WindowPairing;
     void reportPairingRejection(WindowTarget &nav, WindowPairing &pairing) noexcept;
+    void describeRejectedRow(WindowTarget &nav, WindowPairing &pairing, std::vector<Entry> &target);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

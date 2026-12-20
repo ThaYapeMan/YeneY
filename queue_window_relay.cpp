@@ -341,6 +341,26 @@ void QueueRoom::Impl::reportPairingRejection(WindowTarget &nav, WindowPairing &p
     rejection.reset();
 }
 
+// Preserve the reason and candidate that ruled out frame-zero pairing (I3).
+void QueueRoom::Impl::describeRejectedRow(WindowTarget &nav, WindowPairing &pairing, std::vector<Entry> &target) {
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &rejectedCandidate = pairing.rejectedCandidate;
+    auto &firstRejection = pairing.firstRejection;
+    auto &packedMismatch = pairing.packedMismatch;
+    firstRejection = packedMismatch ? "immutable-packed-mismatch" :
+        target.size() != 1 ? "row-count" :
+        !target.front().item ? "missing-item" :
+        target.front().item != navigationItem->item ? "item-identity" :
+        target.front().originMs || navigationItem->originMs ? "origin" : "url";
+    if (!target.empty() && target.front().item) rejectedCandidate.emplace(target.front());
+    else {
+        rejectedCandidate = rowOwner.rejectedRow(navigationToken);
+        if (rejectedCandidate)
+            firstRejection = rowOwner.replacementReason(navigationToken).value_or(firstRejection);
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -374,7 +394,6 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &selectedTarget = pairing.selectedTarget;
     auto &seekSent = pairing.seekSent;
     auto &rejectedCandidate = pairing.rejectedCandidate;
-    auto &firstRejection = pairing.firstRejection;
     auto &rejection = pairing.rejection;
     auto &rejectedOrdinal = pairing.rejectedOrdinal;
     auto &retired = pairing.retired;
@@ -431,17 +450,7 @@ void QueueRoom::Impl::reconcileWindow() {
             if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
             reused = true;
         } else {
-            firstRejection = packedMismatch ? "immutable-packed-mismatch" :
-                target.size() != 1 ? "row-count" :
-                !target.front().item ? "missing-item" :
-                target.front().item != navigationItem->item ? "item-identity" :
-                target.front().originMs || navigationItem->originMs ? "origin" : "url";
-            if (!target.empty() && target.front().item) rejectedCandidate.emplace(target.front());
-            else {
-                rejectedCandidate = rowOwner.rejectedRow(navigationToken);
-                if (rejectedCandidate)
-                    firstRejection = rowOwner.replacementReason(navigationToken).value_or(firstRejection);
-            }
+            describeRejectedRow(nav, pairing, target);
             const auto reason = target.empty() ? "incomplete" :
                 target.front().item && target.front().item->evicted() ? "evicted" :
                 target.front().originMs || navigationItem->originMs ? "seek-partial" :
