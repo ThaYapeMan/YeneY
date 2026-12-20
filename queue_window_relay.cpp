@@ -842,6 +842,29 @@ void QueueRoom::Impl::applyWindowChanges(
         logQueue("window replace ordinal=" + std::to_string(ordinal) + " reason=seek-partial edits=2");
 }
 
+// Adopt only owned rows after the speaker moves during an edit (I1, I6).
+void QueueRoom::Impl::rebaseWindow(WindowPlan &plan) {
+    const auto &items = rowOwner.layout();
+    auto &entries = plan.entries;
+    // Earlier edits may already have committed. Rebase the worker model
+    // from the actual owned queue before accepting the new row selection.
+    const auto fresh = coordinator.browse();
+    std::vector<Entry> rebased;
+    for (const auto &uri : fresh.uris) {
+        const Entry *match = nullptr;
+        for (const auto &parent : entries) for (const auto &entry : parent.second)
+            if (entry.uri == uri) match = &entry;
+        if (!match) for (const auto &entry : items) if (entry.uri == uri) match = &entry;
+        if (!match) throw std::runtime_error("queue ownership changed during navigation");
+        rebased.push_back(*match);
+    }
+    rowOwner.commitLayout(std::move(rebased));
+    windowDirty = true;
+    nextWindowPoll = {};
+    fastPoll();
+    logQueue("window edit rebased reason=speaker-navigation lms_commands=0");
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -901,23 +924,7 @@ void QueueRoom::Impl::reconcileWindow() {
     try {
         applyWindowChanges(nav, plan, pairing, io, partialReplacements, overlap);
     } catch (const SpeakerMovedDuringEdit &) {
-        // Earlier edits may already have committed. Rebase the worker model
-        // from the actual owned queue before accepting the new row selection.
-        const auto fresh = coordinator.browse();
-        std::vector<Entry> rebased;
-        for (const auto &uri : fresh.uris) {
-            const Entry *match = nullptr;
-            for (const auto &parent : entries) for (const auto &entry : parent.second)
-                if (entry.uri == uri) match = &entry;
-            if (!match) for (const auto &entry : items) if (entry.uri == uri) match = &entry;
-            if (!match) throw std::runtime_error("queue ownership changed during navigation");
-            rebased.push_back(*match);
-        }
-        rowOwner.commitLayout(std::move(rebased));
-        windowDirty = true;
-        nextWindowPoll = {};
-        fastPoll();
-        logQueue("window edit rebased reason=speaker-navigation lms_commands=0");
+        rebaseWindow(plan);
         return;
     }
     for (const auto &lazy : retiredLazy) lazy->cancel();
