@@ -431,6 +431,28 @@ bool QueueRoom::Impl::replaceTarget(
     return true;
 }
 
+// Keep the live PCM route when the controller supplied the waiting producer (I1).
+void QueueRoom::Impl::adoptPublishedTarget(WindowTarget &nav, WindowPairing &pairing, std::vector<Entry> &target) {
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto &bound = pairing.bound;
+    auto &rejectedCandidate = pairing.rejectedCandidate;
+    auto &rejection = pairing.rejection;
+    // The controller supplied this producer. Keep a waiting PCM GET on
+    // its existing route instead of cancelling and selecting it again.
+    if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
+    rowOwner.retireSelection(audible->index);
+    bound = true;
+    rejection = rowOwner.replacementReason(navigationToken);
+    if (rejection) rejectedCandidate = rowOwner.rejectedRow(navigationToken);
+    if (const auto &reason = rejection; reason && *reason != "evicted") {
+        logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
+            " origin_ms=" + std::to_string(navigationItem->originMs) +
+            " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *reason);
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -463,8 +485,6 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &deferredUpcoming = pairing.deferredUpcoming;
     auto &selectedTarget = pairing.selectedTarget;
     auto &seekSent = pairing.seekSent;
-    auto &rejectedCandidate = pairing.rejectedCandidate;
-    auto &rejection = pairing.rejection;
     auto &rejectedOrdinal = pairing.rejectedOrdinal;
     auto &retired = pairing.retired;
     auto &retiredLazy = pairing.retiredLazy;
@@ -499,18 +519,7 @@ void QueueRoom::Impl::reconcileWindow() {
             }
         }
         if (published) {
-            // The controller supplied this producer. Keep a waiting PCM GET on
-            // its existing route instead of cancelling and selecting it again.
-            if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
-            rowOwner.retireSelection(audible->index);
-            bound = true;
-            rejection = rowOwner.replacementReason(navigationToken);
-            if (rejection) rejectedCandidate = rowOwner.rejectedRow(navigationToken);
-            if (const auto &reason = rejection; reason && *reason != "evicted") {
-                logQueue("window target re-produced lms_index=" + std::to_string(audible->index) +
-                    " origin_ms=" + std::to_string(navigationItem->originMs) +
-                    " lms_commands=" + std::to_string(rowOwner.appCommands(navigationToken)) + " reason=" + *reason);
-            }
+            adoptPublishedTarget(nav, pairing, target);
         } else if (!packedMismatch && target.size() == 1 && target.front().item &&
             target.front().item == navigationItem->item && !target.front().originMs &&
             !navigationItem->originMs && target.front().sourceUrl == navigationItem->sourceUrl) {
