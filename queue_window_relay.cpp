@@ -621,6 +621,34 @@ bool QueueRoom::Impl::planWindowRows(WindowTarget &nav, WindowPlan &plan, Window
     return true;
 }
 
+// Recheck the speaker selection before removing any owned range (I1).
+void QueueRoom::Impl::removeWindowRows(
+    const std::string &originalUri,
+    upnp::QueueSnapshot &value,
+    uint32_t update,
+    unsigned first,
+    unsigned count) {
+    confirmEdit(value, first, count, {}, [&] {
+        coordinator.read([&] {
+            const auto stamp = std::chrono::steady_clock::now();
+            const auto position = actions.position().response;
+            const auto evidence = speakerChanges->poll(stamp,
+                {{"CurrentTrack", position.value("Track")}, {"CurrentTrackURI", position.value("TrackURI")},
+                 {"RelativeTimePosition", position.value("RelTime")}});
+            const auto &uri = evidence.at("CurrentTrackURI");
+            if (!uri.empty() && uri != originalUri) {
+                const auto fresh = coordinator.browse();
+                const auto selected = std::find(fresh.uris.begin(), fresh.uris.end(), uri);
+                if (selected != fresh.uris.end()) {
+                    const auto ordinal = unsigned(selected - fresh.uris.begin()) + 1;
+                    if (ordinal >= first && ordinal < first + count) throw SpeakerMovedDuringEdit{};
+                }
+            }
+            actions.remove(update, first, count);
+        });
+    });
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -669,7 +697,6 @@ void QueueRoom::Impl::reconcileWindow() {
     if (!pairTarget(nav, plan, pairing)) return;
     leaveSeekSuffix(nav, plan, pairing);
     if (!planWindowRows(nav, plan, pairing)) return;
-    struct SpeakerMovedDuringEdit {};
     const auto originalAnchor = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
         return entry.stream == current;
     });
@@ -682,25 +709,7 @@ void QueueRoom::Impl::reconcileWindow() {
         return Edits::Snapshot{value.update, value.uris};
     };
     io.remove = [this, &originalUri, &value](auto update, auto first, auto count) {
-        confirmEdit(value, first, count, {}, [&] {
-            coordinator.read([&] {
-                const auto stamp = std::chrono::steady_clock::now();
-                const auto position = actions.position().response;
-                const auto evidence = speakerChanges->poll(stamp,
-                    {{"CurrentTrack", position.value("Track")}, {"CurrentTrackURI", position.value("TrackURI")},
-                     {"RelativeTimePosition", position.value("RelTime")}});
-                const auto &uri = evidence.at("CurrentTrackURI");
-                if (!uri.empty() && uri != originalUri) {
-                    const auto fresh = coordinator.browse();
-                    const auto selected = std::find(fresh.uris.begin(), fresh.uris.end(), uri);
-                    if (selected != fresh.uris.end()) {
-                        const auto ordinal = unsigned(selected - fresh.uris.begin()) + 1;
-                        if (ordinal >= first && ordinal < first + count) throw SpeakerMovedDuringEdit{};
-                    }
-                }
-                actions.remove(update, first, count);
-            });
-        });
+        removeWindowRows(originalUri, value, update, first, count);
     };
     io.insert = [this, &entries, &value](auto token, auto segment, auto ordinal) {
         const auto &entry = entries.at(token).at(segment);
