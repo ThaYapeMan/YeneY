@@ -499,6 +499,38 @@ bool QueueRoom::Impl::pairTarget(WindowTarget &nav, WindowPlan &plan, WindowPair
     return true;
 }
 
+// Move to an available target before retiring an interrupted suffix (I4).
+void QueueRoom::Impl::leaveSeekSuffix(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing) {
+    const auto &items = rowOwner.layout();
+    auto &navigationToken = nav.navigationToken;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
+    auto &selectedTarget = pairing.selectedTarget;
+    auto &seekSent = pairing.seekSent;
+    auto &superseded = pairing.superseded;
+    pairing.superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
+    if (lmsNavigation) {
+        const auto outgoing = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
+            return entry.stream == current;
+        });
+        const auto &target = entries.at(navigationToken).front();
+        const auto ready = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
+            return entry.uri == target.uri;
+        });
+        if (!superseded && !rewindEcho && outgoing != items.end() && outgoing->originMs && ready != items.end() &&
+            outgoing->uri != target.uri) {
+            // Move once to the declared target before retiring the outgoing
+            // seek suffix. History must already be safe when this move commits.
+            actions.seekTrack(unsigned(ready - items.begin()) + 1);
+            seekSent = true;
+            selectedTarget = true;
+            current = target.stream;
+            anchor = navigationToken;
+        }
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -545,26 +577,7 @@ void QueueRoom::Impl::reconcileWindow() {
     pairing.packedMismatch = lmsNavigation && rowOwner.replacementReason(navigationToken) ==
         std::optional<std::string>("immutable-packed-mismatch");
     if (!pairTarget(nav, plan, pairing)) return;
-    pairing.superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
-    if (lmsNavigation) {
-        const auto outgoing = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
-            return entry.stream == current;
-        });
-        const auto &target = entries.at(navigationToken).front();
-        const auto ready = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
-            return entry.uri == target.uri;
-        });
-        if (!superseded && !rewindEcho && outgoing != items.end() && outgoing->originMs && ready != items.end() &&
-            outgoing->uri != target.uri) {
-            // Move once to the declared target before retiring the outgoing
-            // seek suffix. History must already be safe when this move commits.
-            actions.seekTrack(unsigned(ready - items.begin()) + 1);
-            seekSent = true;
-            selectedTarget = true;
-            current = target.stream;
-            anchor = navigationToken;
-        }
-    }
+    leaveSeekSuffix(nav, plan, pairing);
     for (const auto &slot : window.around(audible->index)) {
         auto found = entries.find(slot.token);
         bool unavailable = false, evicted = false;
