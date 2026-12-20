@@ -245,6 +245,7 @@ struct QueueRoom::Impl {
     using WindowRows = std::map<uint64_t, std::vector<Entry>>;
     struct WindowPlan;
     bool collectWindowRows(WindowPlan &plan);
+    void findEditAnchor(WindowTarget &nav, WindowPlan &plan);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

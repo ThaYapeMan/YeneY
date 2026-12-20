@@ -135,24 +135,13 @@ bool QueueRoom::Impl::collectWindowRows(WindowPlan &plan) {
     return true;
 }
 
-// Confirm the playlist and audible anchor, resolve a retained seek or pair a
-// target, then verify queue edits before retiring rows and publishing the move.
-void QueueRoom::Impl::reconcileWindow() {
+// Fence an app burst around the row selected when the speaker is read (I1).
+void QueueRoom::Impl::findEditAnchor(WindowTarget &nav, WindowPlan &plan) {
     const auto &items = rowOwner.layout();
-    using Edits = queue_audio::WindowEdits;
-    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
     auto &navigationToken = nav.navigationToken;
     auto &navigationItem = nav.navigationItem;
-    queue_audio::PlaylistSnapshot snapshot;
-    if (!readWindowSnapshot(nav, snapshot)) return;
-    queue_audio::QueueWindow::Policy previous;
-    if (!windowChanged(snapshot, previous)) return;
-    WindowPlan plan;
-    auto &before = plan.before;
-    auto &wanted = plan.wanted;
     auto &entries = plan.entries;
     auto &anchor = plan.anchor;
-    if (!collectWindowRows(plan)) return;
     // An app burst may select another row while the preceding fresh producer
     // is being paired. Fence edits around the row actually selected now.
     const auto navigationRow = entries.find(navigationToken);
@@ -172,6 +161,27 @@ void QueueRoom::Impl::reconcileWindow() {
             if (token) anchor = *token;
         }
     }
+}
+
+// Confirm the playlist and audible anchor, resolve a retained seek or pair a
+// target, then verify queue edits before retiring rows and publishing the move.
+void QueueRoom::Impl::reconcileWindow() {
+    const auto &items = rowOwner.layout();
+    using Edits = queue_audio::WindowEdits;
+    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    queue_audio::PlaylistSnapshot snapshot;
+    if (!readWindowSnapshot(nav, snapshot)) return;
+    queue_audio::QueueWindow::Policy previous;
+    if (!windowChanged(snapshot, previous)) return;
+    WindowPlan plan;
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
+    if (!collectWindowRows(plan)) return;
+    findEditAnchor(nav, plan);
     const auto audible = lmsNavigation ? window.find(navigationToken) : window.find(anchor);
     if (!audible) {
         // Deleting/clearing the audible occurrence makes preserving its LMS
