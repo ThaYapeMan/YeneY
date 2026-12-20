@@ -638,6 +638,41 @@ void QueueRoom::Impl::bindRetainedClock(
     }
 }
 
+// Retain full audio and avoid announcing a repeat producer before its boundary (I1, I3).
+bool QueueRoom::Impl::useRetainedRow(
+    const queue_audio::QueueRecord &record,
+    const std::optional<uint64_t> &token,
+    unsigned index,
+    bool speakerSelection,
+    std::unique_lock<std::mutex> &lock) {
+    const auto &items = rowOwner.layout();
+    auto cached = std::find_if(items.begin(), items.end(), [&](const auto &i) {
+        const auto identity = rowOwner.sourceToken(i.owner ? i.owner : i.stream);
+        return i.item && !i.segmentOffset && identity &&
+               *identity == *token;
+    });
+    if (cached != items.end() && cached->item->evicted()) {
+        // Eviction can follow the last HTTP response before
+        // periodic cleanup. A repeat-wrap producer must bind
+        // this existing lazy row, never append a duplicate.
+        lock.unlock();
+        discardEvicted(size_t(cached - items.begin()));
+        lock.lock();
+        cached = items.end();
+    }
+    if (cached != items.end() && record.source.occurrence < cached->stream)
+        return true; // A newer producer already owns this retained URI's clock.
+    if (cached != items.end() && cached->item == record.item && !cached->originMs) {
+        // Repeat-one decode-ahead shares this WAV. It is not a new
+        // audible start while the speaker still plays the same row.
+        if (current == cached->stream && !lmsNavigation && record.pairedFrom)
+            return true;
+        bindRetainedClock(record, cached, token, index, speakerSelection, lock);
+        return true;
+    }
+    return false;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -660,30 +695,7 @@ void QueueRoom::Impl::append() {
                 const auto speakerSelection = selection && selection->token == *token &&
                     selection->phase == Selection::Producing && rowOwner.appCommands(*token);
                 if (!lmsNavigation || owner < rowOwner.navigationFirst() || *token != rowOwner.navigationToken() || speakerSelection) {
-                    auto cached = std::find_if(items.begin(), items.end(), [&](const auto &i) {
-                        const auto identity = rowOwner.sourceToken(i.owner ? i.owner : i.stream);
-                        return i.item && !i.segmentOffset && identity &&
-                               *identity == *token;
-                    });
-                    if (cached != items.end() && cached->item->evicted()) {
-                        // Eviction can follow the last HTTP response before
-                        // periodic cleanup. A repeat-wrap producer must bind
-                        // this existing lazy row, never append a duplicate.
-                        lock.unlock();
-                        discardEvicted(size_t(cached - items.begin()));
-                        lock.lock();
-                        cached = items.end();
-                    }
-                    if (cached != items.end() && record.source.occurrence < cached->stream)
-                        continue; // A newer producer already owns this retained URI's clock.
-                    if (cached != items.end() && cached->item == record.item && !cached->originMs) {
-                        // Repeat-one decode-ahead shares this WAV. It is not a new
-                        // audible start while the speaker still plays the same row.
-                        if (current == cached->stream && !lmsNavigation && record.pairedFrom)
-                            continue;
-                        bindRetainedClock(record, cached, token, index, speakerSelection, lock);
-                        continue;
-                    }
+                    if (useRetainedRow(record, token, index, speakerSelection, lock)) continue;
                 }
                 auto entry = std::find_if(items.begin(), items.end(), [&](const auto &i) {
                     return !i.item && rowOwner.sourceToken(i.stream).value_or(0) == *token;

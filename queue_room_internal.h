@@ -407,6 +407,12 @@ struct QueueRoom::Impl {
         unsigned index,
         bool speakerSelection,
         std::unique_lock<std::mutex> &lock);
+    bool useRetainedRow(
+        const queue_audio::QueueRecord &record,
+        const std::optional<uint64_t> &token,
+        unsigned index,
+        bool speakerSelection,
+        std::unique_lock<std::mutex> &lock);
     void observe();
     void run();
     void shutdown();
