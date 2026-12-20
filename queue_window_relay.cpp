@@ -891,6 +891,28 @@ bool QueueRoom::Impl::editWindow(
     return true;
 }
 
+// Release superseded routes after confirmation, keeping the active packed producer (I1).
+void QueueRoom::Impl::retireWindowRows(WindowTarget &nav, WindowPairing &pairing) {
+    auto &navigationItem = nav.navigationItem;
+    auto &retired = pairing.retired;
+    auto &retiredLazy = pairing.retiredLazy;
+    auto &packedMismatch = pairing.packedMismatch;
+    for (const auto &lazy : retiredLazy) lazy->cancel();
+    for (const auto &entry : retired) {
+        const auto owner = entry.owner ? entry.owner : entry.stream;
+        if (!packedMismatch || navigationItem->item != entry.item)
+            queue.releaseParent(owner);
+        uint64_t token;
+        {
+            std::lock_guard<std::mutex> lock(sourceMutex);
+            token = rowOwner.sourceToken(owner).value();
+        }
+        releaseWindowParent(token, rowOwner.navigationFirst());
+        route.retire(entry.uri);
+        owned.erase(entry.uri);
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -921,9 +943,6 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &selectedTarget = pairing.selectedTarget;
     auto &seekSent = pairing.seekSent;
     auto &rejectedOrdinal = pairing.rejectedOrdinal;
-    auto &retired = pairing.retired;
-    auto &retiredLazy = pairing.retiredLazy;
-    auto &packedMismatch = pairing.packedMismatch;
     auto &superseded = pairing.superseded;
     const auto reportRejection = [&]() noexcept {
         reportPairingRejection(nav, pairing);
@@ -939,20 +958,7 @@ void QueueRoom::Impl::reconcileWindow() {
     if (!planWindowRows(nav, plan, pairing)) return;
     bool overlap = false;
     if (!editWindow(nav, plan, pairing, snapshot, overlap)) return;
-    for (const auto &lazy : retiredLazy) lazy->cancel();
-    for (const auto &entry : retired) {
-        const auto owner = entry.owner ? entry.owner : entry.stream;
-        if (!packedMismatch || navigationItem->item != entry.item)
-            queue.releaseParent(owner);
-        uint64_t token;
-        {
-            std::lock_guard<std::mutex> lock(sourceMutex);
-            token = rowOwner.sourceToken(owner).value();
-        }
-        releaseWindowParent(token, rowOwner.navigationFirst());
-        route.retire(entry.uri);
-        owned.erase(entry.uri);
-    }
+    retireWindowRows(nav, pairing);
     std::vector<Entry> reordered;
     std::set<uint64_t> retained;
     for (const auto &parent : wanted) {

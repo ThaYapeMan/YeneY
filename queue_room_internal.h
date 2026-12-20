@@ -331,6 +331,7 @@ struct QueueRoom::Impl {
         WindowPairing &pairing,
         queue_audio::PlaylistSnapshot &snapshot,
         bool &overlap);
+    void retireWindowRows(WindowTarget &nav, WindowPairing &pairing);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,
