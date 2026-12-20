@@ -940,6 +940,30 @@ void QueueRoom::Impl::enqueueAppend(const queue_audio::QueueRecord &record, Appe
              " title=" + RoomStatus::quote(metadata.title));
 }
 
+// Commit only the expected URI order with a new revision (I1, I6).
+void QueueRoom::Impl::confirmAppend(const queue_audio::QueueRecord &record, AppendPlan &plan) {
+    auto &track = plan.track;
+    auto &expected = plan.expected;
+    auto &before = plan.before;
+    auto &metadata = plan.metadata;
+    auto &insertion = plan.insertion;
+    auto &didl = plan.didl;
+    expected.insert(expected.begin() + insertion, metadata.url);
+    const auto after = coordinator.browse();
+    if (after.uris != expected ||
+        after.update == before.update)
+        {
+            if (record.parent) logQueue("continuation insertion failed reason=queue-enqueue-unconfirmed parent=" + std::to_string(record.parent));
+            throw std::runtime_error("queue-enqueue-unconfirmed");
+        }
+    if (record.parent) logQueue("continuation insertion confirmed parent=" + std::to_string(record.parent) +
+                               " occurrence=" + std::to_string(record.source.occurrence));
+    rowOwner.insertRow(insertion, {record.source.occurrence, metadata.url, record.item, track.url,
+                                            metadata.frames, metadata.title, record.parent, record.segmentOffset, didl, record.originMs});
+    windowDirty = true;
+    publish();
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -953,12 +977,6 @@ void QueueRoom::Impl::append() {
         if (!readRowLength(record, length)) continue;
         if (useExistingRow(record, owner, length)) continue;
         AppendPlan plan;
-        auto &track = plan.track;
-        auto &expected = plan.expected;
-        auto &before = plan.before;
-        auto &metadata = plan.metadata;
-        auto &insertion = plan.insertion;
-        auto &didl = plan.didl;
         loadAppendTrack(record, plan);
         acquireAppendQueue(record);
         checkAppendQueue(record, owner, plan);
@@ -966,20 +984,7 @@ void QueueRoom::Impl::append() {
         locateInsertion(record, plan);
         if (!appendStillCurrent(record, owner, plan)) return;
         enqueueAppend(record, plan);
-        expected.insert(expected.begin() + insertion, metadata.url);
-        const auto after = coordinator.browse();
-        if (after.uris != expected ||
-            after.update == before.update)
-            {
-                if (record.parent) logQueue("continuation insertion failed reason=queue-enqueue-unconfirmed parent=" + std::to_string(record.parent));
-                throw std::runtime_error("queue-enqueue-unconfirmed");
-            }
-        if (record.parent) logQueue("continuation insertion confirmed parent=" + std::to_string(record.parent) +
-                                   " occurrence=" + std::to_string(record.source.occurrence));
-        rowOwner.insertRow(insertion, {record.source.occurrence, metadata.url, record.item, track.url,
-                                                metadata.frames, metadata.title, record.parent, record.segmentOffset, didl, record.originMs});
-        windowDirty = true;
-        publish();
+        confirmAppend(record, plan);
         if (!started) {
             if (!queueSelectedForAdmission) actions.selectQueue(room.uuid);
             actions.seekTrack(1);
