@@ -1010,6 +1010,39 @@ void QueueRoom::Impl::logWindowMove(
         " lms_commands=0");
 }
 
+// Distinguish a completed LMS move from a speaker or natural advance (I1).
+void QueueRoom::Impl::finishWindowMove(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    queue_audio::PlaylistSnapshot &snapshot,
+    const queue_audio::QueueWindow::Policy &previous,
+    bool &overlap) {
+    auto &navigationToken = nav.navigationToken;
+    auto &audible = nav.audible;
+    auto &wanted = plan.wanted;
+    if (lmsNavigation) {
+        selectWindowTarget(nav, pairing);
+        logWindowMove(nav, plan, pairing, snapshot, previous, overlap);
+        rowOwner.clearReplacement(navigationToken);
+        rowOwner.retireSelection(audible->index);
+        lmsNavigation = navigationSelecting = false;
+        rowOwner.clearNavigationTarget();
+    } else if (publishedWindowIndex && *publishedWindowIndex != audible->index) {
+        unsigned history = 0;
+        for (const auto &parent : wanted) {
+            if (parent.token == audible->token) break;
+            ++history;
+        }
+        logQueue("window lms-nav from_index=" + std::to_string(*publishedWindowIndex) +
+            " to_index=" + std::to_string(audible->index) + " action=slide history=" +
+            std::to_string(history) + " lms_commands=" + std::to_string(rowOwner.appCommands(audible->token)) + " kind=" +
+            (rowOwner.appCommands(audible->token) ?
+                (*publishedWindowIndex + 1 == audible->index ? "next" :
+                 *publishedWindowIndex == audible->index + 1 ? "previous" : "jump") : "natural"));
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -1053,26 +1086,7 @@ void QueueRoom::Impl::reconcileWindow() {
     }
     releaseAbsentRows(plan, retained);
     rowOwner.commitLayout(std::move(reordered));
-    if (lmsNavigation) {
-        selectWindowTarget(nav, pairing);
-        logWindowMove(nav, plan, pairing, snapshot, previous, overlap);
-        rowOwner.clearReplacement(navigationToken);
-        rowOwner.retireSelection(audible->index);
-        lmsNavigation = navigationSelecting = false;
-        rowOwner.clearNavigationTarget();
-    } else if (publishedWindowIndex && *publishedWindowIndex != audible->index) {
-        unsigned history = 0;
-        for (const auto &parent : wanted) {
-            if (parent.token == audible->token) break;
-            ++history;
-        }
-        logQueue("window lms-nav from_index=" + std::to_string(*publishedWindowIndex) +
-            " to_index=" + std::to_string(audible->index) + " action=slide history=" +
-            std::to_string(history) + " lms_commands=" + std::to_string(rowOwner.appCommands(audible->token)) + " kind=" +
-            (rowOwner.appCommands(audible->token) ?
-                (*publishedWindowIndex + 1 == audible->index ? "next" :
-                 *publishedWindowIndex == audible->index + 1 ? "previous" : "jump") : "natural"));
-    }
+    finishWindowMove(nav, plan, pairing, snapshot, previous, overlap);
     rowOwner.retireAppEcho(audible->token);
     publishedWindowIndex = audible->index;
     playlist = std::move(snapshot);
