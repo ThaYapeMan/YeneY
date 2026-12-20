@@ -255,6 +255,7 @@ struct QueueRoom::Impl {
         const std::optional<uint64_t> &rendererMs,
         uint64_t seekMs,
         bool rewind);
+    bool tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

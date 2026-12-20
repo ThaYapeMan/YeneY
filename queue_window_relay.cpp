@@ -262,30 +262,14 @@ void QueueRoom::Impl::seekRetainedRow(
     fastPoll();
 }
 
-// Confirm the playlist and audible anchor, resolve a retained seek or pair a
-// target, then verify queue edits before retiring rows and publishing the move.
-void QueueRoom::Impl::reconcileWindow() {
-    const auto &items = rowOwner.layout();
-    using Edits = queue_audio::WindowEdits;
-    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+// Prefer a verified in-item coordinate, keeping the fallback for an unpaired seek (I4, I5).
+bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot) {
     auto &navigationToken = nav.navigationToken;
     auto &navigationItem = nav.navigationItem;
     auto &audible = nav.audible;
-    auto &selected = nav.selected;
     auto &rewindEcho = nav.rewindEcho;
     auto &speakerSelection = nav.speakerSelection;
-    queue_audio::PlaylistSnapshot snapshot;
-    if (!readWindowSnapshot(nav, snapshot)) return;
-    queue_audio::QueueWindow::Policy previous;
-    if (!windowChanged(snapshot, previous)) return;
-    WindowPlan plan;
-    auto &before = plan.before;
-    auto &wanted = plan.wanted;
     auto &entries = plan.entries;
-    auto &anchor = plan.anchor;
-    if (!collectWindowRows(plan)) return;
-    findEditAnchor(nav, plan);
-    if (!selectAudibleSlot(nav, plan, snapshot)) return;
     if (lmsNavigation && navigationFrom == audible->index && !speakerSelection) {
         const auto records = queue.snapshot();
         const auto producer = std::find_if(records.begin(), records.end(), [&navigationItem](const auto &r) {
@@ -312,13 +296,41 @@ void QueueRoom::Impl::reconcileWindow() {
             if (rendererMs) {
                 seekRetainedRow(nav, target, &*producer, rendererMs, seekMs, rewind);
                 finishWindowSeek(nav, plan, snapshot);
-                return;
+                return false;
             }
             logQueue("window seek lms_index=" + std::to_string(audible->index) +
                 " position_ms=" + std::to_string(seekMs) +
                 " decision=fallback reason=" + producer->seekReason + " lms_commands=0");
         }
     }
+    return true;
+}
+
+// Confirm the playlist and audible anchor, resolve a retained seek or pair a
+// target, then verify queue edits before retiring rows and publishing the move.
+void QueueRoom::Impl::reconcileWindow() {
+    const auto &items = rowOwner.layout();
+    using Edits = queue_audio::WindowEdits;
+    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto &selected = nav.selected;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &speakerSelection = nav.speakerSelection;
+    queue_audio::PlaylistSnapshot snapshot;
+    if (!readWindowSnapshot(nav, snapshot)) return;
+    queue_audio::QueueWindow::Policy previous;
+    if (!windowChanged(snapshot, previous)) return;
+    WindowPlan plan;
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
+    if (!collectWindowRows(plan)) return;
+    findEditAnchor(nav, plan);
+    if (!selectAudibleSlot(nav, plan, snapshot)) return;
+    if (!tryWindowSeek(nav, plan, snapshot)) return;
     if (lmsNavigation) exactPosition.supersede();
     bool reused = false, bound = false, deferredUpcoming = false;
     bool selectedTarget = false, seekSent = false;
