@@ -720,6 +720,21 @@ void QueueRoom::Impl::configureWindowEdits(
     };
 }
 
+// Identify changed suffix ordinals for the seek replacement diagnostic (I4).
+std::vector<unsigned> QueueRoom::Impl::shortenedRows(WindowPlan &plan) {
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    std::vector<unsigned> partialReplacements;
+    unsigned replacedOrdinal = 1;
+    for (const auto &old : before) {
+        const auto next = std::find_if(wanted.begin(), wanted.end(), [&](const auto &p) { return p.token == old.token; });
+        if (next != wanted.end() && old.uris != next->uris && rowOwner.replacingShortenedRow(old.token))
+            partialReplacements.push_back(replacedOrdinal);
+        replacedOrdinal += old.uris.size();
+    }
+    return partialReplacements;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -775,14 +790,7 @@ void QueueRoom::Impl::reconcileWindow() {
     Edits::IO io;
     upnp::QueueSnapshot value;
     configureWindowEdits(plan, snapshot, originalUri, value, io);
-    std::vector<unsigned> partialReplacements;
-    unsigned replacedOrdinal = 1;
-    for (const auto &old : before) {
-        const auto next = std::find_if(wanted.begin(), wanted.end(), [&](const auto &p) { return p.token == old.token; });
-        if (next != wanted.end() && old.uris != next->uris && rowOwner.replacingShortenedRow(old.token))
-            partialReplacements.push_back(replacedOrdinal);
-        replacedOrdinal += old.uris.size();
-    }
+    const auto partialReplacements = shortenedRows(plan);
     std::optional<uint64_t> editAnchor = anchor;
     bool overlap = false;
     try {
