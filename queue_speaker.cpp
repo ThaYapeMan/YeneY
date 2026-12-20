@@ -611,6 +611,37 @@ std::optional<int64_t> QueueRoom::Impl::remotePauseTime(const AudibleRows &rows,
     return pauseTime;
 }
 
+// Stop once at the mirror limit or publish the owned clock to the core (I5).
+bool QueueRoom::Impl::reportPlayback(const ClockReading &clock, const AudibleRows &rows, const EndEvidence &end, const PlaybackUpdate &update) {
+    const bool naturalEnd = end.naturalEnd;
+    if (naturalEnd && rows.limitStop) {
+        // LMS has queued another stream. STMu alone leaves it playing, so
+        // send one explicit stop in place of the ordinary drained signal.
+        remoteNaturalSuccessor = false;
+        publish();
+        if (!observationPending()) speakerCommand("stop", "playlist-limit");
+        return false;
+    }
+    queue.speakerPosition(current, naturalEnd ? end.realEnd :
+                          update.elapsedMs * rows.it->item->descriptor().rate / 1000, update.playback,
+                          std::exchange(recoveredSpeakerPosition, false));
+    if (clock.precise && !naturalEnd) {
+        const auto owner = queue.audibleOccurrence();
+        const auto baseline = queue.audibleElapsedMs(owner);
+        if (baseline) {
+            const auto offset = int64_t(*baseline) - int64_t(clock.precise->positionMs);
+            const auto item = clock.precise->item;
+            const auto fittedSource = clock.selectedPosition.first;
+            queue.positionClock(owner, [fittedSource, item, offset]() -> std::optional<uint32_t> {
+                auto value = fittedSource->position(positionMonotonic());
+                if (!value || value->item != item) return {};
+                return uint32_t(std::clamp<int64_t>(int64_t(value->positionMs) + offset, 0, UINT32_MAX));
+            });
+        }
+    }
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -684,31 +715,7 @@ void QueueRoom::Impl::observe() {
     finishBoundaryPoll(end);
     acknowledgePlayback(rows, update);
     const auto pauseTime = remotePauseTime(rows, update, mutation);
-    if (naturalEnd && rows.limitStop) {
-        // LMS has queued another stream. STMu alone leaves it playing, so
-        // send one explicit stop in place of the ordinary drained signal.
-        remoteNaturalSuccessor = false;
-        publish();
-        if (!observationPending()) speakerCommand("stop", "playlist-limit");
-        return;
-    }
-    queue.speakerPosition(current, naturalEnd ? end.realEnd :
-                          update.elapsedMs * rows.it->item->descriptor().rate / 1000, update.playback,
-                          std::exchange(recoveredSpeakerPosition, false));
-    if (clock.precise && !naturalEnd) {
-        const auto owner = queue.audibleOccurrence();
-        const auto baseline = queue.audibleElapsedMs(owner);
-        if (baseline) {
-            const auto offset = int64_t(*baseline) - int64_t(clock.precise->positionMs);
-            const auto item = clock.precise->item;
-            const auto fittedSource = clock.selectedPosition.first;
-            queue.positionClock(owner, [fittedSource, item, offset]() -> std::optional<uint32_t> {
-                auto value = fittedSource->position(positionMonotonic());
-                if (!value || value->item != item) return {};
-                return uint32_t(std::clamp<int64_t>(int64_t(value->positionMs) + offset, 0, UINT32_MAX));
-            });
-        }
-    }
+    if (!reportPlayback(clock, rows, end, update)) return;
     if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
         requestStatus();
     if (current != update.previous || state != update.old) {
