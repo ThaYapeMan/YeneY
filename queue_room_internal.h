@@ -276,6 +276,14 @@ struct QueueRoom::Impl {
     bool pairTarget(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing);
     void leaveSeekSuffix(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing);
     void checkWindowAudio(WindowPlan &plan, WindowRows::iterator &found, bool &unavailable, bool &evicted);
+    struct WindowAvailability;
+    void refreshWindowAudio(
+        WindowTarget &nav,
+        WindowPlan &plan,
+        WindowPairing &pairing,
+        const queue_audio::QueueWindow::Slot &slot,
+        WindowRows::iterator &found,
+        const WindowAvailability &availability);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

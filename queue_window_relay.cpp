@@ -547,6 +547,52 @@ void QueueRoom::Impl::checkWindowAudio(WindowPlan &plan, WindowRows::iterator &f
     }
 }
 
+struct QueueRoom::Impl::WindowAvailability {
+    bool unavailable, evicted;
+};
+
+// Defer any refresh that would retire the audible parent (I1).
+void QueueRoom::Impl::refreshWindowAudio(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    const queue_audio::QueueWindow::Slot &slot,
+    WindowRows::iterator &found,
+    const WindowAvailability &availability) {
+    auto &audible = nav.audible;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
+    auto &deferredUpcoming = pairing.deferredUpcoming;
+    auto &retired = pairing.retired;
+    auto &retiredLazy = pairing.retiredLazy;
+    const auto [unavailable, evicted] = availability;
+    if (slot.index != audible->index && found != entries.end() &&
+        !found->second.empty() && found->second.front().item &&
+        (found->second.front().originMs || unavailable)) {
+        // A seek/interrupted suffix is valid history, but cannot supply a later
+        // full play of that parent from the beginning.
+        if (slot.token == anchor || std::any_of(found->second.begin(), found->second.end(),
+                        [this](const auto &entry) { return entry.stream == current; })) {
+            // Back makes the still-audible parent upcoming. Select the
+            // target before retiring that parent's interrupted suffix.
+            deferredUpcoming = true;
+        } else {
+            rowOwner.noteReplacement(slot.token, found->second.front().originMs ? "seek-partial" : evicted ? "evicted" : "incomplete");
+            if (found->second.front().originMs) {
+                rowOwner.rememberRejectedRow(slot.token, found->second.front());
+                if (const auto lazy = rowOwner.lazyRow(slot.token)) retiredLazy.push_back(lazy);
+                retired.insert(retired.end(), found->second.begin(), found->second.end());
+                entries.erase(found);
+                found = entries.end();
+            } else if (found->second.size() == 1 &&
+                       rowOwner.invalidateAudio(slot.token, found->second.front()) && evicted) {
+                logQueue("cache evicted lms_index=" + std::to_string(slot.index));
+            }
+
+        }
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -598,31 +644,7 @@ void QueueRoom::Impl::reconcileWindow() {
         auto found = entries.find(slot.token);
         bool unavailable = false, evicted = false;
         checkWindowAudio(plan, found, unavailable, evicted);
-        if (slot.index != audible->index && found != entries.end() &&
-            !found->second.empty() && found->second.front().item &&
-            (found->second.front().originMs || unavailable)) {
-            // A seek/interrupted suffix is valid history, but cannot supply a later
-            // full play of that parent from the beginning.
-            if (slot.token == anchor || std::any_of(found->second.begin(), found->second.end(),
-                            [this](const auto &entry) { return entry.stream == current; })) {
-                // Back makes the still-audible parent upcoming. Select the
-                // target before retiring that parent's interrupted suffix.
-                deferredUpcoming = true;
-            } else {
-                rowOwner.noteReplacement(slot.token, found->second.front().originMs ? "seek-partial" : evicted ? "evicted" : "incomplete");
-                if (found->second.front().originMs) {
-                    rowOwner.rememberRejectedRow(slot.token, found->second.front());
-                    if (const auto lazy = rowOwner.lazyRow(slot.token)) retiredLazy.push_back(lazy);
-                    retired.insert(retired.end(), found->second.begin(), found->second.end());
-                    entries.erase(found);
-                    found = entries.end();
-                } else if (found->second.size() == 1 &&
-                           rowOwner.invalidateAudio(slot.token, found->second.front()) && evicted) {
-                    logQueue("cache evicted lms_index=" + std::to_string(slot.index));
-                }
-
-            }
-        }
+        refreshWindowAudio(nav, plan, pairing, slot, found, {unavailable, evicted});
         if (found == entries.end()) {
             entries[slot.token].push_back(makeRow(slot));
             size_t ordinal = 1;
