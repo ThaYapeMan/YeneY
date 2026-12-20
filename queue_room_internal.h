@@ -259,6 +259,8 @@ struct QueueRoom::Impl {
     void observeStream();
     bool canObserveQueue();
     bool observationPending();
+    struct ClockReading;
+    bool selectPosition(ClockReading &clock);
     void observe();
     void run();
     void shutdown();
