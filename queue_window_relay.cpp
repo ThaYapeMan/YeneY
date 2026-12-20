@@ -812,6 +812,36 @@ void QueueRoom::Impl::replaceEditAnchor(
     }
 }
 
+// Preserve a shared anchor when the verified layout must change (I1, I2).
+void QueueRoom::Impl::applyWindowChanges(
+    WindowTarget &nav,
+    WindowPlan &plan,
+    WindowPairing &pairing,
+    queue_audio::WindowEdits::IO &io,
+    const std::vector<unsigned> &partialReplacements,
+    bool &overlap) {
+    using Edits = queue_audio::WindowEdits;
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    std::optional<uint64_t> editAnchor = plan.anchor;
+    replaceEditAnchor(nav, plan, pairing, io);
+    if (lmsNavigation) {
+        editAnchor.reset();
+        for (const auto &old : before) for (const auto &next : wanted) {
+            if (old.token != next.token) continue;
+            if (old.uris == next.uris) {
+                overlap = true;
+                editAnchor = old.token;
+            }
+        }
+    }
+    const bool unchanged = before.size() == wanted.size() && std::equal(before.begin(), before.end(), wanted.begin(),
+        [](const auto &a, const auto &b) { return a.token == b.token && a.uris == b.uris; });
+    if (!unchanged) Edits(std::move(io)).apply(before, wanted, editAnchor);
+    for (auto ordinal : partialReplacements)
+        logQueue("window replace ordinal=" + std::to_string(ordinal) + " reason=seek-partial edits=2");
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -831,7 +861,6 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &before = plan.before;
     auto &wanted = plan.wanted;
     auto &entries = plan.entries;
-    auto &anchor = plan.anchor;
     if (!collectWindowRows(plan)) return;
     findEditAnchor(nav, plan);
     if (!selectAudibleSlot(nav, plan, snapshot)) return;
@@ -868,25 +897,9 @@ void QueueRoom::Impl::reconcileWindow() {
     upnp::QueueSnapshot value;
     configureWindowEdits(plan, snapshot, originalUri, value, io);
     const auto partialReplacements = shortenedRows(plan);
-    std::optional<uint64_t> editAnchor = anchor;
     bool overlap = false;
     try {
-        replaceEditAnchor(nav, plan, pairing, io);
-        if (lmsNavigation) {
-            editAnchor.reset();
-            for (const auto &old : before) for (const auto &next : wanted) {
-                if (old.token != next.token) continue;
-                if (old.uris == next.uris) {
-                    overlap = true;
-                    editAnchor = old.token;
-                }
-            }
-        }
-        const bool unchanged = before.size() == wanted.size() && std::equal(before.begin(), before.end(), wanted.begin(),
-            [](const auto &a, const auto &b) { return a.token == b.token && a.uris == b.uris; });
-        if (!unchanged) Edits(std::move(io)).apply(before, wanted, editAnchor);
-        for (auto ordinal : partialReplacements)
-            logQueue("window replace ordinal=" + std::to_string(ordinal) + " reason=seek-partial edits=2");
+        applyWindowChanges(nav, plan, pairing, io, partialReplacements, overlap);
     } catch (const SpeakerMovedDuringEdit &) {
         // Earlier edits may already have committed. Rebase the worker model
         // from the actual owned queue before accepting the new row selection.
