@@ -702,6 +702,39 @@ void QueueRoom::Impl::reportLazyBinding(
     windowDirty = true;
 }
 
+struct QueueRoom::Impl::DeclaredSelection {
+    const std::shared_ptr<queue_audio::LazyItem> &lazy;
+    const std::optional<uint64_t> &token;
+    unsigned index;
+    bool speakerSelection;
+};
+
+// Bind the existing lazy route or retire a failed reproduction (I1, I3).
+bool QueueRoom::Impl::useDeclaredRow(
+    const queue_audio::QueueRecord &record,
+    uint64_t owner,
+    const DeclaredSelection &choice,
+    const std::optional<uint64_t> &length) {
+    const auto &items = rowOwner.layout();
+    auto &lazy = choice.lazy;
+    auto &token = choice.token;
+    auto &index = choice.index;
+    auto &speakerSelection = choice.speakerSelection;
+    auto entry = std::find_if(items.begin(), items.end(), [&](const auto &i) {
+        return !i.item && rowOwner.sourceToken(i.stream).value_or(0) == *token;
+    });
+    if (!lmsNavigation && lazy && entry != items.end()) {
+        if (!rowOwner.reproduce(size_t(entry - items.begin()), *token, record, (*length - 44) / 6)) {
+            queue.releaseParent(owner);
+            rowOwner.retireSelection(index);
+            return true;
+        }
+        reportLazyBinding(record, entry, token, index, speakerSelection);
+        return true;
+    }
+    return false;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -726,18 +759,7 @@ void QueueRoom::Impl::append() {
                 if (!lmsNavigation || owner < rowOwner.navigationFirst() || *token != rowOwner.navigationToken() || speakerSelection) {
                     if (useRetainedRow(record, token, index, speakerSelection, lock)) continue;
                 }
-                auto entry = std::find_if(items.begin(), items.end(), [&](const auto &i) {
-                    return !i.item && rowOwner.sourceToken(i.stream).value_or(0) == *token;
-                });
-                if (!lmsNavigation && lazy && entry != items.end()) {
-                    if (!rowOwner.reproduce(size_t(entry - items.begin()), *token, record, (*length - 44) / 6)) {
-                        queue.releaseParent(owner);
-                        rowOwner.retireSelection(index);
-                        continue;
-                    }
-                    reportLazyBinding(record, entry, token, index, speakerSelection);
-                    continue;
-                }
+                if (useDeclaredRow(record, owner, {lazy, token, index, speakerSelection}, length)) continue;
             }
         }
         queue_audio::PlaylistEntry track;

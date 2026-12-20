@@ -419,6 +419,12 @@ struct QueueRoom::Impl {
         const std::optional<uint64_t> &token,
         unsigned index,
         bool speakerSelection);
+    struct DeclaredSelection;
+    bool useDeclaredRow(
+        const queue_audio::QueueRecord &record,
+        uint64_t owner,
+        const DeclaredSelection &choice,
+        const std::optional<uint64_t> &length);
     void observe();
     void run();
     void shutdown();
