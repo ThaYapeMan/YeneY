@@ -436,6 +436,7 @@ struct QueueRoom::Impl {
         const std::optional<uint64_t> &length,
         AppendPlan &plan);
     void locateInsertion(const queue_audio::QueueRecord &record, AppendPlan &plan);
+    bool appendStillCurrent(const queue_audio::QueueRecord &record, uint64_t owner, AppendPlan &plan);
     void observe();
     void run();
     void shutdown();

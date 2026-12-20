@@ -888,6 +888,29 @@ void QueueRoom::Impl::locateInsertion(const queue_audio::QueueRecord &record, Ap
     plan.didl = upnp::queueDidl(metadata);
 }
 
+// Give paired navigation or a newer command priority over publication (I1, I2).
+bool QueueRoom::Impl::appendStillCurrent(const queue_audio::QueueRecord &record, uint64_t owner, AppendPlan &plan) {
+    auto &track = plan.track;
+    auto &metadata = plan.metadata;
+    auto &didl = plan.didl;
+    if (lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent) {
+        std::lock_guard<std::mutex> lock(sourceMutex);
+        const auto identity = rowOwner.sourceToken(owner);
+        if (identity && rowOwner.prepareNavigation(*identity,
+            {record.source.occurrence, metadata.url, record.item, track.url,
+             metadata.frames, metadata.title, 0, 0, didl, record.originMs})) {
+            windowDirty = true;
+            nextWindowPoll = {};
+            return false;
+        }
+    }
+    {
+        std::lock_guard<std::mutex> lock(mutex);
+        if (!commands.empty()) return false; // A controller move supersedes this prepared append.
+    }
+    return true;
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -913,21 +936,7 @@ void QueueRoom::Impl::append() {
         checkAppendQueue(record, owner, plan);
         if (!describeAppend(record, owner, length, plan)) continue;
         locateInsertion(record, plan);
-        if (lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent) {
-            std::lock_guard<std::mutex> lock(sourceMutex);
-            const auto identity = rowOwner.sourceToken(owner);
-            if (identity && rowOwner.prepareNavigation(*identity,
-                {record.source.occurrence, metadata.url, record.item, track.url,
-                 metadata.frames, metadata.title, 0, 0, didl, record.originMs})) {
-                windowDirty = true;
-                nextWindowPoll = {};
-                return;
-            }
-        }
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            if (!commands.empty()) return; // A controller move supersedes this prepared append.
-        }
+        if (!appendStillCurrent(record, owner, plan)) return;
         try {
             // Preserve the append precondition for a lost reply.
             enqueue(before, insertion == items.size() ? 0 : unsigned(insertion + 1),
