@@ -777,6 +777,28 @@ void QueueRoom::Impl::loadAppendTrack(const queue_audio::QueueRecord &record, Ap
     }
 }
 
+// Acquire with the requested mode and optional dated backup on the first row.
+void QueueRoom::Impl::acquireAppendQueue(const queue_audio::QueueRecord &record) {
+    if (!ownership.active()) {
+        std::string title;
+        if (backup.enabled) {
+            auto now = std::time(nullptr);
+            std::tm tm{};
+            char timestamp[32];
+            if (!localtime_r(&now, &tm) ||
+                !std::strftime(timestamp, sizeof timestamp, "%Y-%m-%d %H:%M", &tm))
+                throw std::runtime_error("queue-backup-time-unavailable");
+            title = "Before YeneY (" + room.name + ") " + timestamp;
+        }
+        queueSelectedForAdmission = false;
+        // Apply the target directly, without an intermediate NORMAL.
+        repeatExclusion.clear();
+        ownership.acquire(title, rendererMode(playlist, record.originMs != 0));
+        logQueue("ownership acquired");
+        publish();
+    }
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -793,24 +815,7 @@ void QueueRoom::Impl::append() {
         AppendPlan plan;
         auto &track = plan.track;
         loadAppendTrack(record, plan);
-        if (!ownership.active()) {
-            std::string title;
-            if (backup.enabled) {
-                auto now = std::time(nullptr);
-                std::tm tm{};
-                char timestamp[32];
-                if (!localtime_r(&now, &tm) ||
-                    !std::strftime(timestamp, sizeof timestamp, "%Y-%m-%d %H:%M", &tm))
-                    throw std::runtime_error("queue-backup-time-unavailable");
-                title = "Before YeneY (" + room.name + ") " + timestamp;
-            }
-            queueSelectedForAdmission = false;
-            // Apply the target directly, without an intermediate NORMAL.
-            repeatExclusion.clear();
-            ownership.acquire(title, rendererMode(playlist, record.originMs != 0));
-            logQueue("ownership acquired");
-            publish();
-        }
+        acquireAppendQueue(record);
         std::vector<std::string> expected;
         for (const auto &i : items) expected.push_back(i.uri);
         const auto selection = rowOwner.selectionAt(navigationFrom);
