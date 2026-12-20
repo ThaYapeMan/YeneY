@@ -530,6 +530,26 @@ void QueueRoom::Impl::detectSpeakerSeek(const ClockReading &clock, const Transpo
     if (seek.positionValid || clock.precise) lastPositionAt = clock.now;
 }
 
+struct QueueRoom::Impl::PlaybackUpdate {
+    yeney::PlaybackState playback;
+    uint64_t elapsedMs, previous;
+    unsigned rate;
+    std::string old;
+};
+
+// Map the resolved transport to a playback state and end coordinate (I5).
+bool QueueRoom::Impl::choosePlayback(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek, const EndEvidence &end, PlaybackUpdate &update) {
+    const auto &items = rowOwner.layout();
+    update.playback = clock.precise && speakerTransitioning(clock.precise->state) ? (state == "PAUSED" ? yeney::PlaybackState::Paused : yeney::PlaybackState::Playing)
+                          : reading.transport == "PLAYING"           ? yeney::PlaybackState::Playing
+                          : reading.transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused
+                                                           : yeney::PlaybackState::Stopped;
+    if (update.playback == yeney::PlaybackState::Stopped && rows.it != std::prev(items.end()))
+        return false;
+    update.elapsedMs = reading.transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : seek.reportedMs;
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -597,14 +617,9 @@ void QueueRoom::Impl::observe() {
         fastPoll();
         return;
     }
-    const auto playback = clock.precise && speakerTransitioning(clock.precise->state) ? (state == "PAUSED" ? yeney::PlaybackState::Paused : yeney::PlaybackState::Playing)
-                          : reading.transport == "PLAYING"           ? yeney::PlaybackState::Playing
-                          : reading.transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused
-                                                           : yeney::PlaybackState::Stopped;
-    if (playback == yeney::PlaybackState::Stopped && rows.it != std::prev(items.end()))
-        return;
-    const auto elapsedMs = reading.transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : seek.reportedMs;
-    const auto elapsed = elapsedMs / 1000;
+    PlaybackUpdate update;
+    if (!choosePlayback(clock, reading, rows, seek, end, update)) return;
+    const auto elapsed = update.elapsedMs / 1000;
     if (reading.transport != "STOPPED")
         lastElapsed = elapsed;
     const auto frames = rows.it->frames;
@@ -633,8 +648,8 @@ void QueueRoom::Impl::observe() {
         if (index && token) rowOwner.acknowledgeObservation(*index, *token, current);
     }
     if (current != previous) windowDirty = true; // Refill lookahead on the audible boundary itself.
-    state = playback == yeney::PlaybackState::Playing  ? "PLAYING"
-            : playback == yeney::PlaybackState::Paused ? "PAUSED"
+    state = update.playback == yeney::PlaybackState::Playing  ? "PLAYING"
+            : update.playback == yeney::PlaybackState::Paused ? "PAUSED"
                                                        : "STOPPED";
     std::optional<int64_t> pauseTime;
     if (mutation == "pause 1" && pathReason == "remote-finite") {
@@ -644,7 +659,7 @@ void QueueRoom::Impl::observe() {
             const auto before = queue.audibleElapsedMs(owner);
             if (before && snapshot.index < snapshot.entries.size() &&
                 snapshot.entries[snapshot.index].url == rows.it->sourceUrl)
-                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / rate + elapsedMs) - *before;
+                pauseTime = int64_t(snapshot.timeMs) + int64_t(rows.it->segmentOffset * 1000 / rate + update.elapsedMs) - *before;
         } catch (const std::exception &) { logQueue("pause position baseline unavailable"); }
     }
     if (naturalEnd && rows.limitStop) {
@@ -656,7 +671,7 @@ void QueueRoom::Impl::observe() {
         return;
     }
     queue.speakerPosition(current, naturalEnd ? end.realEnd :
-                          elapsedMs * rows.it->item->descriptor().rate / 1000, playback,
+                          update.elapsedMs * rows.it->item->descriptor().rate / 1000, update.playback,
                           std::exchange(recoveredSpeakerPosition, false));
     if (clock.precise && !naturalEnd) {
         const auto owner = queue.audibleOccurrence();
