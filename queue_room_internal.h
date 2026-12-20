@@ -333,6 +333,7 @@ struct QueueRoom::Impl {
         bool &overlap);
     void retireWindowRows(WindowTarget &nav, WindowPairing &pairing);
     void releaseAbsentRows(WindowPlan &plan, const std::set<uint64_t> &retained);
+    void selectWindowTarget(WindowTarget &nav, WindowPairing &pairing);
     void reconcileWindow();
     void logWindowRejection(int index, unsigned row, uint64_t token, const Entry &producer,
                             const std::optional<queue_audio::QueueRowOwner::RejectedRow> &candidate,

@@ -930,13 +930,48 @@ void QueueRoom::Impl::releaseAbsentRows(WindowPlan &plan, const std::set<uint64_
     }
 }
 
+// Seek and play the committed target only if this move is still current (I1, I5).
+void QueueRoom::Impl::selectWindowTarget(WindowTarget &nav, WindowPairing &pairing) {
+    const auto &items = rowOwner.layout();
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &selectedTarget = pairing.selectedTarget;
+    auto &seekSent = pairing.seekSent;
+    auto &rejectedOrdinal = pairing.rejectedOrdinal;
+    auto &superseded = pairing.superseded;
+    const auto target = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
+        return entry.stream == navigationItem->stream;
+    });
+    if (target == items.end()) throw std::logic_error("navigation target missing");
+    if (!superseded) {
+        current = target->stream;
+        const auto selection = rowOwner.selectionAt(audible->index);
+        // The index/token-keyed Selection owns a rewind echo. Its elapsed
+        // position can already have advanced and is not new seek authority.
+        const bool rewindAtTarget = rewindEcho;
+        if (!selectedTarget && !rewindEcho && !rewindAtTarget) {
+            actions.seekTrack(unsigned(target - items.begin()) + 1);
+            seekSent = true;
+        }
+        lastElapsed = rewindAtTarget ? *selection->rewindMs / 1000 : 0;
+        expectedState = "PLAYING";
+        if (!rewindEcho) {
+            if (state != "PLAYING") actions.play();
+            waitingForPlay = true;
+            playAt = std::chrono::steady_clock::now();
+        }
+    }
+    rejectedOrdinal = unsigned(target - items.begin()) + 1;
+    reportPairingRejection(nav, pairing);
+    fastPoll();
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
-    const auto &items = rowOwner.layout();
     WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
     auto &navigationToken = nav.navigationToken;
-    auto &navigationItem = nav.navigationItem;
     auto &audible = nav.audible;
     auto &selected = nav.selected;
     auto &rewindEcho = nav.rewindEcho;
@@ -956,10 +991,6 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &reused = pairing.reused;
     auto &bound = pairing.bound;
     auto &deferredUpcoming = pairing.deferredUpcoming;
-    auto &selectedTarget = pairing.selectedTarget;
-    auto &seekSent = pairing.seekSent;
-    auto &rejectedOrdinal = pairing.rejectedOrdinal;
-    auto &superseded = pairing.superseded;
     const auto reportRejection = [&]() noexcept {
         reportPairingRejection(nav, pairing);
     };
@@ -984,31 +1015,7 @@ void QueueRoom::Impl::reconcileWindow() {
     releaseAbsentRows(plan, retained);
     rowOwner.commitLayout(std::move(reordered));
     if (lmsNavigation) {
-        const auto target = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
-            return entry.stream == navigationItem->stream;
-        });
-        if (target == items.end()) throw std::logic_error("navigation target missing");
-        if (!superseded) {
-            current = target->stream;
-            const auto selection = rowOwner.selectionAt(audible->index);
-            // The index/token-keyed Selection owns a rewind echo. Its elapsed
-            // position can already have advanced and is not new seek authority.
-            const bool rewindAtTarget = rewindEcho;
-            if (!selectedTarget && !rewindEcho && !rewindAtTarget) {
-                actions.seekTrack(unsigned(target - items.begin()) + 1);
-                seekSent = true;
-            }
-            lastElapsed = rewindAtTarget ? *selection->rewindMs / 1000 : 0;
-            expectedState = "PLAYING";
-            if (!rewindEcho) {
-                if (state != "PLAYING") actions.play();
-                waitingForPlay = true;
-                playAt = std::chrono::steady_clock::now();
-            }
-        }
-        rejectedOrdinal = unsigned(target - items.begin()) + 1;
-        reportRejection();
-        fastPoll();
+        selectWindowTarget(nav, pairing);
         if (!overlap) logQueue("window rebuild reason=" + std::string(snapshot.shuffle != previous.shuffle ? "reorder" : "out-of-range") + " lms_commands=0");
         unsigned history = 0;
         for (const auto &parent : wanted) {
