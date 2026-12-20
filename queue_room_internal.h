@@ -435,6 +435,7 @@ struct QueueRoom::Impl {
         uint64_t owner,
         const std::optional<uint64_t> &length,
         AppendPlan &plan);
+    void locateInsertion(const queue_audio::QueueRecord &record, AppendPlan &plan);
     void observe();
     void run();
     void shutdown();

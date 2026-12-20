@@ -870,6 +870,24 @@ bool QueueRoom::Impl::describeAppend(
     return true;
 }
 
+// Place a continuation after the final segment of its parent (I1, I6).
+void QueueRoom::Impl::locateInsertion(const queue_audio::QueueRecord &record, AppendPlan &plan) {
+    const auto &items = rowOwner.layout();
+    auto &metadata = plan.metadata;
+    auto &insertion = plan.insertion;
+    plan.insertion = items.size();
+    if (record.parent) {
+        auto previous = std::find_if(items.rbegin(), items.rend(), [&](const auto &i) {
+            return i.stream == record.parent || i.owner == record.parent;
+        });
+        if (previous == items.rend()) throw std::runtime_error("continuation predecessor missing");
+        insertion = size_t(std::distance(items.begin(), previous.base()));
+    }
+    if (record.parent) logQueue("continuation insertion attempted parent=" + std::to_string(record.parent) +
+                                " occurrence=" + std::to_string(record.source.occurrence));
+    plan.didl = upnp::queueDidl(metadata);
+}
+
 // Admit only current producers, try retained and lazy rows first, then
 // prepare the declaration, fence the insertion and start the first row.
 void QueueRoom::Impl::append() {
@@ -888,21 +906,13 @@ void QueueRoom::Impl::append() {
         auto &expected = plan.expected;
         auto &before = plan.before;
         auto &metadata = plan.metadata;
+        auto &insertion = plan.insertion;
+        auto &didl = plan.didl;
         loadAppendTrack(record, plan);
         acquireAppendQueue(record);
         checkAppendQueue(record, owner, plan);
         if (!describeAppend(record, owner, length, plan)) continue;
-        size_t insertion = items.size();
-        if (record.parent) {
-            auto previous = std::find_if(items.rbegin(), items.rend(), [&](const auto &i) {
-                return i.stream == record.parent || i.owner == record.parent;
-            });
-            if (previous == items.rend()) throw std::runtime_error("continuation predecessor missing");
-            insertion = size_t(std::distance(items.begin(), previous.base()));
-        }
-        if (record.parent) logQueue("continuation insertion attempted parent=" + std::to_string(record.parent) +
-                                    " occurrence=" + std::to_string(record.source.occurrence));
-        const auto didl = upnp::queueDidl(metadata);
+        locateInsertion(record, plan);
         if (lmsNavigation && owner >= rowOwner.navigationFirst() && !record.parent) {
             std::lock_guard<std::mutex> lock(sourceMutex);
             const auto identity = rowOwner.sourceToken(owner);
