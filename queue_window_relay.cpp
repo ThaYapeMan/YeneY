@@ -649,6 +649,40 @@ void QueueRoom::Impl::removeWindowRows(
     });
 }
 
+// Fall back to single insertions only after a definitive batch refusal (I6).
+void QueueRoom::Impl::insertWindowRows(
+    const WindowRows &entries,
+    upnp::QueueSnapshot &value,
+    const std::vector<uint64_t> &tokens,
+    uint32_t update,
+    unsigned ordinal) {
+    std::vector<std::pair<std::string, std::string>> rows;
+    std::vector<std::string> uris;
+    for (auto token : tokens) {
+        const auto &entry = entries.at(token).front();
+        rows.emplace_back(entry.uri, entry.didl);
+        uris.push_back(entry.uri);
+    }
+    if (!batchUnavailable) {
+        try {
+            confirmEdit(value, ordinal, 0, uris, [&] {
+                const auto reply = actions.addMultiple(rows, update, ordinal);
+                if (reply.response.value("NumTracksAdded") != std::to_string(rows.size()))
+                    throw std::runtime_error("queue batch enqueue unconfirmed");
+            });
+            logQueue("mirror batch accepted count=" + std::to_string(rows.size()));
+            return;
+        } catch (const upnp::QueueBatchRejected &) {
+            batchUnavailable = true;
+            logQueue("mirror batch rejected; AddURIToQueue fallback");
+        }
+    }
+    for (const auto &row : rows) {
+        enqueue(value, ordinal, row.first, row.second, "queue enqueue unconfirmed");
+        if (&row != &rows.back()) advancePrefix(value, ordinal++, row.first);
+    }
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -716,31 +750,7 @@ void QueueRoom::Impl::reconcileWindow() {
         enqueue(value, ordinal, entry.uri, entry.didl, "queue-window-enqueue-unconfirmed");
     };
     io.insertMany = [this, &entries, &value](const auto &tokens, auto update, auto ordinal) {
-        std::vector<std::pair<std::string, std::string>> rows;
-        std::vector<std::string> uris;
-        for (auto token : tokens) {
-            const auto &entry = entries.at(token).front();
-            rows.emplace_back(entry.uri, entry.didl);
-            uris.push_back(entry.uri);
-        }
-        if (!batchUnavailable) {
-            try {
-                confirmEdit(value, ordinal, 0, uris, [&] {
-                    const auto reply = actions.addMultiple(rows, update, ordinal);
-                    if (reply.response.value("NumTracksAdded") != std::to_string(rows.size()))
-                        throw std::runtime_error("queue batch enqueue unconfirmed");
-                });
-                logQueue("mirror batch accepted count=" + std::to_string(rows.size()));
-                return;
-            } catch (const upnp::QueueBatchRejected &) {
-                batchUnavailable = true;
-                logQueue("mirror batch rejected; AddURIToQueue fallback");
-            }
-        }
-        for (const auto &row : rows) {
-            enqueue(value, ordinal, row.first, row.second, "queue enqueue unconfirmed");
-            if (&row != &rows.back()) advancePrefix(value, ordinal++, row.first);
-        }
+        insertWindowRows(entries, value, tokens, update, ordinal);
     };
     io.log = [&snapshot, &before, this](const auto &message) {
         std::string indices;
