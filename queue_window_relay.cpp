@@ -453,6 +453,52 @@ void QueueRoom::Impl::adoptPublishedTarget(WindowTarget &nav, WindowPairing &pai
     }
 }
 
+// Choose reproduction, reuse or replacement from the verified row and origin (I3, I4).
+bool QueueRoom::Impl::pairTarget(WindowTarget &nav, WindowPlan &plan, WindowPairing &pairing) {
+    const auto &items = rowOwner.layout();
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &speakerSelection = nav.speakerSelection;
+    auto &entries = plan.entries;
+    auto &reused = pairing.reused;
+    auto &rejectedOrdinal = pairing.rejectedOrdinal;
+    auto &packedMismatch = pairing.packedMismatch;
+    if (lmsNavigation) {
+        auto &target = entries[navigationToken];
+        if (!target.empty()) {
+            const auto prior = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
+                return entry.uri == target.front().uri;
+            });
+            if (prior != items.end()) rejectedOrdinal = unsigned(prior - items.begin()) + 1;
+        }
+        // Pair the sink's verified same-source item at its existing URI.
+        // A changed source coordinate or declaration gets a fresh URI.
+        const auto lazy = rowOwner.lazyRow(navigationToken);
+        bool published = false, declarationMismatch = packedMismatch;
+        if (!packedMismatch && target.size() == 1 && !target.front().item && lazy) {
+            try {
+                published = rowOwner.reproduceNavigation(target.front());
+            } catch (const queue_audio::LazyItem::DeclarationMismatch &) {
+                declarationMismatch = true;
+            }
+        }
+        if (published) {
+            adoptPublishedTarget(nav, pairing, target);
+        } else if (!packedMismatch && target.size() == 1 && target.front().item &&
+            target.front().item == navigationItem->item && !target.front().originMs &&
+            !navigationItem->originMs && target.front().sourceUrl == navigationItem->sourceUrl) {
+            if (speakerSelection)
+                queue.rebindRecoveredClock(target.front().stream, navigationItem->stream);
+            rowOwner.rebindClock(target.front(), navigationItem->stream);
+            if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
+            reused = true;
+        } else {
+            if (!replaceTarget(nav, pairing, target, lazy, declarationMismatch)) return false;
+        }
+    }
+    return true;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -464,7 +510,6 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &audible = nav.audible;
     auto &selected = nav.selected;
     auto &rewindEcho = nav.rewindEcho;
-    auto &speakerSelection = nav.speakerSelection;
     queue_audio::PlaylistSnapshot snapshot;
     if (!readWindowSnapshot(nav, snapshot)) return;
     queue_audio::QueueWindow::Policy previous;
@@ -499,39 +544,7 @@ void QueueRoom::Impl::reconcileWindow() {
     } reportOnExit{reportRejection};
     pairing.packedMismatch = lmsNavigation && rowOwner.replacementReason(navigationToken) ==
         std::optional<std::string>("immutable-packed-mismatch");
-    if (lmsNavigation) {
-        auto &target = entries[navigationToken];
-        if (!target.empty()) {
-            const auto prior = std::find_if(items.begin(), items.end(), [&](const auto &entry) {
-                return entry.uri == target.front().uri;
-            });
-            if (prior != items.end()) rejectedOrdinal = unsigned(prior - items.begin()) + 1;
-        }
-        // Pair the sink's verified same-source item at its existing URI.
-        // A changed source coordinate or declaration gets a fresh URI.
-        const auto lazy = rowOwner.lazyRow(navigationToken);
-        bool published = false, declarationMismatch = packedMismatch;
-        if (!packedMismatch && target.size() == 1 && !target.front().item && lazy) {
-            try {
-                published = rowOwner.reproduceNavigation(target.front());
-            } catch (const queue_audio::LazyItem::DeclarationMismatch &) {
-                declarationMismatch = true;
-            }
-        }
-        if (published) {
-            adoptPublishedTarget(nav, pairing, target);
-        } else if (!packedMismatch && target.size() == 1 && target.front().item &&
-            target.front().item == navigationItem->item && !target.front().originMs &&
-            !navigationItem->originMs && target.front().sourceUrl == navigationItem->sourceUrl) {
-            if (speakerSelection)
-                queue.rebindRecoveredClock(target.front().stream, navigationItem->stream);
-            rowOwner.rebindClock(target.front(), navigationItem->stream);
-            if (navigationItem->uri != target.front().uri) owned.erase(navigationItem->uri);
-            reused = true;
-        } else {
-            if (!replaceTarget(nav, pairing, target, lazy, declarationMismatch)) return;
-        }
-    }
+    if (!pairTarget(nav, plan, pairing)) return;
     pairing.superseded = lmsNavigation && rowOwner.queuedSelectionForOtherRow(navigationToken);
     if (lmsNavigation) {
         const auto outgoing = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
