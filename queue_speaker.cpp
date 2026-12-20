@@ -655,6 +655,39 @@ void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReadi
         handoffComplete();
 }
 
+// Wait for the local clock before saving a pause and reject a superseded pause (I5).
+bool QueueRoom::Impl::confirmLocalPause(const ClockReading &clock, const std::string &mutation) {
+    if (mutation == "pause 1" && clock.precise && clock.precise->state == "PAUSED" && pathReason == "local-source") {
+        // LMS snapshots its playing clock when it handles pause. Wait for
+        // the held coordinate to cross SlimProto before saving that clock.
+        const auto target = queue.audibleElapsedMs(queue.audibleOccurrence());
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
+        bool acknowledged = false;
+        while (target && !observationPending() && std::chrono::steady_clock::now() < deadline) {
+            requestStatus();
+            std::string reply;
+            if (!queue_audio::controlLms(host, mac, "time ?", 9090, &reply, 40)) break;
+            const auto value = queue_audio::decodeLms(reply);
+            try {
+                const auto observed = std::stod(value.substr(value.find_last_of(' ') + 1)) * 1000;
+                if (std::abs(observed - *target) <= 12) {
+                    acknowledged = true;
+                    break;
+                }
+            } catch (const std::exception &) { break; }
+            std::this_thread::sleep_for(std::chrono::milliseconds(4));
+        }
+        logQueue(std::string("precise pause clock=") + (acknowledged ? "acknowledged" : "unconfirmed"));
+        if (observationPending()) return false;
+        const auto latest = clock.selectedPosition.first->position(positionMonotonic());
+        if (latest && (latest->item != clock.precise->item || speakerPlaying(latest->state))) {
+            expectedState = "PLAYING";
+            return false;
+        }
+    }
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -730,34 +763,7 @@ void QueueRoom::Impl::observe() {
     const auto pauseTime = remotePauseTime(rows, update, mutation);
     if (!reportPlayback(clock, rows, end, update)) return;
     publishPlayback(clock, seek, update);
-    if (mutation == "pause 1" && clock.precise && clock.precise->state == "PAUSED" && pathReason == "local-source") {
-        // LMS snapshots its playing clock when it handles pause. Wait for
-        // the held coordinate to cross SlimProto before saving that clock.
-        const auto target = queue.audibleElapsedMs(queue.audibleOccurrence());
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(250);
-        bool acknowledged = false;
-        while (target && !observationPending() && std::chrono::steady_clock::now() < deadline) {
-            requestStatus();
-            std::string reply;
-            if (!queue_audio::controlLms(host, mac, "time ?", 9090, &reply, 40)) break;
-            const auto value = queue_audio::decodeLms(reply);
-            try {
-                const auto observed = std::stod(value.substr(value.find_last_of(' ') + 1)) * 1000;
-                if (std::abs(observed - *target) <= 12) {
-                    acknowledged = true;
-                    break;
-                }
-            } catch (const std::exception &) { break; }
-            std::this_thread::sleep_for(std::chrono::milliseconds(4));
-        }
-        logQueue(std::string("precise pause clock=") + (acknowledged ? "acknowledged" : "unconfirmed"));
-        if (observationPending()) return;
-        const auto latest = clock.selectedPosition.first->position(positionMonotonic());
-        if (latest && (latest->item != clock.precise->item || speakerPlaying(latest->state))) {
-            expectedState = "PLAYING";
-            return;
-        }
-    }
+    if (!confirmLocalPause(clock, mutation)) return;
     if (pauseTime) {
         // The CLI uses a different connection from SlimProto. Wait for the
         // server's read-only clock acknowledgement before it saves resumeTime.
