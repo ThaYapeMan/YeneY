@@ -448,6 +448,46 @@ bool QueueRoom::Impl::inspectRow(AudibleRows &rows) {
     return true;
 }
 
+struct QueueRoom::Impl::SeekReading {
+    bool positionValid, rendererPositionConfirmed, preciseSeek;
+    uint64_t reportedMs, reportedElapsed;
+};
+
+// Reject an old renderer echo before measuring a speaker seek (I4, I5).
+bool QueueRoom::Impl::verifySeek(const ClockReading &clock, const TransportReading &reading, SeekReading &seek) {
+    unsigned ph = 0, pm = 0, ps = 0;
+    seek.positionValid = sscanf(reading.position.at("RelativeTimePosition").c_str(), "%u:%u:%u", &ph, &pm, &ps) == 3;
+    seek.reportedMs = clock.precise ? uint64_t(clock.precise->positionMs) :
+        seek.positionValid ? uint64_t(ph * 3600 + pm * 60 + ps) * 1000 : 0;
+    if (!clock.precise && seek.positionValid)
+        upnpPosition.update({reading.uri, reading.transport, double(seek.reportedMs), positionMonotonic(), 0});
+    seek.reportedElapsed = seek.reportedMs / 1000;
+    shadow.position(seek.reportedElapsed, seek.positionValid || bool(clock.precise));
+    const bool rendererEcho = clock.precise && rendererSeekPosition &&
+        clock.precise->sampleTime - rendererSeekPosition->issued < 3;
+    seek.rendererPositionConfirmed = clock.rendererObservationConfirmed;
+    if (clock.precise && rendererSeekPosition) {
+        const auto error = clock.precise->positionMs - rendererSeekPosition->targetMs -
+            (speakerPlaying(clock.precise->state) ? std::max(0.0, clock.precise->sampleTime - rendererSeekPosition->issued) * 1000 : 0);
+        if (std::abs(error) <= 500) {
+            logQueue("seek verification source=" + activePositionSource + " error_ms=" + std::to_string(error) + " tolerance_ms=500");
+            rendererSeekPosition.reset();
+            seek.rendererPositionConfirmed = true;
+        } else if (rendererEcho) {
+            // The fitted clock still describes playback before our renderer
+            // seek. Do not announce this producer with that old coordinate.
+            return false;
+        } else rendererSeekPosition.reset();
+    }
+    seek.preciseSeek = clock.precise && !rendererEcho && previousPrecisePosition &&
+        clock.precise->item == previousPrecisePosition->item && (speakerPlaying(clock.precise->state) || speakerTransitioning(clock.precise->state)) &&
+        speakerPlaying(previousPrecisePosition->state) &&
+        std::abs(clock.precise->positionMs - previousPrecisePosition->positionMs -
+            (clock.precise->sampleTime - previousPrecisePosition->sampleTime) * 1000) > 150;
+    previousPrecisePosition = clock.precise;
+    return true;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -496,43 +536,15 @@ void QueueRoom::Impl::observe() {
     }
     shadow.row(reading.uri, rows.it == items.end() ? 0 : unsigned(rows.it - items.begin()) + 1);
     if (!inspectRow(rows)) return;
-    unsigned ph = 0, pm = 0, ps = 0;
-    const bool positionValid = sscanf(reading.position.at("RelativeTimePosition").c_str(), "%u:%u:%u", &ph, &pm, &ps) == 3;
-    const uint64_t reportedMs = clock.precise ? uint64_t(clock.precise->positionMs) :
-        positionValid ? uint64_t(ph * 3600 + pm * 60 + ps) * 1000 : 0;
-    if (!clock.precise && positionValid)
-        upnpPosition.update({reading.uri, reading.transport, double(reportedMs), positionMonotonic(), 0});
-    const uint64_t reportedElapsed = reportedMs / 1000;
-    shadow.position(reportedElapsed, positionValid || bool(clock.precise));
-    const bool rendererEcho = clock.precise && rendererSeekPosition &&
-        clock.precise->sampleTime - rendererSeekPosition->issued < 3;
-    bool rendererPositionConfirmed = clock.rendererObservationConfirmed;
-    if (clock.precise && rendererSeekPosition) {
-        const auto error = clock.precise->positionMs - rendererSeekPosition->targetMs -
-            (speakerPlaying(clock.precise->state) ? std::max(0.0, clock.precise->sampleTime - rendererSeekPosition->issued) * 1000 : 0);
-        if (std::abs(error) <= 500) {
-            logQueue("seek verification source=" + activePositionSource + " error_ms=" + std::to_string(error) + " tolerance_ms=500");
-            rendererSeekPosition.reset();
-            rendererPositionConfirmed = true;
-        } else if (rendererEcho) {
-            // The fitted clock still describes playback before our renderer
-            // seek. Do not announce this producer with that old coordinate.
-            return;
-        } else rendererSeekPosition.reset();
-    }
-    const bool preciseSeek = clock.precise && !rendererEcho && previousPrecisePosition &&
-        clock.precise->item == previousPrecisePosition->item && (speakerPlaying(clock.precise->state) || speakerTransitioning(clock.precise->state)) &&
-        speakerPlaying(previousPrecisePosition->state) &&
-        std::abs(clock.precise->positionMs - previousPrecisePosition->positionMs -
-            (clock.precise->sampleTime - previousPrecisePosition->sampleTime) * 1000) > 150;
-    previousPrecisePosition = clock.precise;
+    SeekReading seek;
+    if (!verifySeek(clock, reading, seek)) return;
     const auto playbackAdvance = lastPositionAt == std::chrono::steady_clock::time_point{} ? 0 :
         std::chrono::duration_cast<std::chrono::seconds>(clock.now - lastPositionAt).count();
-    if ((positionValid || clock.precise) && rows.it != items.end() && rows.it == rows.previousItem &&
+    if ((seek.positionValid || clock.precise) && rows.it != items.end() && rows.it == rows.previousItem &&
         (reading.transport == "PLAYING" || (clock.precise && speakerTransitioning(clock.precise->state))) && !lmsNavigation && !navigationSelecting &&
-        (clock.precise ? preciseSeek : (reportedElapsed < lastElapsed || reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
+        (clock.precise ? seek.preciseSeek : (seek.reportedElapsed < lastElapsed || seek.reportedElapsed > lastElapsed + 2 + uint64_t(playbackAdvance))) &&
         // A natural repeat already has its own frame-zero LMS clock.
-        !repeatClock(size_t(rows.it - items.begin()), reportedMs)) {
+        !repeatClock(size_t(rows.it - items.begin()), seek.reportedMs)) {
         const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
         const auto index = rowOwner.sourceIndex(owner);
         const auto token = rowOwner.sourceToken(owner);
@@ -546,7 +558,7 @@ void QueueRoom::Impl::observe() {
             // though its informational duration still describes the full item.
             const auto originMs = producer->estimated ? producer->sourceOriginMs : producer->originMs;
             const auto positionMs = uint64_t(originMs) +
-                rows.it->segmentOffset * 1000 / rows.it->item->descriptor().rate + reportedMs;
+                rows.it->segmentOffset * 1000 / rows.it->item->descriptor().rate + seek.reportedMs;
             const bool rewind = positionMs < offset;
             logQueue("speaker-seek lms_index=" + std::to_string(*index) +
                 " position_ms=" + std::to_string(positionMs) + " lms_offset_ms=" + std::to_string(offset) +
@@ -557,9 +569,9 @@ void QueueRoom::Impl::observe() {
             }
         }
     }
-    if (positionValid || clock.precise) lastPositionAt = clock.now;
+    if (seek.positionValid || clock.precise) lastPositionAt = clock.now;
     // Decide the end before publishing a position for the resolved row.
-    const auto end = endEvidence(rows.it, rows.previousItem, rows.finalItem, rows.cancelledCurrent, reportedElapsed, reading.transport);
+    const auto end = endEvidence(rows.it, rows.previousItem, rows.finalItem, rows.cancelledCurrent, seek.reportedElapsed, reading.transport);
     if (!reportStop(end, rows.previousItem, rows.finalItem, reading.transport)) return;
     std::string mutation;
     if (!resolveObservation(rows.it, rows.previousItem, end, rows.cancelledCurrent, reading.transport, reading.avUri, clock.now, mutation)) return;
@@ -568,7 +580,7 @@ void QueueRoom::Impl::observe() {
         waitingForPlay = false;
     if (waitingForPlay && reading.transport == "STOPPED")
         return;
-    if (!positionValid && !clock.precise && !naturalEnd) {
+    if (!seek.positionValid && !clock.precise && !naturalEnd) {
         // A positionless UPnP transition leaves the previous clock in place.
         requestStatus();
         fastPoll();
@@ -580,7 +592,7 @@ void QueueRoom::Impl::observe() {
                                                            : yeney::PlaybackState::Stopped;
     if (playback == yeney::PlaybackState::Stopped && rows.it != std::prev(items.end()))
         return;
-    const auto elapsedMs = reading.transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : reportedMs;
+    const auto elapsedMs = reading.transport == "STOPPED" && end.nearEnd ? end.elapsed * 1000 : seek.reportedMs;
     const auto elapsed = elapsedMs / 1000;
     if (reading.transport != "STOPPED")
         lastElapsed = elapsed;
@@ -649,7 +661,7 @@ void QueueRoom::Impl::observe() {
             });
         }
     }
-    if (clock.positionSourceChanged || clock.websocketEvent || preciseSeek || rendererPositionConfirmed || current != previous || state != old)
+    if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != previous || state != old)
         requestStatus();
     if (current != previous || state != old) {
         publish();
