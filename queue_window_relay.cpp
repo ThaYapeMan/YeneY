@@ -361,6 +361,31 @@ void QueueRoom::Impl::describeRejectedRow(WindowTarget &nav, WindowPairing &pair
     }
 }
 
+// Keep a waiting reader on the same URI only if its declaration still fits (I1, I4).
+bool QueueRoom::Impl::bindReplacement(
+    WindowTarget &nav,
+    WindowPairing &pairing,
+    std::vector<Entry> &target,
+    const std::shared_ptr<queue_audio::LazyItem> &lazy,
+    Entry &replacement,
+    bool &declarationMismatch) {
+    auto &navigationItem = nav.navigationItem;
+    auto &bound = pairing.bound;
+    if (!declarationMismatch && target.size() == 1 && lazy &&
+        target.front().originMs == navigationItem->originMs) {
+        try {
+            if (!rowOwner.replaceNavigationWav(target.front(), replacement)) return false;
+            replacement.uri = target.front().uri;
+            replacement.didl = target.front().didl;
+            if (navigationItem->uri != replacement.uri) owned.erase(navigationItem->uri);
+            bound = true;
+        } catch (const queue_audio::LazyItem::DeclarationMismatch &) {
+            declarationMismatch = true;
+        }
+    }
+    return true;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -456,18 +481,7 @@ void QueueRoom::Impl::reconcileWindow() {
                 target.front().originMs || navigationItem->originMs ? "seek-partial" :
                 target.front().sourceUrl != navigationItem->sourceUrl ? "source-mismatch" : "incomplete";
             auto replacement = *navigationItem;
-            if (!declarationMismatch && target.size() == 1 && lazy &&
-                target.front().originMs == navigationItem->originMs) {
-                try {
-                    if (!rowOwner.replaceNavigationWav(target.front(), replacement)) return;
-                    replacement.uri = target.front().uri;
-                    replacement.didl = target.front().didl;
-                    if (navigationItem->uri != replacement.uri) owned.erase(navigationItem->uri);
-                    bound = true;
-                } catch (const queue_audio::LazyItem::DeclarationMismatch &) {
-                    declarationMismatch = true;
-                }
-            }
+            if (!bindReplacement(nav, pairing, target, lazy, replacement, declarationMismatch)) return;
             if (!bound) {
                 if (declarationMismatch)
                     logQueue("window pairing lms_index=" + std::to_string(audible->index) +
