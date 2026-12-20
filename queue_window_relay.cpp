@@ -225,6 +225,43 @@ void QueueRoom::Impl::finishWindowSeek(WindowTarget &nav, WindowPlan &plan, queu
     publish();
 }
 
+// Rebind the retained row and seek only if the controller still owns the move (I4, I5).
+void QueueRoom::Impl::seekRetainedRow(
+    WindowTarget &nav,
+    std::vector<Entry> &target,
+    const queue_audio::QueueRecord *producer,
+    const std::optional<uint64_t> &rendererMs,
+    uint64_t seekMs,
+    bool rewind) {
+    const auto &items = rowOwner.layout();
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto retained = std::find_if(items.begin(), items.end(), [&](const auto &e) {
+        return e.uri == target.front().uri;
+    });
+    if (retained == items.end()) throw std::logic_error("seek target missing");
+    logQueue("window seek lms_index=" + std::to_string(audible->index) +
+        " position_ms=" + std::to_string(seekMs) +
+        " decision=in-item landed_frame=" + std::to_string(*producer->landedFrame) +
+        " warmup=" + std::to_string(producer->warmupFrames) +
+        " wav_origin=" + std::to_string(producer->wavOrigin) +
+        " attach_offset=" + std::to_string(producer->attachOffset) +
+        " produced_frames=" + std::to_string(producer->item->producedFrames()) + " lms_commands=0");
+    rowOwner.rebindClock(size_t(retained - items.begin()), navigationItem->stream);
+    current = retained->stream;
+    if (navigationItem->uri != retained->uri) owned.erase(navigationItem->uri);
+    queue.reanchorSpeaker(current, retained->originMs, seekMs);
+    const bool superseded = rowOwner.queuedSelectionForOtherRow(navigationToken);
+    if (!superseded && !rewind) {
+        actions.seekTime(*rendererMs);
+        rendererSeekPosition = RendererSeekPosition{*rendererMs, positionMonotonic()};
+    }
+    lastElapsed = *rendererMs / 1000;
+    speakerChanges->selected();
+    fastPoll();
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -273,29 +310,7 @@ void QueueRoom::Impl::reconcileWindow() {
             const auto seekMs = exactRendererMs ? *exact : statusSeekMs;
             const auto rendererMs = exactRendererMs ? exactRendererMs : statusRendererMs;
             if (rendererMs) {
-                auto retained = std::find_if(items.begin(), items.end(), [&](const auto &e) {
-                    return e.uri == target.front().uri;
-                });
-                if (retained == items.end()) throw std::logic_error("seek target missing");
-                logQueue("window seek lms_index=" + std::to_string(audible->index) +
-                    " position_ms=" + std::to_string(seekMs) +
-                    " decision=in-item landed_frame=" + std::to_string(*producer->landedFrame) +
-                    " warmup=" + std::to_string(producer->warmupFrames) +
-                    " wav_origin=" + std::to_string(producer->wavOrigin) +
-                    " attach_offset=" + std::to_string(producer->attachOffset) +
-                    " produced_frames=" + std::to_string(producer->item->producedFrames()) + " lms_commands=0");
-                rowOwner.rebindClock(size_t(retained - items.begin()), navigationItem->stream);
-                current = retained->stream;
-                if (navigationItem->uri != retained->uri) owned.erase(navigationItem->uri);
-                queue.reanchorSpeaker(current, retained->originMs, seekMs);
-                const bool superseded = rowOwner.queuedSelectionForOtherRow(navigationToken);
-                if (!superseded && !rewind) {
-                    actions.seekTime(*rendererMs);
-                    rendererSeekPosition = RendererSeekPosition{*rendererMs, positionMonotonic()};
-                }
-                lastElapsed = *rendererMs / 1000;
-                speakerChanges->selected();
-                fastPoll();
+                seekRetainedRow(nav, target, &*producer, rendererMs, seekMs, rewind);
                 finishWindowSeek(nav, plan, snapshot);
                 return;
             }
