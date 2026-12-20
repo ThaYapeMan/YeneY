@@ -80,6 +80,32 @@ bool QueueRoom::Impl::readWindowSnapshot(WindowTarget &nav, queue_audio::Playlis
     return true;
 }
 
+// Wait for the selected row to become audible before comparing revisions (I1, I2).
+bool QueueRoom::Impl::windowChanged(queue_audio::PlaylistSnapshot &snapshot, queue_audio::QueueWindow::Policy &previous) {
+    const auto &items = rowOwner.layout();
+    if (!lmsNavigation) {
+        // A published declaration does not mean the old audible anchor is
+        // current. Let a fresh speaker poll adopt the selected row first.
+        for (const auto &selection : rowOwner.selectionSnapshot()) {
+            if (selection.second.phase != Selection::Published) return false;
+            if (selection.first != snapshot.index) continue;
+            const auto audible = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
+                return entry.stream == current;
+            });
+            if (audible == items.end()) return false;
+            std::lock_guard<std::mutex> sourceLock(sourceMutex);
+            const auto identity = rowOwner.sourceToken(audible->owner ? audible->owner : audible->stream);
+            if (!identity || *identity != selection.second.token) return false;
+        }
+    }
+    previous = publishedWindowPolicy;
+    window.reconcile(snapshot);
+    const bool changed = windowDirty || previous.revision != snapshot.revision || previous.shuffle != snapshot.shuffle ||
+                         previous.repeat != snapshot.repeat;
+    if (!changed) return false;
+    return true;
+}
+
 // Confirm the playlist and audible anchor, resolve a retained seek or pair a
 // target, then verify queue edits before retiring rows and publishing the move.
 void QueueRoom::Impl::reconcileWindow() {
@@ -89,26 +115,8 @@ void QueueRoom::Impl::reconcileWindow() {
     auto &navigationItem = nav.navigationItem;
     queue_audio::PlaylistSnapshot snapshot;
     if (!readWindowSnapshot(nav, snapshot)) return;
-    if (!lmsNavigation) {
-        // A published declaration does not mean the old audible anchor is
-        // current. Let a fresh speaker poll adopt the selected row first.
-        for (const auto &selection : rowOwner.selectionSnapshot()) {
-            if (selection.second.phase != Selection::Published) return;
-            if (selection.first != snapshot.index) continue;
-            const auto audible = std::find_if(items.begin(), items.end(), [this](const auto &entry) {
-                return entry.stream == current;
-            });
-            if (audible == items.end()) return;
-            std::lock_guard<std::mutex> sourceLock(sourceMutex);
-            const auto identity = rowOwner.sourceToken(audible->owner ? audible->owner : audible->stream);
-            if (!identity || *identity != selection.second.token) return;
-        }
-    }
-    const auto previous = publishedWindowPolicy;
-    window.reconcile(snapshot);
-    const bool changed = windowDirty || previous.revision != snapshot.revision || previous.shuffle != snapshot.shuffle ||
-                         previous.repeat != snapshot.repeat;
-    if (!changed) return;
+    queue_audio::QueueWindow::Policy previous;
+    if (!windowChanged(snapshot, previous)) return;
     using Edits = queue_audio::WindowEdits;
     std::vector<Edits::Parent> before, wanted;
     std::map<uint64_t, std::vector<Entry>> entries;
