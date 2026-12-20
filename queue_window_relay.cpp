@@ -163,26 +163,13 @@ void QueueRoom::Impl::findEditAnchor(WindowTarget &nav, WindowPlan &plan) {
     }
 }
 
-// Confirm the playlist and audible anchor, resolve a retained seek or pair a
-// target, then verify queue edits before retiring rows and publishing the move.
-void QueueRoom::Impl::reconcileWindow() {
-    const auto &items = rowOwner.layout();
-    using Edits = queue_audio::WindowEdits;
-    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+// Release a deleted anchor or identify the app selection for this occurrence (I1, I2).
+bool QueueRoom::Impl::selectAudibleSlot(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot) {
     auto &navigationToken = nav.navigationToken;
-    auto &navigationItem = nav.navigationItem;
-    queue_audio::PlaylistSnapshot snapshot;
-    if (!readWindowSnapshot(nav, snapshot)) return;
-    queue_audio::QueueWindow::Policy previous;
-    if (!windowChanged(snapshot, previous)) return;
-    WindowPlan plan;
-    auto &before = plan.before;
-    auto &wanted = plan.wanted;
-    auto &entries = plan.entries;
+    auto &audible = nav.audible;
+    auto &selected = nav.selected;
     auto &anchor = plan.anchor;
-    if (!collectWindowRows(plan)) return;
-    findEditAnchor(nav, plan);
-    const auto audible = lmsNavigation ? window.find(navigationToken) : window.find(anchor);
+    nav.audible = lmsNavigation ? window.find(navigationToken) : window.find(anchor);
     if (!audible) {
         // Deleting/clearing the audible occurrence makes preserving its LMS
         // identity impossible. Release only our owned queue; no CLI echo.
@@ -197,14 +184,41 @@ void QueueRoom::Impl::reconcileWindow() {
         playlist = std::move(snapshot);
         publishedWindowPolicy = window.policy();
         windowDirty = false;
-        return;
+        return false;
     }
-    const auto selected = rowOwner.selectionAt(audible->index);
-    const bool rewindEcho = lmsNavigation && selected &&
+    nav.selected = rowOwner.selectionAt(audible->index);
+    nav.rewindEcho = lmsNavigation && selected &&
         selected->token == navigationToken && selected->rewindMs.has_value();
-    const bool speakerSelection = selected &&
+    nav.speakerSelection = selected &&
         selected->token == navigationToken && selected->phase == Selection::Producing &&
         !selected->rewindMs;
+    return true;
+}
+
+// Confirm the playlist and audible anchor, resolve a retained seek or pair a
+// target, then verify queue edits before retiring rows and publishing the move.
+void QueueRoom::Impl::reconcileWindow() {
+    const auto &items = rowOwner.layout();
+    using Edits = queue_audio::WindowEdits;
+    WindowTarget nav{rowOwner.navigationToken(), rowOwner.navigationTarget()};
+    auto &navigationToken = nav.navigationToken;
+    auto &navigationItem = nav.navigationItem;
+    auto &audible = nav.audible;
+    auto &selected = nav.selected;
+    auto &rewindEcho = nav.rewindEcho;
+    auto &speakerSelection = nav.speakerSelection;
+    queue_audio::PlaylistSnapshot snapshot;
+    if (!readWindowSnapshot(nav, snapshot)) return;
+    queue_audio::QueueWindow::Policy previous;
+    if (!windowChanged(snapshot, previous)) return;
+    WindowPlan plan;
+    auto &before = plan.before;
+    auto &wanted = plan.wanted;
+    auto &entries = plan.entries;
+    auto &anchor = plan.anchor;
+    if (!collectWindowRows(plan)) return;
+    findEditAnchor(nav, plan);
+    if (!selectAudibleSlot(nav, plan, snapshot)) return;
     if (lmsNavigation && navigationFrom == audible->index && !speakerSelection) {
         const auto records = queue.snapshot();
         const auto producer = std::find_if(records.begin(), records.end(), [&navigationItem](const auto &r) {
