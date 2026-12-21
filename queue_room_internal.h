@@ -194,6 +194,9 @@ struct QueueRoom::Impl {
     std::optional<SpeakerPositionSample> previousPrecisePosition;
     struct RendererSeekPosition { uint64_t targetMs; double issued; };
     std::optional<RendererSeekPosition> rendererSeekPosition;
+    // Verification can finish before playback reaches a fractional seek.
+    struct FractionalSeek { uint64_t occurrence, rendererMs; };
+    std::optional<FractionalSeek> fractionalSeek;
     double rendererObservationAfter = 0;
     std::chrono::steady_clock::time_point nextPositionStatus{};
     unsigned pollMs = pollSetting();

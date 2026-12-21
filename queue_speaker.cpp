@@ -644,7 +644,16 @@ bool QueueRoom::Impl::reportPlayback(const ClockReading &clock, const AudibleRow
 
 // Report clock corrections and finish handoff on confirmed playback (I5).
 void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReading &seek, const PlaybackUpdate &update) {
-    if (clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
+    // A timer can report 1 ms or a header zero until the seek origin.
+    // Refresh LMS once the installed playing clock has positive elapsed time.
+    const bool crossed = fractionalSeek && fractionalSeek->occurrence == current &&
+        clock.precise && speakerPlaying(clock.precise->state) && seek.reportedMs > fractionalSeek->rendererMs;
+    if (crossed) {
+        fractionalSeek.reset();
+        logQueue("fractional seek occurrence=" + std::to_string(current) +
+                 " position_ms=" + std::to_string(seek.reportedMs));
+    }
+    if (crossed || clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
         requestStatus();
     if (current != update.previous || state != update.old) {
         publish();

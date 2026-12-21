@@ -651,6 +651,10 @@ origins in the bridge: precise elapsed subtracts the selected seek offset,
 while UPnP preserves the first-observation origin. The host requests an immediate
 STMt through Player::requestStatus after confirmed discontinuities, audible item
 and playback-state changes, source switches and a known speaker-rewind echo.
+Sonos starts an in-row LMS seek at a whole second. For a fractional target
+the bridge requests one more STMt when the precise playing position first
+passes the target, so LMS stops extrapolating from a 1 ms timer or holding
+a zero header. Buffering reports and whole-second seeks are unchanged.
 The core handles requests on its next control-loop turn, coalescing extra
 status reports to at most one per 50 ms without moving the periodic heartbeat.
 The old maximum 500 ms reconciliation tolerance is retained; precise-source
