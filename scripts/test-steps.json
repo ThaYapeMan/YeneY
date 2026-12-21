@@ -8773,6 +8773,42 @@
       ],
       "label": "exact-position-t8",
       "time_judging": true
+    },
+    {
+      "name": "exact-position-fractional-timer",
+      "target": "main",
+      "command": "python3 tests/exact_position/fractional.py timer",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 22.0,
+      "reason": "Check fractional seek alignment when the timer fires before the successor header.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-fractional-timer",
+      "time_judging": true
+    },
+    {
+      "name": "exact-position-fractional-header",
+      "target": "main",
+      "command": "python3 tests/exact_position/fractional.py header",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 22.0,
+      "reason": "Check fractional seek alignment when the timer fires after the successor header.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-fractional-header",
+      "time_judging": true
     }
   ],
   "orders": {
@@ -9073,7 +9109,9 @@
       "exact-position-t6",
       "exact-position-t7",
       "radio-icy",
-      "exact-position-t8"
+      "exact-position-t8",
+      "exact-position-fractional-timer",
+      "exact-position-fractional-header"
     ],
     "fast": [
       "real-room-app",
