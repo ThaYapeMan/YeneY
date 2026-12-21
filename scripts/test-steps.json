@@ -8809,6 +8809,24 @@
       ],
       "label": "exact-position-fractional-header",
       "time_judging": true
+    },
+    {
+      "name": "exact-position-partial",
+      "target": "main",
+      "command": "python3 tests/exact_position/partial.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 21.0,
+      "reason": "Check that only a fractional position inside the retained row triggers a catch-up report.",
+      "modes": [
+        "full"
+      ],
+      "label": "exact-position-partial",
+      "time_judging": true
     }
   ],
   "orders": {
@@ -9111,7 +9129,8 @@
       "radio-icy",
       "exact-position-t8",
       "exact-position-fractional-timer",
-      "exact-position-fractional-header"
+      "exact-position-fractional-header",
+      "exact-position-partial"
     ],
     "fast": [
       "real-room-app",

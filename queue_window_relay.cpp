@@ -253,12 +253,12 @@ void QueueRoom::Impl::seekRetainedRow(
     if (navigationItem->uri != retained->uri) owned.erase(navigationItem->uri);
     queue.reanchorSpeaker(current, retained->originMs, seekMs);
     const bool superseded = rowOwner.queuedSelectionForOtherRow(navigationToken);
-    // Sonos starts at a whole second. Track only a new fractional LMS
-    // seek, in the retained row's coordinates, until playback catches up.
+    // Sonos starts at a whole second. Track a fractional position
+    // inside the retained row, since its origin can itself be fractional.
     fractionalSeek.reset();
     if (!superseded && !rewind) {
         actions.seekTime(*rendererMs);
-        if (seekMs % 1000) fractionalSeek = FractionalSeek{current, *rendererMs};
+        if (*rendererMs % 1000) fractionalSeek = FractionalSeek{current, *rendererMs};
         // Verify the whole second sent by seekTime, not the later LMS origin.
         const auto landingMs = fractionalSeek ? *rendererMs / 1000 * 1000 : *rendererMs;
         rendererSeekPosition = RendererSeekPosition{landingMs, positionMonotonic()};
