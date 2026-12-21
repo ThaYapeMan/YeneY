@@ -259,7 +259,9 @@ void QueueRoom::Impl::seekRetainedRow(
     if (!superseded && !rewind) {
         actions.seekTime(*rendererMs);
         if (seekMs % 1000) fractionalSeek = FractionalSeek{current, *rendererMs};
-        rendererSeekPosition = RendererSeekPosition{*rendererMs, positionMonotonic()};
+        // Verify the whole second sent by seekTime, not the later LMS origin.
+        const auto landingMs = fractionalSeek ? *rendererMs / 1000 * 1000 : *rendererMs;
+        rendererSeekPosition = RendererSeekPosition{landingMs, positionMonotonic()};
     }
     lastElapsed = *rendererMs / 1000;
     speakerChanges->selected();

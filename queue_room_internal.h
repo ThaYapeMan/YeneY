@@ -195,7 +195,10 @@ struct QueueRoom::Impl {
     struct RendererSeekPosition { uint64_t targetMs; double issued; };
     std::optional<RendererSeekPosition> rendererSeekPosition;
     // Verification can finish before playback reaches a fractional seek.
-    struct FractionalSeek { uint64_t occurrence, rendererMs; };
+    struct FractionalSeek {
+        uint64_t occurrence, rendererMs;
+        double landedAt = 0; // A buffering landing precedes any playback advancement.
+    };
     std::optional<FractionalSeek> fractionalSeek;
     double rendererObservationAfter = 0;
     std::chrono::steady_clock::time_point nextPositionStatus{};

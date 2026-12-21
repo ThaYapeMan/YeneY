@@ -51,7 +51,9 @@ navigation against the old row.
 Sonos starts an in-row LMS seek at a whole second. For a fractional target
 the bridge requests one more STMt when the precise playing position first
 passes the target, so LMS stops extrapolating from a 1 ms timer or holding
-a zero header. Buffering reports and whole-second seeks are unchanged.
+a zero header. Verification uses the whole second sent to Sonos and counts
+advancement from the landing event when observed. The 500 ms tolerance,
+buffering reports and whole-second seeks are unchanged.
 
 Grouping re-reads local/info and follows its advertised secure websocketUrl,
 including a coordinator at another numeric address and port. The coordinator's

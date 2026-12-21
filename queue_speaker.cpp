@@ -242,6 +242,11 @@ void QueueRoom::Impl::consumeSpeakerEvents(ClockReading &clock) {
             logQueue("speaker event itemId=" + sample.item + " position_ms=" + std::to_string(sample.positionMs) +
                 " previousItemId=" + sample.previousItem + " previousPositionMillis=" +
                 (sample.previousPositionMs ? std::to_string(*sample.previousPositionMs) : "unavailable"));
+            // The identity read may finish after buffering. Keep the time of
+            // the actual landing even if the next fit already shows playback.
+            if (fractionalSeek && rendererSeekPosition && clock.precise && sample.item == clock.precise->item &&
+                sample.sampleTime >= rendererSeekPosition->issued && sample.positionMs == rendererSeekPosition->targetMs)
+                fractionalSeek->landedAt = sample.sampleTime;
             const auto length = websocketExactLengths.find(sample.previousItem);
             if (sample.previousPositionMs && length != websocketExactLengths.end() &&
                 (sample.item != sample.previousItem || sample.state == "STOPPED") &&
@@ -467,8 +472,12 @@ bool QueueRoom::Impl::verifySeek(const ClockReading &clock, const TransportReadi
         clock.precise->sampleTime - rendererSeekPosition->issued < 3;
     seek.rendererPositionConfirmed = clock.rendererObservationConfirmed;
     if (clock.precise && rendererSeekPosition) {
+        // Playback cannot advance before the observed landing. Keep the
+        // original issue time for the echo deadline and the same 500 ms test.
+        const double start = fractionalSeek && fractionalSeek->landedAt ?
+            fractionalSeek->landedAt : rendererSeekPosition->issued;
         const auto error = clock.precise->positionMs - rendererSeekPosition->targetMs -
-            (speakerPlaying(clock.precise->state) ? std::max(0.0, clock.precise->sampleTime - rendererSeekPosition->issued) * 1000 : 0);
+            (speakerPlaying(clock.precise->state) ? std::max(0.0, clock.precise->sampleTime - start) * 1000 : 0);
         if (std::abs(error) <= 500) {
             logQueue("seek verification source=" + activePositionSource + " error_ms=" + std::to_string(error) + " tolerance_ms=500");
             rendererSeekPosition.reset();
