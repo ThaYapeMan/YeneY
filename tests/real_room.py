@@ -57,6 +57,16 @@ def check(condition, message):
         raise AssertionError(message)
 
 
+def check_repeat_release(actions, original, restored):
+    # Release stops playback before restoring the speaker's own play mode.
+    # Only the live change belongs to the repeat-off leg.
+    check('Stop' in actions, 'missing release Stop')
+    stop = actions.index('Stop')
+    check(actions[:stop].count('SetPlayMode') == 1, 'repeat off writes')
+    check(actions[stop+1:].count('SetPlayMode') <= 1, 'repeat restore writes')
+    check(restored == original, 'repeat restore mode')
+
+
 class Room:
     def __init__(self, config, name):
         self.address = tuple(config['gateway'])
@@ -270,6 +280,10 @@ class Room:
 
     def fresh(self, tracks=None, repeat=0):
         self.release()
+        return self.load_fresh(tracks, repeat)
+
+    def load_fresh(self, tracks, repeat):
+        # Repeat checks need to read the unowned mode between release and load.
         self.lms('playlist shuffle 0')
         self.lms(f'playlist repeat {repeat}')
         delay = self.load(tracks)
@@ -404,7 +418,7 @@ class Room:
             self.notes.append(f'restart {self.fresh()}ms')
             check(len(ends) == 1 and m == 'stop', 'end decision or LMS stop')
 
-    def repeat_edge(self, index, mode, change=None):
+    def repeat_edge(self, index, mode, change=None, original=None):
         # Exclude the setup seek from the natural boundary's command count.
         if index and self.sample()[1] != index:
             self.lms(f'playlist index {index}')
@@ -436,7 +450,7 @@ class Room:
         else:
             check((m,s) == ('stop','STOPPED') and starts == 0, 'repeat off')
         if not mode and change is not None:
-            check(actions.count('SetPlayMode') == 1, 'repeat off writes')
+            check_repeat_release(actions, original, self.mode())
         if mode:
             check(actions == ([] if change is None else ['SetPlayMode']), 'repeat writes')
 
@@ -459,11 +473,16 @@ class Room:
             self.app.mode(self.before['playmode'])
             check((mode,count,restored) == ('REPEAT_ONE',1,'SHUFFLE_NOREPEAT'), 'takeover mode')
             return
-        self.fresh(repeat={'one':1,'all':2,'off':2,'change':0}[case])
         if case == 'change':
+            # Capture the mode this acquisition must restore at the ordinary end.
+            self.release()
+            original = self.mode()
+            self.load_fresh(None, 0)
             self.repeat_edge(last, 0, 1)
-            self.repeat_edge(last, 1, 0)
-        elif case == 'off':
+            self.repeat_edge(last, 1, 0, original)
+            return
+        self.fresh(repeat=1 if case == 'one' else 2)
+        if case == 'off':
             self.wait_mode('REPEAT_ALL')
             self.lms('playlist repeat 0')
             self.wait_mode('NORMAL')
