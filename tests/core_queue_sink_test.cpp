@@ -365,6 +365,30 @@ int main() {
         assert(sink.outputEmpty(200)); // no playing observation to override producer exhaustion
         std::cout << "PASS speaker producer lag: confirmed playing before immutable end is not a local underrun\n";
     }
+    for (uint32_t seek : {12000u, 12500u}) {
+        CoreQueueSink sink("SeekClock", c, 1);
+        sink.useSpeakerClock();
+        sink.coreEvent("strm", 1, 0);
+        sink.trackDescriptor({1, 8000, 16000, 0, 0});
+        sink.trackBoundary(0, {8000, 24, 2, false}, false);
+        std::vector<yeney::Frame> pcm(1000, {256, -256});
+        assert(sink.write(pcm.data(), pcm.size(), false) == pcm.size());
+        sink.waitIdle();
+        sink.reanchorSpeaker(1, 12000, seek);
+        sink.speakerPosition(1, 0, yeney::PlaybackState::Playing);
+        sink.positionClock(1, [] { return 13889u; });
+        const auto exact = sink.audibleElapsedMs(1);
+        assert(exact == 13889 && sink.relativeElapsedMs(1, 12000) == 13889 - seek);
+
+        // reportPlayback reads the new baseline before reinstalling the clock.
+        sink.speakerPosition(1, 1889 * 8, yeney::PlaybackState::Playing);
+        const auto room = sink.audibleElapsedMs(1);
+        const auto lms = sink.relativeElapsedMs(1, 12000);
+        fprintf(stderr, "seek=%u exact=%u room=%u LMS=%u expected=%u\n",
+                seek, exact.value(), room.value(), lms.value(), 13889 - seek);
+        assert(room == exact);
+        assert(lms == 13889 - seek);
+    }
     {
         CoreQueueSink sink("SpeakerZero", c, 1);
         sink.useSpeakerClock();

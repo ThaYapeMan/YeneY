@@ -646,11 +646,13 @@ The first sample is usable. Socket/command failure falls back; retry after
 
 Speaker seek/rewind detection uses milliseconds; exact UPnP owned URI identity,
 the selection arbiter, I1–I6 and immutable audio promises remain authoritative.
-The STAT getter evaluates the fit at request time. QueuePathSink handles clock
-origins in the bridge: precise elapsed subtracts the selected seek offset,
-while UPnP preserves the first-observation origin. The host requests an immediate
-STMt through Player::requestStatus after confirmed discontinuities, audible item
-and playback-state changes, source switches and a known speaker-rewind echo.
+The STAT getter evaluates the fit at request time.
+CoreQueueSink measures elapsed time for LMS from the recorded seek position
+even while renewing the exact clock. It reports zero until that position is
+reached. Ordinary UPnP starts still use the first observation as origin.
+The host requests an immediate STMt through Player::requestStatus after
+confirmed discontinuities, audible item and playback-state changes, source
+switches and a known speaker-rewind echo.
 Sonos starts an in-row LMS seek at a whole second. For a fractional target
 the bridge requests one more STMt when the precise playing position first
 passes the target, so LMS stops extrapolating from a 1 ms timer or holding

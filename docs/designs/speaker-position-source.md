@@ -38,8 +38,10 @@ command, and no renderer Seek echo. The ticket records that integer target.
 The fitted source is queried when the core asks for elapsed, rather than only
 when the room worker polls. The bridge's QueuePathSink supplies the relative
 clock; the core's queueRelativeClock option is disabled in the host.
-UPnP retains its observation-origin subtraction. A precise clock subtracts the
-selected producer seek offset instead, preserving position before observation.
+For a seek, both UPnP and the fitted clock subtract the occurrence's recorded
+seek position, including while the bridge renews the fit. Elapsed stays zero
+until the speaker reaches that position. Ordinary UPnP starts still subtract
+the first observation. The room reports the absolute speaker position.
 Player::requestStatus asks the core for a current STMt on its next control-loop
 turn, coalesced to at most one extra report per 50 ms. It does not move the
 periodic heartbeat. The bridge asks on confirmed discontinuity, audible item,

@@ -1116,19 +1116,16 @@ std::optional<uint32_t> CoreQueueSink::coarseSpeakerElapsed() const {
 std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, uint32_t coarseOrigin) const {
     std::lock_guard<std::mutex> lock(mutex);
     if (occurrence != audibleSource) return {};
-    auto value = coarseSpeakerElapsed();
+    std::optional<uint32_t> fitted;
+    if (preciseElapsed && occurrence == preciseOccurrence) fitted = preciseElapsed();
+    const auto value = fitted ? fitted : coarseSpeakerElapsed();
+
+    // LMS keeps the seek offset while speakerPosition clears the fitted clock
+    // for a new baseline. Fitted and recovered clocks also keep a zero origin.
     auto origin = coarseOrigin;
-    if (occurrence == recoveredClockOccurrence) {
-        const auto record = records.find(occurrence);
-        if (record != records.end()) origin = record->second.seekPositionMs;
-    }
-    if (preciseElapsed && occurrence == preciseOccurrence) {
-        if (auto fitted = preciseElapsed()) {
-            value = fitted;
-            const auto record = records.find(occurrence);
-            if (record != records.end()) origin = record->second.seekPositionMs;
-        }
-    }
+    const auto record = records.find(occurrence);
+    if (record != records.end() && (record->second.seekPositionMs || fitted || occurrence == recoveredClockOccurrence))
+        origin = record->second.seekPositionMs;
     return value ? std::optional<uint32_t>(*value >= origin ? *value - origin : 0) : std::nullopt;
 }
 void CoreQueueSink::positionClock(uint64_t occurrence, std::function<std::optional<uint32_t>()> clock) {
