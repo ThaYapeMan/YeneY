@@ -113,6 +113,7 @@ extern "C" int squeezebox_response_open(unsigned stream);
 extern "C" int squeezebox_response_streaming(unsigned stream);
 extern "C" int squeezebox_request_open(unsigned stream);
 extern "C" void configure_squeezebox_close_logging(bool own);
+extern "C" void shutdown_squeezebox_close_logging();
 extern "C" void acknowledge_squeezebox_resume(unsigned stream);
 extern "C" void invalidate_squeezebox_held_get(unsigned stream);
 static std::mutex stopMutex;
@@ -601,15 +602,13 @@ static bridge::LmsIdentity lmsIdentity(std::string product, const std::string& f
 
 // Runs yeney-core on a dedicated thread; returns when the
 // LMS connection is torn down (e.g. process shutdown).
-static void runPlayerClient(const char* server, std::string playerName,
+static int runPlayerClient(const char* server, std::string playerName,
                             std::future<std::string> product, std::string firmware, queue_audio::Format format)
 {
     const auto identity = lmsIdentity(product.get(), firmware, format);
     if (gQueueRoom)
-        bridge::runQueueCoreClient(server, gMac, playerName.c_str(), identity, *gQueueRoom);
-    else
-        runCoreClient(server, gMac, playerName.c_str(), identity);
-    printf("player client thread stopped\n");
+        return bridge::runQueueCoreClient(server, gMac, playerName.c_str(), identity, *gQueueRoom);
+    return runCoreClient(server, gMac, playerName.c_str(), identity);
 }
 
 // Shared by SetAVTransportURI and HTTP redirects, including resource parameters.
@@ -885,7 +884,7 @@ void refreshStatus(bridge::Status& status)
         status.print();
 }
 
-void runBridgeLoop(bridge::Status& status)
+void runBridgeLoop(bridge::Status& status, const std::atomic<int>& result)
 {
     unsigned idleTicks = 0;
     constexpr unsigned kStatusRefreshTicks = 3000;  // ~30s at the 10ms sleep below
@@ -893,7 +892,8 @@ void runBridgeLoop(bridge::Status& status)
     status.update();
     auto nextPoll = std::chrono::steady_clock::now() + std::chrono::milliseconds(gPlayer->pollIntervalMs());
 
-    for (;;) {
+    // A client publishes its exit status after releasing playback.
+    while (result.load() < 0) {
         bridge::streamMetrics().tick();
         if (streamTopologyPending.exchange(false) && !gQueueRoom) {
             auto own = std::dynamic_pointer_cast<upnp::OwnSpeakerControl>(gPlayer);
@@ -1120,20 +1120,22 @@ int main(int argc, char** argv)
             const auto id = streamId.load();
             return upnp::StreamActivity{bool(squeezebox_response_streaming(id)), bool(squeezebox_request_open(id)), !lmsPaused.load() && !speakerRelinquished.load()};
         }, [] { onSonosEvent(nullptr); }, serverBackend);
-        // Core's clean signal path calls exit(), which skips main's
-        // automatic Status (and its shared player reference) destructor.
-        std::atexit([] {
-            auto own = std::dynamic_pointer_cast<upnp::OwnSpeakerControl>(gPlayer);
-            if (own) own->shutdownEvents();
-            auto server = std::dynamic_pointer_cast<upnp::HttpServer>(gStreamServer);
-            if (server) server->shutdown();
-        });
     }
+    // Stop event producers before draining HTTP, including on startup failure.
+    auto shutdownNetwork = [] {
+        std::static_pointer_cast<upnp::OwnSpeakerControl>(gPlayer)->shutdownEvents();
+        std::static_pointer_cast<upnp::HttpServer>(gStreamServer)->shutdown();
+        shutdown_squeezebox_close_logging();
+    };
     if (!room) {
+        shutdownNetwork();
         printf("Please specify a room to join with the --room option\n");
         return EXIT_FAILURE;
     }
-    if (!gPlayer->discover(room, ip ? ip : "")) return EXIT_FAILURE;
+    if (!gPlayer->discover(room, ip ? ip : "")) {
+        shutdownNetwork();
+        return EXIT_FAILURE;
+    }
     const auto selectedSpeaker = gPlayer->speaker();
     const auto queueFormat = queue_audio::queueFormat(selectedSpeaker.name);
     if (queueFormat != queue_audio::Format::Wav)
@@ -1203,19 +1205,28 @@ int main(int argc, char** argv)
         mode->publish(initial);
         bridge::setRoomStatus(mode);
     }
-    static std::unique_ptr<bridge::VolumeWorker> volume;
-    char volumeMac[18];
-    snprintf(volumeMac, sizeof volumeMac, "%02x:%02x:%02x:%02x:%02x:%02x", gMac[0], gMac[1], gMac[2], gMac[3], gMac[4], gMac[5]);
-    volume.reset(new bridge::VolumeWorker(std::dynamic_pointer_cast<upnp::OwnSpeakerControl>(gPlayer),
-        gServer.substr(0, gServer.find(':')), volumeMac, bridge::roomVolumeSettings()));
-    static StopTimer stopTimer;
-    std::thread playerThread(runPlayerClient, gServer.empty() ? nullptr : gServer.c_str(),
-                             bridge::playerName().displayName, std::move(product), selectedSpeaker.firmware, queueFormat);
-
-    runBridgeLoop(status);
-
+    std::atomic<int> result{-1};
+    std::thread playerThread;
+    {
+        // Scope the timer and volume worker so both join before network teardown.
+        char volumeMac[18];
+        snprintf(volumeMac, sizeof volumeMac, "%02x:%02x:%02x:%02x:%02x:%02x", gMac[0], gMac[1], gMac[2], gMac[3], gMac[4], gMac[5]);
+        bridge::VolumeWorker volume(std::dynamic_pointer_cast<upnp::OwnSpeakerControl>(gPlayer),
+            gServer.substr(0, gServer.find(':')), volumeMac, bridge::roomVolumeSettings());
+        StopTimer stopTimer;
+        playerThread = std::thread([&] {
+            result = runPlayerClient(gServer.empty() ? nullptr : gServer.c_str(),
+                bridge::playerName().displayName, std::move(product), selectedSpeaker.firmware, queueFormat);
+        });
+        runBridgeLoop(status, result);
+    }
+    shutdownNetwork();
+    // With callbacks drained, destroy the room and join its remaining sink workers.
+    delete gQueueRoom;
+    gQueueRoom = nullptr;
     playerThread.join();
-    return 0;
+    printf("yeney: main joined player\n");
+    return result.load();
 }
 
 namespace {

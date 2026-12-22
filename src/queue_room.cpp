@@ -302,47 +302,55 @@ bool QueueRoom::remoteSource(uint64_t id) const {
     return it == impl->remote.end() || it->second;
 }
 void QueueRoom::statusPlayer(yeney::Player *player) { impl->statusPlayer.store(player); }
-void runQueueCoreClient(const char *server, const uint8_t *mac, const char *name, const LmsIdentity &identity, QueueRoom &room) {
+int runQueueCoreClient(const char *server, const uint8_t *mac, const char *name, const LmsIdentity &identity, QueueRoom &room) {
     std::signal(SIGINT, stopRoom);
     std::signal(SIGTERM, stopRoom);
     LmsIcon icon(mac, [](const auto &line) { std::printf("%s\n", line.c_str()); });
-    yeney::Config config;
-    config.modelName = identity.modelName;
-    config.firmware = identity.firmware;
-    std::string host = server ? server : "";
-    auto colon = host.find(':');
-    if (colon != std::string::npos) {
-        config.port = std::stoul(host.substr(colon + 1));
-        host.resize(colon);
+    // Keep the status target alive until the room worker has joined, even on failure.
+    std::unique_ptr<yeney::Player> player;
+    int result = 0;
+    try {
+        yeney::Config config;
+        config.modelName = identity.modelName;
+        config.firmware = identity.firmware;
+        std::string host = server ? server : "";
+        auto colon = host.find(':');
+        if (colon != std::string::npos) {
+            config.port = std::stoul(host.substr(colon + 1));
+            host.resize(colon);
+        }
+        config.server = host;
+        config.name = name;
+        config.connectionReady = [&icon, &room](const auto &peer) {
+            room.sourcePeer(peer);
+            icon.connected(peer);
+        };
+        std::copy(mac, mac + 6, config.mac.begin());
+        config.startOnSubmit = true;
+        config.joinConvertedTracks = room.joinConvertedTracks();
+        config.observeCommand = [&room](const auto &c) { room.command(c); };
+        config.deferQueueStart = [&room] { return room.deferStart(); };
+        config.decoderFactory = [&room](const auto &c) { return room.decoder(c); };
+        config.queueNextDelayMs = queueNextDelayMs();
+        config.flacSourceInfo = [&room](uint64_t id, auto info) { return room.flacSourceInfo(id, info); };
+        config.queueHostFailures = true;
+        // The bridge supplies elapsed relative to the selected seek offset.
+        // A precise source must retain time before the first observation.
+        config.queueRelativeClock = false;
+        config.queueRemoteSource = [&room](uint64_t id) { return room.remoteSource(id); };
+        config.log = [](const auto &line) { std::printf("core: %s\n", line.c_str()); if ((line.rfind("STMs ", 0) == 0 || line.rfind("STMt ", 0) == 0) && yeney_stream_track_changed) yeney_stream_track_changed(); };
+        player = std::make_unique<yeney::Player>(config, room.sink());
+        room.statusPlayer(player.get());
+        roomStopDescriptor = player->armStopNotification();
+        player->run(roomStop);
+    } catch (const std::exception &error) {
+        std::printf("core: fatal: %s\n", error.what());
+        result = 1;
     }
-    config.server = host;
-    config.name = name;
-    config.connectionReady = [&icon, &room](const auto &peer) {
-        room.sourcePeer(peer);
-        icon.connected(peer);
-    };
-    std::copy(mac, mac + 6, config.mac.begin());
-    config.startOnSubmit = true;
-    config.joinConvertedTracks = room.joinConvertedTracks();
-    config.observeCommand = [&room](const auto &c) { room.command(c); };
-    config.deferQueueStart = [&room] { return room.deferStart(); };
-    config.decoderFactory = [&room](const auto &c) { return room.decoder(c); };
-    config.queueNextDelayMs = queueNextDelayMs();
-    config.flacSourceInfo = [&room](uint64_t id, auto info) { return room.flacSourceInfo(id, info); };
-    config.queueHostFailures = true;
-    // The bridge supplies elapsed relative to the selected seek offset.
-    // A precise source must retain time before the first observation.
-    config.queueRelativeClock = false;
-    config.queueRemoteSource = [&room](uint64_t id) { return room.remoteSource(id); };
-    config.log = [](const auto &line) { std::printf("core: %s\n", line.c_str()); if ((line.rfind("STMs ", 0) == 0 || line.rfind("STMt ", 0) == 0) && yeney_stream_track_changed) yeney_stream_track_changed(); };
-    yeney::Player player(config, room.sink());
-    room.statusPlayer(&player);
-    roomStopDescriptor = player.armStopNotification();
-    player.run(roomStop);
     roomStopDescriptor = -1;
     room.shutdown();
     room.statusPlayer(nullptr);
     icon.shutdown();
-    std::exit(0);
+    return result;
 }
 } // namespace bridge

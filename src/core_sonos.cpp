@@ -216,7 +216,7 @@ void CoreSonosSink::feed() {
         notifyProgress();
     }
 }
-void runCoreClient(const char* server, const uint8_t* mac, const char* name, const bridge::LmsIdentity& identity) {
+int runCoreClient(const char* server, const uint8_t* mac, const char* name, const bridge::LmsIdentity& identity) {
     for (int sig : {SIGINT, SIGTERM, SIGQUIT, SIGHUP}) std::signal(sig, stopCore);
     try {
         CoreSonosSink sink(mac);
@@ -246,7 +246,8 @@ void runCoreClient(const char* server, const uint8_t* mac, const char* name, con
         coreStopDescriptor = -1;
     } catch (const std::exception& error) {
         printf("core: fatal: %s\n", error.what());
-        std::exit(1);
+        coreStopDescriptor = -1;
+        return 1;
     }
-    std::exit(0); // Run the registered HTTP/event cleanup.
+    return 0; // Main owns process shutdown.
 }

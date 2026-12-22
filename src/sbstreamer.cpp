@@ -77,6 +77,8 @@ struct StreamRequest {
     std::atomic<bool> serving{false};
 };
 static bridge::StreamCloseLog closeLog;
+// Join deferred logging before process teardown.
+extern "C" void shutdown_squeezebox_close_logging() { closeLog.shutdown(); }
 static std::atomic<bool> deferCloseLog{false};
 extern "C" void configure_squeezebox_close_logging(bool own) { deferCloseLog = own; }
 static unsigned long long nextRequestId = 0;

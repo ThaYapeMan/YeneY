@@ -70,5 +70,5 @@ public:
     bool paced() const override { return false; }
     unsigned clockPollMs() const override;
 };
-void runCoreClient(const char* server, const uint8_t* mac, const char* name, const bridge::LmsIdentity& identity);
+int runCoreClient(const char* server, const uint8_t* mac, const char* name, const bridge::LmsIdentity& identity);
 extern "C" int sonos_output_running();

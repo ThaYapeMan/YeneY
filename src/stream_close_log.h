@@ -50,7 +50,9 @@ class StreamCloseLog {
         }
     }
 public:
-    ~StreamCloseLog() {
+    ~StreamCloseLog() { shutdown(); }
+    // Once HTTP has drained, no request can start another worker.
+    void shutdown() {
         { std::lock_guard<std::mutex> lock(mutex); stopping = true; }
         changed.notify_one();
         if (worker.joinable()) worker.join();

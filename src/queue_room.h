@@ -31,5 +31,5 @@ public:
     void sourcePeer(const std::string &);
     std::optional<yeney::FlacSourceInfo> flacSourceInfo(uint64_t, std::optional<yeney::FlacSourceInfo>);
 };
-void runQueueCoreClient(const char *, const uint8_t *, const char *, const LmsIdentity &, QueueRoom &);
+int runQueueCoreClient(const char *, const uint8_t *, const char *, const LmsIdentity &, QueueRoom &);
 } // namespace bridge
