@@ -13,10 +13,10 @@
 #   capture.pcap     all speaker traffic (512-byte snapshots) + slimproto (3483)
 #
 # Usage (as root on the bridge host):
-#   scripts/device-test.sh                  # scenarios 1–7
-#   SCENARIOS="1 2" scripts/device-test.sh  # a subset
-#   LONG_PAUSE=1200 scripts/device-test.sh  # 20-minute pause in scenario 6
-#   LMS_SSH=root@192.168.178.23 scripts/device-test.sh   # also tail server.log
+#   tests/device-test.sh                  # scenarios 1–7
+#   SCENARIOS="1 2" tests/device-test.sh  # a subset
+#   LONG_PAUSE=1200 tests/device-test.sh  # 20-minute pause in scenario 6
+#   LMS_SSH=root@192.168.178.23 tests/device-test.sh   # also tail server.log
 #
 # Settings (environment):
 #   ROOM        Sonos room / systemd instance            (default: Study)

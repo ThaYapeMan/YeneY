@@ -73,7 +73,7 @@ clean:
 
 .PHONY: test test-run install
 test:
-	python3 scripts/run-tests.py python3 scripts/test-runner.py --mode full
+	python3 tests/run-tests.py python3 tests/test-runner.py --mode full
 
 install: yeney-queue-dryrun smoke
 	install -d -m 0755 /var/lib/yeney
@@ -293,7 +293,7 @@ full-queue-acceptance: yeney
 .PHONY: test-fast test-fast-run
 test-fast:
 	$(MAKE) -C third_party/yeney-core format-check
-	python3 scripts/run-tests.py python3 scripts/test-runner.py --mode fast --serial
+	python3 tests/run-tests.py python3 tests/test-runner.py --mode fast --serial
 
 build/speaker_websocket.o: src/speaker_websocket.cpp
 	g++ -std=c++17 -g -O2 -Wall -Wextra $(BRIDGE_INCLUDES) $(DEPFLAGS) -c -o $@ $<
@@ -324,43 +324,43 @@ build/native-pcm-fixture: tests/native_pcm_fixture.cpp src/queue_native_decoder.
 
 .PHONY: test-serial test-run test-fast-run test-build test-fast-build
 test-serial:
-	python3 scripts/run-tests.py python3 scripts/test-runner.py --mode full --serial
+	python3 tests/run-tests.py python3 tests/test-runner.py --mode full --serial
 test-run:
-	python3 scripts/test-runner.py --mode full
+	python3 tests/test-runner.py --mode full
 test-fast-run:
-	python3 scripts/test-runner.py --mode fast --serial
+	python3 tests/test-runner.py --mode fast --serial
 test-build:
-	python3 scripts/test-runner.py --mode full --build-only
+	python3 tests/test-runner.py --mode full --build-only
 test-fast-build:
-	python3 scripts/test-runner.py --mode fast --build-only
+	python3 tests/test-runner.py --mode fast --build-only
 
 .PHONY: full-queue-pressure
 full-queue-pressure:
-	python3 scripts/test-runner.py --selection full-queue-pressure
+	python3 tests/test-runner.py --selection full-queue-pressure
 
 .PHONY: full-queue-pressure-soak
 full-queue-pressure-soak:
-	python3 scripts/test-runner.py --selection full-queue-pressure-soak
+	python3 tests/test-runner.py --selection full-queue-pressure-soak
 
 .PHONY: native-mp4-test
 native-mp4-test:
-	python3 scripts/test-runner.py --selection native-mp4-test
+	python3 tests/test-runner.py --selection native-mp4-test
 
 .PHONY: native-pcm-test
 native-pcm-test:
-	python3 scripts/test-runner.py --selection native-pcm-test
+	python3 tests/test-runner.py --selection native-pcm-test
 
 .PHONY: navigation-soak
 navigation-soak:
-	python3 scripts/test-runner.py --selection navigation-soak
+	python3 tests/test-runner.py --selection navigation-soak
 
 .PHONY: navigation-targeted
 navigation-targeted:
-	python3 scripts/test-runner.py --selection navigation-targeted
+	python3 tests/test-runner.py --selection navigation-targeted
 
 .PHONY: speaker-position-test
 speaker-position-test:
-	python3 scripts/test-runner.py --selection speaker-position-test
+	python3 tests/test-runner.py --selection speaker-position-test
 
 
 BRIDGE_OBJS = $(OBJS) $(QUEUE_CONTROLLER_OBJS) $(QUEUE_ITEM_OBJS)

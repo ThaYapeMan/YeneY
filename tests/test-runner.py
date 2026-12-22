@@ -153,7 +153,7 @@ def execute(step, group, isolated, cores=None, retry=False):
     env.setdefault('YENEY_REAL_LMS_HOME', str(shared/'real-lms-9.1.1'))
     env.setdefault('YENEY_REAL_LMS_PERL5', str(shared/'real-lms-perl5'))
     metrics = group/(name+'.usage')
-    inner = [sys.executable, str(ROOT/'scripts/test-step-time.py'), str(metrics), '/bin/sh', '-c', command(step)]
+    inner = [sys.executable, str(ROOT/'tests/test-step-time.py'), str(metrics), '/bin/sh', '-c', command(step)]
     args = (namespace(group, env) if isolated else []) + inner
     if cores:
         args = ['taskset', '--cpu-list', ','.join(map(str, cores)), *args]
@@ -314,7 +314,7 @@ def main():
     parser.add_argument('--list', action='store_true')
     parser.add_argument('--no-build', action='store_true')
     parser.add_argument('--build-only', action='store_true')
-    parser.add_argument('--manifest', type=Path, default=ROOT/'scripts/test-steps.json')
+    parser.add_argument('--manifest', type=Path, default=ROOT/'tests/test-steps.json')
     parser.add_argument('--plain-split', action='store_true', default=os.environ.get('YENEY_TEST_SCHEDULE') == 'plain')
     parser.add_argument('--lanes', type=int, default=os.environ.get('YENEY_TEST_LANES', '5'),
                         help='Number of isolated timing lanes (1 runs the quiet phase serially)')
@@ -326,7 +326,7 @@ def main():
         parser.error('lane count must be positive')
     if args.environment_file:
         os.environ.update(json.loads(args.environment_file.read_text()))
-    full_gate = args.mode == 'full' and not args.step and not args.selection and args.manifest.resolve() == (ROOT/'scripts/test-steps.json').resolve()
+    full_gate = args.mode == 'full' and not args.step and not args.selection and args.manifest.resolve() == (ROOT/'tests/test-steps.json').resolve()
     if full_gate and os.environ.get('LAMPASTREAM_CONSUMER') == 'off':
         parser.error('the full gate requires the production require_v1 consumer; a skip is a failure')
     manifest = json.loads(args.manifest.read_text())
@@ -426,7 +426,7 @@ def main():
         if full_gate:
             quiet(run, fitness=True)
         if args.serial or jobs == 1:
-            if args.step and steps[0].get('time_judging') and args.manifest.resolve() == (ROOT/'scripts/test-steps.json').resolve():
+            if args.step and steps[0].get('time_judging') and args.manifest.resolve() == (ROOT/'tests/test-steps.json').resolve():
                 quiet(run)
             results = run_group(steps, run, 'serial', args.isolate_step, stop_on_failure=True)
         else:
@@ -488,7 +488,7 @@ def main():
     complete = completeness(steps, results) and (not full_gate or consumer_line is not None)
     for r in results:
         if r['exit']:
-            rerun = shlex.join([sys.executable, str(ROOT/'scripts/run-tests.py'), sys.executable, str(ROOT/'scripts/test-runner.py'), '--mode', args.mode, '--manifest', str(args.manifest.resolve()), '--environment-file', str(context_path), '--step', r['name'], '--no-build'])
+            rerun = shlex.join([sys.executable, str(ROOT/'tests/run-tests.py'), sys.executable, str(ROOT/'tests/test-runner.py'), '--mode', args.mode, '--manifest', str(args.manifest.resolve()), '--environment-file', str(context_path), '--step', r['name'], '--no-build'])
             if r['group'].startswith(('group-', 'lane-')):
                 rerun += ' --isolate-step'
             if binary_hash:

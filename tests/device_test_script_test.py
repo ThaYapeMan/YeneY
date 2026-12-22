@@ -8,7 +8,7 @@ import shlex
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
-script = (ROOT / "scripts/device-test.sh").read_text()
+script = (ROOT / "tests/device-test.sh").read_text()
 helpers = script[script.index("lms_from_exec_start() {"):script.index("# ------------------------------------------------------------------ main ---")]
 assert "SCENARIOS=${SCENARIOS:-1 2 3 4 5 6 7}" in script
 harness = r'''
@@ -67,7 +67,7 @@ with tempfile.TemporaryDirectory(prefix="sonos-device-script-") as tmp:
             host, source = expected.split("|")
             assert f"LMS host {host} (source: {source})" in result.stderr
         print(f"PASS: device-test LMS {label}, fallback order and source logging")
-subprocess.run(["bash", "-n", str(ROOT / "scripts/device-test.sh")], check=True)
+subprocess.run(["bash", "-n", str(ROOT / "tests/device-test.sh")], check=True)
 print("PASS: device-test syntax and default scenarios 1–7")
 
 # Source the actual script's functions, stopping before its physical-device entry point.
@@ -75,13 +75,13 @@ import importlib.util
 import sys
 from unittest.mock import patch
 sys.dont_write_bytecode = True
-spec = importlib.util.spec_from_file_location('device_auto', ROOT / 'scripts/device_test_auto.py')
+spec = importlib.util.spec_from_file_location('device_auto', ROOT / 'tests/device_test_auto.py')
 auto = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(auto)
 prefix = script[:script.index('# ------------------------------------------------------------------ main ---')]
 # This is extracted code run with bash -c, which has no BASH_SOURCE stack.
 prefix = prefix.replace(next(line for line in prefix.splitlines() if line.startswith('AUTO_HELPER=')),
-                        'AUTO_HELPER='+shlex.quote(str(ROOT/'scripts/device_test_auto.py')))
+                        'AUTO_HELPER='+shlex.quote(str(ROOT/'tests/device_test_auto.py')))
 with tempfile.TemporaryDirectory(prefix='sonos-auto-fixture-') as directory:
     env = {**os.environ, 'OUT': directory, 'AUTO': '1', 'QUICK': '0'}
     def run_shell(body, **overrides):
@@ -301,7 +301,7 @@ auto_summary
 exit "$AUTO_FAILED"
 '''
         result = subprocess.run(['bash', '-c', prefix + body], capture_output=True, text=True,
-                                env={**env, 'STATUS': status, 'JOURNAL': journal, 'REAL_HELPER': str(ROOT / 'scripts/device_test_auto.py')})
+                                env={**env, 'STATUS': status, 'JOURNAL': journal, 'REAL_HELPER': str(ROOT / 'tests/device_test_auto.py')})
         assert result.returncode == expected, result
         if expected: assert (status if status != 'OK' else journal) in result.stdout
 print('PASS: device-test AUTO completion rejects non-OK transport text and scenario journal ERROR_*')
@@ -519,7 +519,7 @@ auto_end 1
 auto_summary
 exit "$AUTO_FAILED"
 '''], env={**os.environ, 'AUTO': '1', 'OUT': directory,
-           'REAL_HELPER': str(ROOT / 'scripts/device_test_auto.py')}, capture_output=True, text=True)
+           'REAL_HELPER': str(ROOT / 'tests/device_test_auto.py')}, capture_output=True, text=True)
     assert result.returncode == 1, result
     assert 'cannot check: empty GetTransportInfo sample log' in result.stdout
 print('PASS: AUTO empty monitor log fails scenario even when final synchronous sample is OK')
@@ -529,7 +529,7 @@ with tempfile.TemporaryDirectory(prefix='sonos-discovery-backend-') as directory
       for fallback in ('0', '1'):
         calls = Path(directory) / 'calls'; calls.write_text('')
         env = {**os.environ, 'OUT': directory, 'FALLBACK': fallback, 'CALLS': str(calls),
-               'REAL_HELPER': str(ROOT / 'scripts/device_test_auto.py')}
+               'REAL_HELPER': str(ROOT / 'tests/device_test_auto.py')}
         env.pop('YENEY_UPNP', None)
         if selected is not None: env['YENEY_UPNP'] = selected
         result = subprocess.run(['bash', '-c', prefix + r'''

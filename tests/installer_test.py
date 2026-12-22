@@ -694,7 +694,7 @@ if __name__ == '__main__':
             config_dir.mkdir(parents=True)
             (config_dir / 'config').write_text(installer.LMS_COMMENT + 'LMS_SERVER=lms.example\n' + installer.ROOM_HEADER +
                                              'room.Kitchen=no\nroom.Sonos Port=yes\nroom.Study=yes\n')
-            (config_dir / 'device-suite.conf').write_text((ROOT/'scripts/device-suite.conf.example').read_text())
+            (config_dir / 'device-suite.conf').write_text((ROOT/'tests/device-suite.conf.example').read_text())
             (config_dir / 'installed-build').write_text(installer.build_identity(ROOT, runner)[1])
             unit_dir.mkdir(parents=True)
             (unit_dir / 'yeney@.service').write_text((ROOT / 'packaging/yeney@.service').read_text())

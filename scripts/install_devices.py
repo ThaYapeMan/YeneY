@@ -612,7 +612,7 @@ def install(repo, config_dir, unit_dir, args, run=subprocess.run, output=sys.std
         config_dir.mkdir(parents=True, exist_ok=True)
         try:
             with (config_dir/'device-suite.conf').open('x') as example:
-                example.write((repo/'scripts/device-suite.conf.example').read_text())
+                example.write((repo/'tests/device-suite.conf.example').read_text())
         except FileExistsError:
             pass
         if units_changed: atomic_write(pending, 'Managed unit update pending service actions.\n')

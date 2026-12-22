@@ -30,7 +30,7 @@ class StorageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=(os.environ.get('TMPDIR') or '/var/tmp')) as directory:
             base=Path(directory);tmp=base/'tmp';tmp.mkdir()
             env=dict(os.environ,TMPDIR=str(tmp),YENEY_TEST_CACHE=str(base/'cache'))
-            command=[sys.executable,str(ROOT/'scripts/run-tests.py'),sys.executable,'-c']
+            command=[sys.executable,str(ROOT/'tests/run-tests.py'),sys.executable,'-c']
             for i in range(6):
                 code="import os,pathlib; p=pathlib.Path(os.environ['TMPDIR']); (p/'audio.wav').write_bytes(b'large audio'); (p/'diagnostic.log').write_text('keep'); raise SystemExit(3)"
                 result=subprocess.run(command+[code],env=env,capture_output=True,text=True)

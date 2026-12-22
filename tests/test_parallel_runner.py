@@ -14,7 +14,7 @@ import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNNER = ROOT/'scripts/test-runner.py'
+RUNNER = ROOT/'tests/test-runner.py'
 
 
 class RunnerTests(unittest.TestCase):

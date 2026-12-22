@@ -39,7 +39,7 @@ for suffix in ('yes','no','invalid'):
         identity=runpy.run_path(str(ROOT/'scripts/yeney_room_state.py'))['player_identity']
         assert identity('Study',h.base)==(h.mac,'Study (Sonos)')
         # Execute the exact shell identity resolver without starting its owner-only runner.
-        script=(ROOT/'scripts/device-test.sh').read_text()
+        script=(ROOT/'tests/device-test.sh').read_text()
         resolver=script[script.index('resolve_player() {'):script.index('\n# --------------------------------------------------------------- markers')]
         result=subprocess.check_output(['bash','-c',resolver+'\nresolve_player'],text=True,env=dict(os.environ,ROOM='Study',YENEY_STATE_DIRECTORY=str(h.base)))
         assert result.strip()==h.mac,result
