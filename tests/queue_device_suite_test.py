@@ -779,7 +779,7 @@ int main() {
         with tempfile.TemporaryDirectory(prefix='queue-suite-xml-parity-') as directory:
             directory=Path(directory);cpp=directory/'parity.cpp';cpp.write_text(source)
             binary=directory/'parity'
-            subprocess.run(['g++','-std=c++17','-O2','-I',str(ROOT),str(cpp),str(ROOT/'upnp/xml.cpp'),'-o',str(binary)],check=True)
+            subprocess.run(['g++','-std=c++17','-O2','-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I',str(ROOT),str(cpp),str(ROOT/'src/upnp/xml.cpp'),'-o',str(binary)],check=True)
             result=subprocess.check_output([str(binary)],input='\n'.join(raw.hex() for raw in cases)+'\n',text=True)
         expected=result.splitlines()
         self.assertEqual(len(expected),len(cases))

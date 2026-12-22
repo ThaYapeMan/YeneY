@@ -10,7 +10,7 @@ def run(probe='1', raw=None, stale=None, mode='settings'):
         env.pop(key, None)
         if value is not None:
             env[key] = value
-    return subprocess.run([str(ROOT / 'timing-probe-settings-test'), mode], env=env,
+    return subprocess.run([str(ROOT / 'build/timing-probe-settings-test'), mode], env=env,
                           capture_output=True, text=True, check=True).stdout
 
 for probe in [None, '0']:

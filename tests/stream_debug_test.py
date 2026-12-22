@@ -37,7 +37,7 @@ int main() {
 with tempfile.TemporaryDirectory(prefix='yeney-stream-debug-') as tmp:
     cpp=Path(tmp)/'test.cpp';cpp.write_text(source)
     binary=Path(tmp)/'test'
-    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-I',str(root),str(cpp),'-o',str(binary)],check=True)
+    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-I', str(root / 'src'), '-I', str(root / 'build'), '-I',str(root),str(cpp),'-o',str(binary)],check=True)
     for setting in (None,'true','1','canonical'):
         env=dict(os.environ);env.pop('YENEY_DEBUG_STREAM',None);env.pop('YENEY_DEBUG',None)
         if setting == 'canonical':env['YENEY_DEBUG']='stream'

@@ -29,7 +29,7 @@ def settings(probe='1', publish='0', every=None, offset=None):
         env.pop(key, None)
         if value is not None:
             env[key] = value
-    return subprocess.check_output([str(ROOT / 'timing-contract-test'), 'settings'], env=env, text=True)
+    return subprocess.check_output([str(ROOT / 'build/timing-contract-test'), 'settings'], env=env, text=True)
 
 for probe in [None, '0']:
     assert settings(probe, '1', 'bad', 'bad') == 'publish=0 every=5 offset=0\n'
@@ -88,4 +88,4 @@ print('PASS: owner read-only tool fixture decoding, exact prediction, unchanged 
 
 env = {**os.environ, 'YENEY_TIMING_PROBE': '1', 'YENEY_TIMING_PUBLISH': '1',
        'YENEY_AUDIBLE_OFFSET_MS': '-25'}
-subprocess.run([str(ROOT / 'timing-contract-test'), 'publication'], env=env, check=True)
+subprocess.run([str(ROOT / 'build/timing-contract-test'), 'publication'], env=env, check=True)

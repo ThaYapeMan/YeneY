@@ -7,9 +7,9 @@ tempfile.tempdir = (os.environ.get('TMPDIR') or '/var/tmp')
 ROOT = Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='sonos-own-display-') as directory:
     executable = Path(directory) / 'test'
-    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT),
+    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT),
                     str(ROOT / 'tests/own_display_fixture.cpp'),
-                    *[str(ROOT / ('upnp/' + name + '.cpp')) for name in
+                    *[str(ROOT / ('src/upnp/' + name + '.cpp')) for name in
                       ('http_server', 'gena', 'own_speaker_control', 'soap', 'xml', 'discovery')],
                     '-lpthread', '-o', str(executable)], check=True)
     for format in ('artist-title', 'title'):

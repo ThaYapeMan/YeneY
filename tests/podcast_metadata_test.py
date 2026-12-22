@@ -22,7 +22,7 @@ def native_matrix(cli,mac,origin,base,root):
         for bits in itertools.product(('no','yes'),repeat=3):
             env={k:v for k,v in os.environ.items() if k not in KEYS}
             env.update(zip(KEYS,bits))
-            result=subprocess.check_output([str(root/'podcast-metadata-fixture'),'127.0.0.1',mac,formatted,str(base/'no-config')],env=env)
+            result=subprocess.check_output([str(root/'build/podcast-metadata-fixture'),'127.0.0.1',mac,formatted,str(base/'no-config')],env=env)
             didl=result.split(b'<DIDL-Lite',1)[1]
             item=ET.fromstring(b'<DIDL-Lite'+didl)[0]
             assert [n.tag.rsplit('}',1)[-1] for n in item][:4]==['title','creator','artist','album']
@@ -38,7 +38,7 @@ def settings_test():
         clean={k:v for k,v in os.environ.items() if k not in KEYS}
         def check(lines,overrides,values,sources,invalid=0):
             config.write_text(lines)
-            output=subprocess.check_output([str(root/'podcast-metadata-fixture'),'settings','unused','unused',str(config)],env={**clean,**overrides},text=True)
+            output=subprocess.check_output([str(root/'build/podcast-metadata-fixture'),'settings','unused','unused',str(config)],env={**clean,**overrides},text=True)
             for k,v,source in zip(KEYS,values,sources):assert f'{k}={v} source={source}' in output,output
             assert output.count('invalid ')==invalid,output
         defaults=('yes','yes','no')
@@ -86,7 +86,7 @@ def lookup_test():
                 scenario.update(kind=kind,commands=[])
                 title='Trump vestigt zijn hoop op het linkse Maine'
                 start=time.monotonic()
-                result=subprocess.run([str(root/'podcast-metadata-fixture'),'127.0.0.1','02:00:00:00:00:01',title,'/nonexistent'],capture_output=True,text=True)
+                result=subprocess.run([str(root/'build/podcast-metadata-fixture'),'127.0.0.1','02:00:00:00:00:01',title,'/nonexistent'],capture_output=True,text=True)
                 elapsed=time.monotonic()-start
                 if kind=='owner':
                     assert result.returncode==0 and 'Amerika in 15 minuten' in result.stdout,(result.stdout,result.stderr)

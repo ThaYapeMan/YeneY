@@ -15,7 +15,7 @@ def idle_ping():
     owner.position = dict(Track='1', TrackURI='owned-one', RelTime='00:00:10')
     api = LocalApi(owner, port=0)
     api.websocket_url = f'wss://127.0.0.1:{api.server.server_port}/websocket/api'
-    fixture = os.environ.get('YENEY_WS_FIXTURE', './speaker-websocket-fixture')
+    fixture = os.environ.get('YENEY_WS_FIXTURE', './build/speaker-websocket-fixture')
     process = subprocess.Popen([fixture], env=dict(os.environ, YENEY_WS_TEST_PORT=str(api.server.server_port)),
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     lines = queue.Queue()
@@ -50,7 +50,7 @@ class Source:
         self.api = api
         self.rows = queue.Queue()
         self.journal = []
-        self.process = subprocess.Popen([os.environ.get('YENEY_WS_FIXTURE', './speaker-websocket-fixture')],
+        self.process = subprocess.Popen([os.environ.get('YENEY_WS_FIXTURE', './build/speaker-websocket-fixture')],
             env=dict(os.environ, YENEY_WS_TEST_PORT=str(api.server.server_port)),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         threading.Thread(target=lambda: [self.rows.put(line.rstrip('\n').split('\t')) for line in self.process.stdout], daemon=True).start()
@@ -128,7 +128,7 @@ def timers():
         for mode in ('renew', 'pong', 'missing-pong'):
             api.answer_pings = mode != 'missing-pong'
             before = len(api.commands)
-            result = subprocess.run(['./websocket-timer-fixture', f'127.0.0.1:{api.server.server_port}', mode],
+            result = subprocess.run(['./build/websocket-timer-fixture', f'127.0.0.1:{api.server.server_port}', mode],
                                     capture_output=True,text=True,timeout=5)
             assert result.returncode == 0, result.stdout+result.stderr
             if mode == 'renew':

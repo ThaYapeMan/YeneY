@@ -15,7 +15,7 @@ int main(int, char** argv) {
     setenv("YENEY_STREAM_CONTENT", "changed", 1);
     assert(upnp::streamContentMode() == want);
 }''')
-    subprocess.run(['g++', '-Wall', '-Wextra', '-I', str(root), str(source), '-o', str(exe)], check=True)
+    subprocess.run(['g++', '-Wall', '-Wextra', '-I', str(root / 'src'), '-I', str(root / 'build'), '-I', str(root), str(source), '-o', str(exe)], check=True)
     for value in (None, 'structured', 'plain', 'off', '', 'invalid'):
         env = dict(os.environ)
         env.pop('YENEY_STREAM_CONTENT', None)

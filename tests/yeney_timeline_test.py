@@ -7,7 +7,7 @@ import tempfile
 import os
 tempfile.tempdir = (os.environ.get('TMPDIR') or '/var/tmp')
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / 'yeney.cpp').read_text()
+source = (ROOT / 'src/yeney.cpp').read_text()
 def function(signature):
     start = source.index(signature); opening = source.index('{', start)
     depth, end = 1, opening + 1
@@ -29,16 +29,16 @@ struct TimelineClock {
 '''
     (temp / 'clock.h').write_text(clock)
     for name in ('sbstreamer.cpp', 'resume_state.h'):
-        (temp / name).write_text('#include "clock.h"\n' + (ROOT / name).read_text().replace('std::chrono::steady_clock', 'TimelineClock'))
+        (temp / name).write_text('#include "clock.h"\n' + (ROOT / 'src' / name).read_text().replace('std::chrono::steady_clock', 'TimelineClock'))
     (temp / 'production_resume.inc').write_text('\n'.join(function(s) for s in (
             'static void setLmsPaused(', 'static void checkGetPairConfirmation(',
             'static bool ObserveSpeakerOwnership(', 'static void ObserveDeviceTransport(',
             'void ResumeSqueezeBox(', 'void ResumeSqueezeBoxGetPair(')))
     exe = temp / 'timeline'
-    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(temp), '-I', str(ROOT),
+    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(temp), '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT),
                     str(ROOT / 'tests/yeney_timeline_fixture.cpp'), str(temp / 'sbstreamer.cpp'),
                     str(ROOT / 'tests/timing_activity_stub.cpp'),
-                    'sbencoder.cpp', 'sonos-position.cpp', 'upnp/encoded_buffer.cpp',
+                    'src/sbencoder.cpp', 'src/sonos-position.cpp', 'src/upnp/encoded_buffer.cpp',
                     '-lFLAC++', '-lFLAC', '-lcrypto', '-lpthread',
                     '-o', str(exe)], cwd=ROOT, check=True)
     for event_ms, second in [(21, 0), (5030, 1), (4990, 1), (-1, 0)]:

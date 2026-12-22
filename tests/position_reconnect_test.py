@@ -78,5 +78,5 @@ int main() {
 with tempfile.TemporaryDirectory(prefix='sonos-position-replay-') as tmp:
     src=Path(tmp)/'replay.cpp'; src.write_text(replay)
     exe=Path(tmp)/'replay'
-    subprocess.run(['g++','-std=c++17','-O2','-I',str(root),str(src),str(root/'third_party/yeney-core/core/protocol.cpp'),'-o',str(exe)],check=True)
+    subprocess.run(['g++','-std=c++17','-O2','-I', str(root / 'src'), '-I', str(root / 'build'), '-I',str(root),str(src),str(root/'third_party/yeney-core/core/protocol.cpp'),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)

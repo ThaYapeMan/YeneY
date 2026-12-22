@@ -77,7 +77,7 @@ for value, expected, warning in ((None, 1, False), ("1", 1, False), ("0", 0, Fal
     env.pop("YENEY_LMS_POSITION_FROM_MODEL", None)
     if value is not None:
         env["YENEY_LMS_POSITION_FROM_MODEL"] = value
-    result = subprocess.run([str(root / "lms-position-test"), "setting"], env=env, capture_output=True, text=True, check=True)
+    result = subprocess.run([str(root / "build/lms-position-test"), "setting"], env=env, capture_output=True, text=True, check=True)
     assert f"model={expected}" in result.stdout
     assert result.stdout.count("invalid=") == int(warning)
 print("PASS: model-position default/0/1 and invalid fallback parsing")

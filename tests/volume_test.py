@@ -81,7 +81,7 @@ def settings():
         path=Path(directory)/'config';path.write_text('room.Other.lms_volume=off\nroom.Study.lms_volume=speaker\nroom.Study.volume_max=61\n')
         env=dict(os.environ);env.pop('YENEY_LMS_VOLUME',None);env.pop('YENEY_VOLUME_MAX',None)
         def check(expected,option=None):
-            args=[str(ROOT/'volume-test'),str(path)]+([option] if option is not None else [])
+            args=[str(ROOT/'build/volume-test'),str(path)]+([option] if option is not None else [])
             text=subprocess.check_output(args,env=env,text=True)
             assert expected in text,text
             return text

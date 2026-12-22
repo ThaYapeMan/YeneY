@@ -5,7 +5,7 @@ import socket
 import subprocess
 import time
 
-process = subprocess.Popen(['./http-server-test'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+process = subprocess.Popen(['./build/http-server-test'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 port = int(process.stdout.readline().split()[1])
 def connect():
     client = socket.socket()
@@ -52,7 +52,7 @@ try:
     assert b'404 Not Found' in request(b'NOTIFY /unknown HTTP/1.1\r\n\r\n')
     icon = request(b'GET /images/pulseaudio.png?id=2.13.2 HTTP/1.1\r\n\r\n')
     header, body = icon.split(b'\r\n\r\n', 1)
-    expected = Path('upnp/icon.png').read_bytes()
+    expected = Path('src/upnp/icon.png').read_bytes()
     assert body == expected
     assert b'Content-Type: image/png' in header and b'Cache-Control: public, max-age=86400' in header
     assert f'Content-Length: {len(expected)}'.encode() in header

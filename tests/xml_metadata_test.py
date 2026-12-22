@@ -79,8 +79,8 @@ def cli_paths():
     with tempfile.TemporaryDirectory(prefix='yeney-xml-metadata-') as directory:
         directory = Path(directory)
         fixture = directory/'queue-metadata'
-        subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-I.',
-                        'tests/artwork_queue_fixture.cpp', 'upnp/queue_metadata.cpp', 'upnp/xml.cpp',
+        subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Isrc','-Ibuild','-I.',
+                        'tests/artwork_queue_fixture.cpp', 'src/upnp/queue_metadata.cpp', 'src/upnp/xml.cpp',
                         '-o', str(fixture)], cwd=ROOT, check=True)
         for name, raw, expected, changes in cases:
             wire = record(raw)

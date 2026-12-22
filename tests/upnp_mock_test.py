@@ -153,7 +153,7 @@ for action in ('Play', 'Pause', 'Stop', 'GetTransportInfo', 'GetPositionInfo', '
         '<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">'
         f'<s:Body><u:{action} xmlns:u="urn:schemas-upnp-org:service:AVTransport:1">'
         f'{args}</u:{action}></s:Body></s:Envelope>').encode()
-control = run('control', [str(ROOT / 'own-control-test')], golden)
+control = run('control', [str(ROOT / 'build/own-control-test')], golden)
 assert control.counts['GetPositionInfo'] == 3
 assert control.counts['GetVolume'] == 2
 assert control.counts['GetTransportInfo'] == 3
@@ -162,7 +162,7 @@ for action, body in control.requests:
     if action in golden: assert body == golden[action]
 print('PASS: all seven own AVTransport request bodies match fixed SOAP wire fixtures')
 
-source = (ROOT / 'yeney.cpp').read_text()
+source = (ROOT / 'src/yeney.cpp').read_text()
 def production_function(signature):
     start = source.index(signature)
     opening = source.index('{', start)
@@ -180,9 +180,9 @@ with tempfile.TemporaryDirectory(prefix='sonos-play-timeout-') as temp:
         'static bool PlaySqueezeBoxLocked(unsigned stream_id, bool resetPosition)\n',
         'static void dispatchStreamStart(')))
     executable = temp / 'play-timeout-test'
-    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT), '-I', str(temp),
+    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT), '-I', str(temp),
                     str(ROOT / 'tests/play_timeout_fixture.cpp'),
-                    *[str(ROOT / ('upnp/' + name + '.cpp')) for name in ('http_server', 'gena', 'own_speaker_control', 'xml', 'soap', 'http', 'discovery')],
+                    *[str(ROOT / ('src/upnp/' + name + '.cpp')) for name in ('http_server', 'gena', 'own_speaker_control', 'xml', 'soap', 'http', 'discovery')],
                     '-lpthread', '-lcrypto', '-o', str(executable)], check=True)
     for mode in ('delayed-play', 'timeout-playing'):
         tested = run(mode, [str(executable)])
@@ -201,9 +201,9 @@ with tempfile.TemporaryDirectory(prefix='sonos-own-poll-') as temp:
         'static void setLmsPaused(', 'static bool ObserveSpeakerOwnership(',
         'static void ObserveDeviceTransport(', 'void ResumeSqueezeBox(', 'void refreshStatus(')))
     executable = temp / 'poll-test'
-    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT), '-I', str(temp),
-                    str(ROOT / 'tests/own_poll_fixture.cpp'), str(ROOT / 'sonos-status.cpp'),
-                    *[str(ROOT / ('upnp/' + name + '.cpp')) for name in ('http_server', 'gena', 'own_speaker_control', 'xml', 'soap', 'http', 'discovery')],
+    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT), '-I', str(temp),
+                    str(ROOT / 'tests/own_poll_fixture.cpp'), str(ROOT / 'src/sonos-status.cpp'),
+                    *[str(ROOT / ('src/upnp/' + name + '.cpp')) for name in ('http_server', 'gena', 'own_speaker_control', 'xml', 'soap', 'http', 'discovery')],
                     '-lpthread', '-lcrypto', '-o', str(executable)], check=True)
     run('poll', [str(executable)])
     settings = temp / 'settings.cpp'
@@ -215,7 +215,7 @@ int main(int argc, char** argv) {
     setenv("YENEY_UPNP", "changed", 1);
     assert(upnp::backend() == expected);
 }''')
-    subprocess.run(['g++', '-I', str(ROOT), str(settings), '-o', str(temp / 'settings')], check=True)
+    subprocess.run(['g++', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT), str(settings), '-o', str(temp / 'settings')], check=True)
     for value in (None, 'noson', 'yeney', 'own', '', 'invalid'):
         env = dict(os.environ)
         env.pop('YENEY_UPNP', None)
@@ -386,9 +386,9 @@ def event_run(mode, command):
 
 with tempfile.TemporaryDirectory(prefix='sonos-gena-') as temp:
     executable = Path(temp) / 'gena-test'
-    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT),
+    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT),
                     str(ROOT / 'tests/gena_fixture.cpp'),
-                    *[str(ROOT / ('upnp/' + name + '.cpp')) for name in
+                    *[str(ROOT / ('src/upnp/' + name + '.cpp')) for name in
                       ('http_server', 'gena', 'own_speaker_control', 'xml', 'soap', 'http', 'discovery')],
                     '-lpthread', '-o', str(executable)], check=True)
     subprocess.run([str(executable)], cwd=ROOT, check=True)
@@ -426,8 +426,8 @@ with tempfile.TemporaryDirectory(prefix='sonos-gena-') as temp:
     path = Path(temp, 'gena-resume.cpp')
     path.write_text('#include "upnp/own_speaker_control.h"\n#include "upnp/http.h"\n#include <iostream>\n' + fixture)
     executable = Path(temp, 'gena-resume')
-    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT), '-I', str(ROOT/'tests'), '-I', temp,
-                    str(path), *[str(ROOT / ('upnp/' + name + '.cpp')) for name in
+    subprocess.run(['g++', '-O2', '-Wall', '-Wextra', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT), '-I', str(ROOT/'tests'), '-I', temp,
+                    str(path), *[str(ROOT / ('src/upnp/' + name + '.cpp')) for name in
                       ('http_server', 'gena', 'own_speaker_control', 'xml', 'soap', 'http', 'discovery')],
                     '-lpthread', '-lcrypto', '-o', str(executable)], check=True)
     for mode in ('event-first', 'get-first'):
@@ -442,7 +442,7 @@ try:
         else: os.environ['YENEY_STOPPED_MEDIAINFO'] = mode
         if held: os.environ['TEST_HELD_REQUEST'] = '1'
         else: os.environ.pop('TEST_HELD_REQUEST', None)
-        speaker = run('stopped-media-info', [str(ROOT / 'own-control-test'), '--stopped-media-info'])
+        speaker = run('stopped-media-info', [str(ROOT / 'build/own-control-test'), '--stopped-media-info'])
         assert speaker.counts['GetMediaInfo'] == expected, speaker.counts
         assert speaker.counts['GetTransportInfo'] == 4, speaker.counts
         assert f'stopped_mediainfo={mode or 0}' in speaker.output

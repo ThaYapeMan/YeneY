@@ -43,7 +43,7 @@ CHECKLIST = """Optional listening checklist:
 
 
 def xml_sanitize(text):
-    """Match upnp/xml.cpp xmlSanitize, including malformed-prefix consumption."""
+    """Match src/upnp/xml.cpp xmlSanitize, including malformed-prefix consumption."""
     raw = text.encode('utf-8','surrogatepass') if isinstance(text,str) else text
     out = bytearray()
     p = 0

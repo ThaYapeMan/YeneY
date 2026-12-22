@@ -67,7 +67,7 @@ thread.start()
 try:
     env = os.environ.copy()
     env.update(YENEY_TIMING_PROBE='1', YENEY_TIMING_RAW='1', YENEY_TIMING_STALE_S='60')
-    result = subprocess.run([str(ROOT / 'timing-probe-http-test'), str(server.server_port), 'active'],
+    result = subprocess.run([str(ROOT / 'build/timing-probe-http-test'), str(server.server_port), 'active'],
                             env=env, text=True, capture_output=True, check=True, timeout=18)
     records = [dict(part.split('=', 1) for part in shlex.split(line)[2:])
                for line in result.stdout.splitlines() if line.startswith('yeney: timing-raw ')]

@@ -19,7 +19,7 @@ int main(int argc, char** argv) {
     assert((audioMode() == AudioMode::Legacy) == stop);
 }
 ''')
-    subprocess.run(["g++", "-Wall", "-I", str(root), str(source), "-o", str(exe)], check=True)
+    subprocess.run(["g++", "-Wall", '-I', str(root / 'src'), '-I', str(root / 'build'), "-I", str(root), str(source), "-o", str(exe)], check=True)
     for value in (None, "24/48", "16/44", "invalid", ""):
         env = dict(os.environ)
         env.pop("YENEY_AUDIO", None)

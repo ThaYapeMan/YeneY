@@ -33,7 +33,7 @@ class Fixture:
                    YENEY_QUEUE_PACE_FREE_MS="2000")
         env.pop("YENEY_QUEUE_PACE_TAIL_MS", None)
         env.update(self.settings)
-        command = [os.environ.get("YENEY_PACING_FIXTURE", "./yeney-smoke-server"), "--pacing-fixture"]
+        command = [os.environ.get("YENEY_PACING_FIXTURE", "./build/yeney-smoke-server"), "--pacing-fixture"]
         if self.small_window:
             command.append("--small-window")
         self.process = subprocess.Popen(

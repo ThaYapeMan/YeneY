@@ -60,7 +60,7 @@ class Client:
         self.server=CLI(value,mode);env=dict(os.environ,STATE_DIRECTORY=str(self.state))
         if setting is None:env.pop('YENEY_LMS_ICON',None)
         else:env['YENEY_LMS_ICON']=setting
-        self.proc=subprocess.Popen([str(ROOT/'lms-icon-test'),str(self.server.server_address[1])],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
+        self.proc=subprocess.Popen([str(ROOT/'build/lms-icon-test'),str(self.server.server_address[1])],env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
         self.buffer=b'';self.lines=[]
     def connect(self):
         self.proc.stdin.write(b'connect\n');self.proc.stdin.flush();end=time.monotonic()+5
@@ -210,7 +210,7 @@ class Connection(unittest.TestCase):
     def test_ready(self):
         sys.path.insert(0,str(ROOT/'third_party/yeney-core/tests'))
         from fake_lms import LMS
-        lms=LMS();p=subprocess.Popen([str(ROOT/'lms-icon-connection-test'),str(lms.listener.getsockname()[1])],stdout=subprocess.PIPE)
+        lms=LMS();p=subprocess.Popen([str(ROOT/'build/lms-icon-connection-test'),str(lms.listener.getsockname()[1])],stdout=subprocess.PIPE)
         try:
             for connection in range(2):
                 lms.accept();self.assertFalse(select.select([p.stdout],[],[],.1)[0])

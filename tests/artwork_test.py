@@ -98,8 +98,8 @@ def check(didl, record, artwork, queue=False):
 with tempfile.TemporaryDirectory(prefix='yeney-artwork-') as directory:
     directory = Path(directory)
     fixture = directory/'queue-artwork'
-    subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-I.',
-                    'tests/artwork_queue_fixture.cpp', 'upnp/queue_metadata.cpp', 'upnp/xml.cpp',
+    subprocess.run(['g++', '-std=c++17', '-O2', '-Wall', '-Wextra', '-Isrc','-Ibuild','-I.',
+                    'tests/artwork_queue_fixture.cpp', 'src/upnp/queue_metadata.cpp', 'src/upnp/xml.cpp',
                     '-o', str(fixture)], cwd=ROOT, check=True)
     for name, record, artwork in cases:
         didl = subprocess.check_output([str(fixture)], input=record+'\n', text=True)

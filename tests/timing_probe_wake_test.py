@@ -43,7 +43,7 @@ class ProbeRoom:
 
 
 @contextmanager
-def room(last, binary=ROOT / 'timing-probe-http-test', publish=False, prior=False):
+def room(last, binary=ROOT / 'build/timing-probe-http-test', publish=False, prior=False):
     with (TemporaryDirectory(prefix='yeney-probe-', dir=os.environ.get('TMPDIR') or '/var/tmp') as state,
           ThreadingHTTPServer(('127.0.0.1', 0), Speaker) as server):
         server.mode = last

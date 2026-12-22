@@ -49,7 +49,7 @@ if __name__ == '__main__':
         try:
             env=os.environ.copy();env.pop('YENEY_TIMING_PROBE',None)
             if setting is not None: env['YENEY_TIMING_PROBE']=setting
-            result=subprocess.run([str(ROOT/'timing-probe-http-test'),str(server.server_port),mode],env=env,capture_output=True,text=True,check=True,timeout=18)
+            result=subprocess.run([str(ROOT/'build/timing-probe-http-test'),str(server.server_port),mode],env=env,capture_output=True,text=True,check=True,timeout=18)
             print(result.stdout,end='')
             if mode=='member':
                 assert not any(server.count.get(action,0) for action in ('SetAVTransportURI','Play','Pause','Stop')),server.count

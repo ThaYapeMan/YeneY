@@ -17,7 +17,7 @@ def main():
     api = LocalApi(owner, port=0)
     api.websocket_url = f'wss://127.0.0.1:{api.server.server_port}/websocket/api'
     api.spike_every = 0
-    process = subprocess.Popen([os.environ.get('YENEY_CAPTURE_STATE_FIXTURE', './speaker-websocket-fixture')], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+    process = subprocess.Popen([os.environ.get('YENEY_CAPTURE_STATE_FIXTURE', './build/speaker-websocket-fixture')], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                                env=dict(os.environ, YENEY_WS_TEST_PORT=str(api.server.server_port)))
     journal = []
     threading.Thread(target=lambda: [journal.append(line) for line in process.stderr], daemon=True).start()

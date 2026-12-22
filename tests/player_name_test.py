@@ -11,7 +11,7 @@ from queue_binary_test import Binary, ROOT
 
 with tempfile.TemporaryDirectory(prefix='player-name-') as directory:
     base=Path(directory);config=base/'config';test=base/'name-test'
-    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-I.', 'tests/player_name_test.cpp','-o',str(test)],cwd=ROOT,check=True)
+    subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Isrc','-Ibuild','-I.', 'tests/player_name_test.cpp','-o',str(test)],cwd=ROOT,check=True)
     for configured,environment,option in itertools.product((None,'yes','no','invalid'),repeat=3):
         config.write_text('room.Other=yes\n'+('  YENEY_SHOW_SONOS_SUFFIX = '+configured+'\n' if configured is not None else ''))
         env=dict(os.environ);env.pop('YENEY_SHOW_SONOS_SUFFIX',None)

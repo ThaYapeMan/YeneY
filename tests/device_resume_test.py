@@ -6,7 +6,7 @@ import tempfile
 tempfile.tempdir = (os.environ.get('TMPDIR') or '/var/tmp')
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "yeney.cpp").read_text()
+source = (ROOT / "src/yeney.cpp").read_text()
 
 
 def production_function(signature):
@@ -42,9 +42,9 @@ with tempfile.TemporaryDirectory(prefix="sonos-device-resume-") as directory:
     (directory / "production_resume.inc").write_text(bodies)
     executable = directory / "device-resume-test"
     subprocess.run([
-        "g++", "-g", "-O2", "-Wall", "-Wextra", "-I", str(ROOT),
+        "g++", "-g", "-O2", "-Wall", "-Wextra", '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), "-I", str(ROOT),
         "-I", str(directory), str(ROOT / "tests/device_resume_fixture.cpp"),
-        str(ROOT / "tests/timing_activity_stub.cpp"), str(ROOT / "upnp/xml.cpp"),
+        str(ROOT / "tests/timing_activity_stub.cpp"), str(ROOT / "src/upnp/xml.cpp"),
         "-o", str(executable), "-lpthread", "-lcrypto",
     ], check=True)
     for mode in ("stop", "pause"):

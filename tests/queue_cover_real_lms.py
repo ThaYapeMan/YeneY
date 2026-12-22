@@ -57,9 +57,9 @@ def run(context, scenario):
             assert response.status == 200 and response.getheader('Content-Type') == 'image/png'
         finally:
             connection.close()
-        assert body == (root / 'upnp/icon.png').read_bytes()
+        assert body == (root / 'src/upnp/icon.png').read_bytes()
         print(f'PASS queue speaker GET {mark.geturl()} HTTP {response.status}, '
-              f'{len(body)} bytes sha256={hashlib.sha256(body).hexdigest()} equals upnp/icon.png',
+              f'{len(body)} bytes sha256={hashlib.sha256(body).hexdigest()} equals src/upnp/icon.png',
               flush=True)
         record('mixed')
         for action, args, _, _ in sonos.requests:

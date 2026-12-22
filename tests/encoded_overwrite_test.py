@@ -32,8 +32,8 @@ int main() {
     }
     assert(bridge::streamMetrics().overwrites==0 && bridge::streamMetrics().dropped==0);
 }''')
-    subprocess.run(['g++', '-Wall', '-Wextra', '-DSBENCODER_TEST', '-I.', str(source),
-                    'sbencoder.cpp', 'upnp/encoded_buffer.cpp', '-lFLAC++', '-lFLAC',
+    subprocess.run(['g++', '-Wall', '-Wextra', '-DSBENCODER_TEST', '-Isrc','-Ibuild','-I.', str(source),
+                    'src/sbencoder.cpp', 'src/upnp/encoded_buffer.cpp', '-lFLAC++', '-lFLAC',
                     '-lpthread', '-o', str(exe)], check=True)
     output = subprocess.check_output([str(exe)], text=True)
     assert not output, output

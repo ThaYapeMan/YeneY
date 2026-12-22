@@ -174,7 +174,7 @@
       "name": "queue-flac-writer",
       "label": "queue-flac-writer",
       "target": "main",
-      "command": "./queue-flac-writer-test",
+      "command": "./build/queue-flac-writer-test",
       "environment": {},
       "prerequisites": {
         "fast": "build-checks",
@@ -191,7 +191,7 @@
       "name": "queue-flac-http",
       "label": "queue-flac-http",
       "target": "main",
-      "command": "./queue-flac-http-test",
+      "command": "./build/queue-flac-http-test",
       "environment": {},
       "prerequisites": {
         "fast": "build-checks",
@@ -453,7 +453,7 @@
     {
       "name": "queue-smoke",
       "target": "smoke",
-      "command": "./yeney-smoke-server",
+      "command": "./build/yeney-smoke-server",
       "prerequisites": {"full": "build-checks", "fast": "build-checks"},
       "phase": "prepare",
       "reason": "Checks the installer smoke executable against the shared product objects.",
@@ -464,7 +464,7 @@
     {
       "name": "queue-row-order-lifecycle-exhaustive-0",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test lifecycle-exhaustive-0",
+      "command": "./build/queue-row-order-test lifecycle-exhaustive-0",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -481,7 +481,7 @@
     {
       "name": "queue-row-order-lifecycle-exhaustive-1",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test lifecycle-exhaustive-1",
+      "command": "./build/queue-row-order-test lifecycle-exhaustive-1",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -498,7 +498,7 @@
     {
       "name": "queue-row-order-lifecycle-exhaustive-2",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test lifecycle-exhaustive-2",
+      "command": "./build/queue-row-order-test lifecycle-exhaustive-2",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -515,7 +515,7 @@
     {
       "name": "queue-row-order-lifecycle-seeded",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test lifecycle-seeded",
+      "command": "./build/queue-row-order-test lifecycle-seeded",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -532,7 +532,7 @@
     {
       "name": "queue-row-order-snapshot-order",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test snapshot-order",
+      "command": "./build/queue-row-order-test snapshot-order",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -549,7 +549,7 @@
     {
       "name": "queue-row-order-audio-binding",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test audio-binding",
+      "command": "./build/queue-row-order-test audio-binding",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -566,7 +566,7 @@
     {
       "name": "navigation-shadow-record",
       "target": "queue-row-order-test",
-      "command": "g++ -std=c++17 -Wall -Wextra -I. tests/navigation_shadow_test.cpp -o \"$$TMPDIR/navigation-shadow-test\" && \"$$TMPDIR/navigation-shadow-test\"",
+      "command": "g++ -std=c++17 -Wall -Wextra -Isrc -Ibuild -I. tests/navigation_shadow_test.cpp -o \"$$TMPDIR/navigation-shadow-test\" && \"$$TMPDIR/navigation-shadow-test\"",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -583,7 +583,7 @@
     {
       "name": "queue-row-order-navigation-generation",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test navigation-generation",
+      "command": "./build/queue-row-order-test navigation-generation",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -600,7 +600,7 @@
     {
       "name": "queue-row-order-late-start",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test late-start",
+      "command": "./build/queue-row-order-test late-start",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -617,7 +617,7 @@
     {
       "name": "queue-row-order-exact-admission",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test exact-admission",
+      "command": "./build/queue-row-order-test exact-admission",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -634,7 +634,7 @@
     {
       "name": "queue-row-order-cancelled-fault",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test cancelled-fault",
+      "command": "./build/queue-row-order-test cancelled-fault",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -651,7 +651,7 @@
     {
       "name": "queue-row-order-exhaustive",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test exhaustive",
+      "command": "./build/queue-row-order-test exhaustive",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -668,7 +668,7 @@
     {
       "name": "queue-row-order-seeded",
       "target": "queue-row-order-test",
-      "command": "./queue-row-order-test seeded",
+      "command": "./build/queue-row-order-test seeded",
       "prerequisites": {
         "full": "test-run",
         "fast": "test-fast-run"
@@ -1070,7 +1070,7 @@
     {
       "name": "t0008",
       "target": "speaker-position-test",
-      "command": "./speaker-position-fit-test",
+      "command": "./build/speaker-position-fit-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1110,7 +1110,7 @@
     {
       "name": "t0009",
       "target": "speaker-position-test",
-      "command": "YENEY_WS_FIXTURE=./speaker-websocket-fixture python3 tests/speaker_websocket_test.py",
+      "command": "YENEY_WS_FIXTURE=./build/speaker-websocket-fixture python3 tests/speaker_websocket_test.py",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1190,7 +1190,7 @@
     {
       "name": "t0011",
       "target": "speaker-position-test",
-      "command": "YENEY_COMPAT_FIXTURE=./speaker-websocket-fixture python3 tests/local_api_compat_test.py",
+      "command": "YENEY_COMPAT_FIXTURE=./build/speaker-websocket-fixture python3 tests/local_api_compat_test.py",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1510,7 +1510,7 @@
     {
       "name": "t0019",
       "target": "main",
-      "command": "./speaker-position-fit-test",
+      "command": "./build/speaker-position-fit-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1550,7 +1550,7 @@
     {
       "name": "t0020",
       "target": "main",
-      "command": "./queue-native-decoder-test",
+      "command": "./build/queue-native-decoder-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1590,7 +1590,7 @@
     {
       "name": "t0021",
       "target": "main",
-      "command": "./seek-worker-test mismatch",
+      "command": "./build/seek-worker-test mismatch",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1630,7 +1630,7 @@
     {
       "name": "t0022",
       "target": "main",
-      "command": "./seek-worker-test trim",
+      "command": "./build/seek-worker-test trim",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1670,7 +1670,7 @@
     {
       "name": "t0023",
       "target": "main",
-      "command": "./seek-worker-test warmup",
+      "command": "./build/seek-worker-test warmup",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1710,7 +1710,7 @@
     {
       "name": "t0024",
       "target": "main",
-      "command": "./seek-worker-test warmup-short",
+      "command": "./build/seek-worker-test warmup-short",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1750,7 +1750,7 @@
     {
       "name": "t0025",
       "target": "main",
-      "command": "./seek-worker-test unknown",
+      "command": "./build/seek-worker-test unknown",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1790,7 +1790,7 @@
     {
       "name": "t0026",
       "target": "main",
-      "command": "./seek-worker-test unknown-origin",
+      "command": "./build/seek-worker-test unknown-origin",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1830,7 +1830,7 @@
     {
       "name": "t0027",
       "target": "main",
-      "command": "./seek-worker-test worker",
+      "command": "./build/seek-worker-test worker",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1908,7 +1908,7 @@
     {
       "name": "t0029",
       "target": "main",
-      "command": "./consumption-diagnostic-test",
+      "command": "./build/consumption-diagnostic-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1948,7 +1948,7 @@
     {
       "name": "t0030",
       "target": "main",
-      "command": "./queue-declaration-test",
+      "command": "./build/queue-declaration-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -1988,7 +1988,7 @@
     {
       "name": "t0031",
       "target": "main",
-      "command": "./queue-window-test",
+      "command": "./build/queue-window-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2028,7 +2028,7 @@
     {
       "name": "t0032",
       "target": "main",
-      "command": "./volume-test",
+      "command": "./build/volume-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2182,7 +2182,7 @@
     {
       "name": "t0036",
       "target": "main",
-      "command": "./stream-metrics-lifetime-test",
+      "command": "./build/stream-metrics-lifetime-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2222,7 +2222,7 @@
     {
       "name": "t0037",
       "target": "main",
-      "command": "./stream-metrics-lifetime-test worker",
+      "command": "./build/stream-metrics-lifetime-test worker",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2262,7 +2262,7 @@
     {
       "name": "t0038",
       "target": "main",
-      "command": "YENEY_STREAM_PACING=sonos YENEY_START_LEAD_MS=1000 ./stream-pacing-encoder-test",
+      "command": "YENEY_STREAM_PACING=sonos YENEY_START_LEAD_MS=1000 ./build/stream-pacing-encoder-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2302,7 +2302,7 @@
     {
       "name": "t0039",
       "target": "main",
-      "command": "./encoded-backpressure-test",
+      "command": "./build/encoded-backpressure-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2342,7 +2342,7 @@
     {
       "name": "t0040",
       "target": "main",
-      "command": "./stream-pacing-test",
+      "command": "./build/stream-pacing-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2420,7 +2420,7 @@
     {
       "name": "t0042",
       "target": "main",
-      "command": "./stream-metrics-test",
+      "command": "./build/stream-metrics-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -2979,7 +2979,7 @@
     {
       "name": "t0055",
       "target": "main",
-      "command": "./queue-source-test",
+      "command": "./build/queue-source-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3019,7 +3019,7 @@
     {
       "name": "t0056",
       "target": "main",
-      "command": "./room-status-test",
+      "command": "./build/room-status-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3059,7 +3059,7 @@
     {
       "name": "t0057",
       "target": "main",
-      "command": "./queue-position-test",
+      "command": "./build/queue-position-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3099,7 +3099,7 @@
     {
       "name": "t0058",
       "target": "main",
-      "command": "./playback-mode-test",
+      "command": "./build/playback-mode-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3177,7 +3177,7 @@
     {
       "name": "t0060",
       "target": "main",
-      "command": "./queue-ownership-test",
+      "command": "./build/queue-ownership-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3217,7 +3217,7 @@
     {
       "name": "t0061",
       "target": "main",
-      "command": "./queue-actions-test",
+      "command": "./build/queue-actions-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3257,7 +3257,7 @@
     {
       "name": "t0062",
       "target": "main",
-      "command": "./queue-metadata-test",
+      "command": "./build/queue-metadata-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3389,7 +3389,7 @@
     {
       "name": "t0065",
       "target": "main",
-      "command": "./queue-route-test",
+      "command": "./build/queue-route-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3429,7 +3429,7 @@
     {
       "name": "t0066",
       "target": "main",
-      "command": "./queue-item-store-test",
+      "command": "./build/queue-item-store-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3469,7 +3469,7 @@
     {
       "name": "t0067",
       "target": "main",
-      "command": "./core-queue-sink-test",
+      "command": "./build/core-queue-sink-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3509,7 +3509,7 @@
     {
       "name": "t0068",
       "target": "main",
-      "command": "YENEY_TIMING_PROBE=1 YENEY_TIMING_PUBLISH=1 ./timing-tap-test",
+      "command": "YENEY_TIMING_PROBE=1 YENEY_TIMING_PUBLISH=1 ./build/timing-tap-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3549,7 +3549,7 @@
     {
       "name": "t0069",
       "target": "main",
-      "command": "./timing-contract-test",
+      "command": "./build/timing-contract-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3589,7 +3589,7 @@
     {
       "name": "t0070",
       "target": "main",
-      "command": "./cold-position-test",
+      "command": "./build/cold-position-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3629,7 +3629,7 @@
     {
       "name": "t0071",
       "target": "main",
-      "command": "./field-cold-test",
+      "command": "./build/field-cold-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3669,7 +3669,7 @@
     {
       "name": "t0072",
       "target": "main",
-      "command": "./oct11-acquisition-test",
+      "command": "./build/oct11-acquisition-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3709,7 +3709,7 @@
     {
       "name": "t0073",
       "target": "main",
-      "command": "./oct12-boundary-test",
+      "command": "./build/oct12-boundary-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3749,7 +3749,7 @@
     {
       "name": "t0074",
       "target": "main",
-      "command": "YENEY_TIMING_PRIOR=0 ./field-cold-test prior-setting",
+      "command": "YENEY_TIMING_PRIOR=0 ./build/field-cold-test prior-setting",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3789,7 +3789,7 @@
     {
       "name": "t0075",
       "target": "main",
-      "command": "YENEY_TIMING_PRIOR=1 ./field-cold-test prior-setting",
+      "command": "YENEY_TIMING_PRIOR=1 ./build/field-cold-test prior-setting",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3829,7 +3829,7 @@
     {
       "name": "t0076",
       "target": "main",
-      "command": "./lms-position-test",
+      "command": "./build/lms-position-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3945,7 +3945,7 @@
     {
       "name": "t0079",
       "target": "main",
-      "command": "./timing-probe-test",
+      "command": "./build/timing-probe-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -3985,7 +3985,7 @@
     {
       "name": "t0080",
       "target": "main",
-      "command": "./timing-probe-field-test",
+      "command": "./build/timing-probe-field-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4063,7 +4063,7 @@
     {
       "name": "t0082",
       "target": "main",
-      "command": "YENEY_TIMING_STALE_S=10 ./timing-probe-resets-test",
+      "command": "YENEY_TIMING_STALE_S=10 ./build/timing-probe-resets-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4273,7 +4273,7 @@
     {
       "name": "t0087",
       "target": "main",
-      "command": "YENEY_START_LEAD_MS=2000 ./lead-test",
+      "command": "YENEY_START_LEAD_MS=2000 ./build/lead-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4313,7 +4313,7 @@
     {
       "name": "t0088",
       "target": "main",
-      "command": "YENEY_START_LEAD_MS=0 ./lead-test",
+      "command": "YENEY_START_LEAD_MS=0 ./build/lead-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4353,7 +4353,7 @@
     {
       "name": "t0089",
       "target": "main",
-      "command": "YENEY_START_LEAD_MS=2000 ./range-test",
+      "command": "YENEY_START_LEAD_MS=2000 ./build/range-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4431,7 +4431,7 @@
     {
       "name": "t0091",
       "target": "main",
-      "command": "./range-history-test",
+      "command": "./build/range-history-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4471,7 +4471,7 @@
     {
       "name": "t0092",
       "target": "main",
-      "command": "./range-test",
+      "command": "./build/range-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4511,7 +4511,7 @@
     {
       "name": "t0093",
       "target": "main",
-      "command": "./encoded-buffer-test",
+      "command": "./build/encoded-buffer-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4627,7 +4627,7 @@
     {
       "name": "t0096",
       "target": "main",
-      "command": "./speaker-state-test",
+      "command": "./build/speaker-state-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4667,7 +4667,7 @@
     {
       "name": "t0097",
       "target": "main",
-      "command": "./upnp-test",
+      "command": "./build/upnp-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4707,7 +4707,7 @@
     {
       "name": "t0098",
       "target": "main",
-      "command": "./xml-sanitize-test",
+      "command": "./build/xml-sanitize-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -4747,7 +4747,7 @@
     {
       "name": "t0099",
       "target": "main",
-      "command": "./stream-content-test",
+      "command": "./build/stream-content-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5282,7 +5282,7 @@
     {
       "name": "t0113",
       "target": "main",
-      "command": "./podcast-sink-test",
+      "command": "./build/podcast-sink-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5322,7 +5322,7 @@
     {
       "name": "t0114",
       "target": "main",
-      "command": "./position-test",
+      "command": "./build/position-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5438,7 +5438,7 @@
     {
       "name": "t0117",
       "target": "main",
-      "command": "./streamer-test session",
+      "command": "./build/streamer-test session",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5476,7 +5476,7 @@
     {
       "name": "t0118",
       "target": "main",
-      "command": "./streamer-test position",
+      "command": "./build/streamer-test position",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5514,7 +5514,7 @@
     {
       "name": "t0119",
       "target": "main",
-      "command": "./streamer-test shutdown",
+      "command": "./build/streamer-test shutdown",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5552,7 +5552,7 @@
     {
       "name": "t0120",
       "target": "main",
-      "command": "./encoder-test",
+      "command": "./build/encoder-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5592,7 +5592,7 @@
     {
       "name": "t0121",
       "target": "main",
-      "command": "./resume-state-test",
+      "command": "./build/resume-state-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5632,7 +5632,7 @@
     {
       "name": "t0122",
       "target": "main",
-      "command": "YENEY_PAUSE=pause ./streamer-test",
+      "command": "YENEY_PAUSE=pause ./build/streamer-test",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -5670,7 +5670,7 @@
     {
       "name": "t0123",
       "target": "main",
-      "command": "env -u YENEY_PAUSE ./streamer-test stop",
+      "command": "env -u YENEY_PAUSE ./build/streamer-test stop",
       "environment": {
         "YENEY_DEBUG": "",
         "YENEY_LMS_VOLUME": "off",
@@ -7119,7 +7119,7 @@
     {
       "name": "position-replay-paired",
       "target": "speaker-position-test",
-      "command": "./speaker-position-replay-test paired",
+      "command": "./build/speaker-position-replay-test paired",
       "environment": {},
       "prerequisites": {
         "full": "speaker-position-replay",
@@ -7138,7 +7138,7 @@
     {
       "name": "position-replay-changes",
       "target": "speaker-position-test",
-      "command": "./speaker-position-replay-test changes",
+      "command": "./build/speaker-position-replay-test changes",
       "environment": {},
       "prerequisites": {
         "full": "speaker-position-replay",
@@ -7157,7 +7157,7 @@
     {
       "name": "position-replay-study",
       "target": "speaker-position-test",
-      "command": "./speaker-position-replay-test study",
+      "command": "./build/speaker-position-replay-test study",
       "environment": {},
       "prerequisites": {
         "full": "speaker-position-replay",
@@ -7176,7 +7176,7 @@
     {
       "name": "position-replay-port",
       "target": "speaker-position-test",
-      "command": "./speaker-position-replay-test port",
+      "command": "./build/speaker-position-replay-test port",
       "environment": {},
       "prerequisites": {
         "full": "speaker-position-replay",
@@ -7227,7 +7227,7 @@
     {
       "name": "position-replay-classify",
       "target": "speaker-position-test",
-      "command": "./speaker-position-replay-test classify",
+      "command": "./build/speaker-position-replay-test classify",
       "environment": {},
       "prerequisites": {
         "full": "speaker-position-replay",
@@ -7246,7 +7246,7 @@
     {
       "name": "position-replay-hold",
       "target": "speaker-position-test",
-      "command": "./speaker-position-replay-test hold",
+      "command": "./build/speaker-position-replay-test hold",
       "environment": {},
       "prerequisites": {
         "full": "speaker-position-replay",

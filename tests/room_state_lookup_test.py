@@ -110,7 +110,7 @@ class LookupTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='yeney-drift-room-') as tmp:
             root=Path(tmp); cpp=root/'test.cpp'; exe=root/'test'
             cpp.write_text('#include "timing_drift_state.h"\nint main(){timing_probe::DriftState s;s.speaker("test");return s.save({1,1,time(nullptr)})?0:1;}\n')
-            subprocess.run(['g++','-std=c++17','-I.',str(cpp),'-o',str(exe)],cwd=ROOT,check=True)
+            subprocess.run(['g++','-std=c++17','-Isrc','-Ibuild','-I.',str(cpp),'-o',str(exe)],cwd=ROOT,check=True)
             subprocess.run([str(exe)],env=dict(os.environ,STATE_DIRECTORY=str(root)),check=True)
             self.assertTrue((root/'drift-74657374.state').is_file())
         print('PASS drift persistence: default timing state uses STATE_DIRECTORY')

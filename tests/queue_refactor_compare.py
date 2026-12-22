@@ -36,7 +36,7 @@ def compare(revision):
         start=begin+match.start();opening,finish=body(old,start)
         matches=[]
         for filename in FILES:
-            new=(ROOT/filename).read_text()
+            new=(ROOT/'src'/filename).read_text()
             found=re.search(r'^.*?QueueRoom::Impl::'+re.escape(name)+r'\(',new,re.M)
             if found:matches.append((new,found.start()))
         assert len(matches)==1,(name,'missing/duplicate definition')
@@ -50,7 +50,7 @@ def compare(revision):
             signature=signature[:init]
         edits.append((start-begin,finish-begin,signature+';'))
     for start,finish,replacement in sorted(edits,reverse=True):header=header[:start]+replacement+header[finish:]
-    new_header=(ROOT/'queue_room_internal.h').read_text();start=new_header.index('struct QueueRoom::Impl {');finish=new_header.index('\n};',start)+3
+    new_header=(ROOT/'src/queue_room_internal.h').read_text();start=new_header.index('struct QueueRoom::Impl {');finish=new_header.index('\n};',start)+3
     assert tokens(header)==tokens(new_header[start:finish]),'shared state/declaration order changed'
     print('PASS queue refactor: 20 method bodies, constructor initializers and shared state/declaration order token-identical to '+revision+'; worker/locks/log literals unchanged')
 if __name__=='__main__':

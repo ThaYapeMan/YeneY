@@ -7,7 +7,7 @@ root=Path(__file__).resolve().parents[1]
 with tempfile.TemporaryDirectory(prefix='yeney-obsolete-player-') as tmp:
     source=Path(tmp)/'test.cpp'; exe=Path(tmp)/'test'
     source.write_text('#include "obsolete_player.h"\nint main(){warnObsoletePlayer();warnObsoletePlayer();}\n')
-    subprocess.run(['g++','-I',str(root),str(source),'-o',str(exe)],check=True)
+    subprocess.run(['g++','-I', str(root / 'src'), '-I', str(root / 'build'), '-I',str(root),str(source),'-o',str(exe)],check=True)
     for value in (None,'core','squeeze'+'lite','invalid',''):
         env=dict(os.environ);env.pop('YENEY_PLAYER',None)
         if value is not None:env['YENEY_PLAYER']=value
@@ -53,7 +53,7 @@ int main(int argc, char**) {
     assert(upnp::titleFormat() == upnp::TitleFormat::ArtistTitle);
 }
 ''')
-    subprocess.run(['g++', '-I', str(root), str(source), '-o', str(exe)], check=True)
+    subprocess.run(['g++', '-I', str(root / 'src'), '-I', str(root / 'build'), '-I', str(root), str(source), '-o', str(exe)], check=True)
     subprocess.run([str(exe)], env=env, check=True)
     env['YENEY_PAUSE'] = 'pause'
     subprocess.run([str(exe), 'new'], env=env, check=True)

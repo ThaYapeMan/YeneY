@@ -247,8 +247,8 @@ print('PASS: device-test AUTO requires both clocks advance 3 s within 6 s, rejec
 
 with tempfile.TemporaryDirectory(prefix='sonos-uri-fixture-') as directory:
     executable = Path(directory) / 'test'
-    subprocess.run(['g++', '-O2', '-Wall', '-I', str(ROOT),
-                    str(ROOT / 'tests/speaker_uri_test.cpp'), str(ROOT / 'sonos-status.cpp'),
+    subprocess.run(['g++', '-O2', '-Wall', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT),
+                    str(ROOT / 'tests/speaker_uri_test.cpp'), str(ROOT / 'src/sonos-status.cpp'),
                     '-lcrypto', '-o', str(executable)], check=True)
     result = subprocess.run([str(executable)], capture_output=True, text=True, check=True)
     lines = result.stdout.splitlines()

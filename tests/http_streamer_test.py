@@ -5,7 +5,7 @@ import subprocess
 import threading
 import time
 
-p = subprocess.Popen(['./streamer-test', 'http-network'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+p = subprocess.Popen(['./build/streamer-test', 'http-network'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
 hello = p.stdout.readline().split()
 assert hello[0] == 'HTTP', hello
 port, session = int(hello[1]), hello[2]

@@ -115,7 +115,7 @@ def run(g):
         (base/'podcast-episodes.txt').write_text(repr(episodes))
         assert 'title:Episode 0' in episodes and 'title:Episode 3' in episodes,episodes
         urls=[f'podcast://{origin}/{i}.'+('flac' if i==0 else 'mp3') for i in range(4)]
-        title_lookup=subprocess.run([str(g['ROOT']/'queue-source-test'),'127.0.0.1',mac,
+        title_lookup=subprocess.run([str(g['ROOT']/'build/queue-source-test'),'127.0.0.1',mac,
                                      'Episode 3 by Fixture Author from Generated'],capture_output=True,text=True,check=True)
         assert title_lookup.stdout.strip()=='Episode 3',title_lookup.stdout
         print('PASS native podcast plain-title lookup: actual read-only menu resolves stored formatted TITLE with absent artist/album fields',flush=True)

@@ -29,7 +29,7 @@ class Handler(BaseHTTPRequestHandler):
 server=ThreadingHTTPServer(('127.0.0.1',0),Handler);worker=threading.Thread(target=server.serve_forever);worker.start()
 try:
  start=time.monotonic()
- proc=subprocess.Popen([os.environ.get('YENEY_NATIVE_MP4_FIXTURE',str(ROOT/'native-mp4-fixture')),str(server.server_port)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+ proc=subprocess.Popen([os.environ.get('YENEY_NATIVE_MP4_FIXTURE',str(ROOT/'build/native-mp4-fixture')),str(server.server_port)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
  line=proc.stdout.readline();delay=time.monotonic()-start
  assert line.startswith('FIRST '),(line,proc.stderr.read())
  expected=struct.unpack_from('<ii',zlib.decompress((ROOT/'third_party/yeney-core/tests/fixtures/alac-16-2.reference.zlib').read_bytes()))

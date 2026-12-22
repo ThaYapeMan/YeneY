@@ -6,7 +6,7 @@ import os
 tempfile.tempdir = (os.environ.get('TMPDIR') or '/var/tmp')
 
 ROOT = Path(__file__).resolve().parents[1]
-source = (ROOT / "yeney.cpp").read_text()
+source = (ROOT / "src/yeney.cpp").read_text()
 
 
 def production_function(signature):

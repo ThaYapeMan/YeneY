@@ -15,7 +15,7 @@ int main() {
 '''
 with tempfile.TemporaryDirectory(prefix='yeney-debug-settings-') as tmp:
  p=Path(tmp);(p/'test.cpp').write_text(source)
- subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-I.',str(p/'test.cpp'),'-o',str(p/'test')],cwd=ROOT,check=True)
+ subprocess.run(['g++','-std=c++17','-Wall','-Wextra','-Isrc','-Ibuild','-I.',str(p/'test.cpp'),'-o',str(p/'test')],cwd=ROOT,check=True)
  keys=('YENEY_DEBUG','YENEY_DEBUG_EVENTS','YENEY_DEBUG_STREAM','YENEY_POLL','YENEY_STOPPED_MEDIAINFO')
  env={k:v for k,v in os.environ.items() if k not in keys}
  for settings,expected,warnings in [({},'0000',0),({'YENEY_DEBUG':'events,stream,legacy-poll,stopped-mediainfo'},'1111',0),

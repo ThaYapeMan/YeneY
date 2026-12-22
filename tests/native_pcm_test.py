@@ -33,7 +33,7 @@ for kind in ('wav','riff-mismatch','data-mismatch','aiff','comm-mismatch'):
    except (BrokenPipeError,ConnectionResetError):pass
  server=ThreadingHTTPServer(('127.0.0.1',0),Handler);worker=threading.Thread(target=server.serve_forever);worker.start()
  try:
-  start=time.monotonic();proc=subprocess.Popen([os.environ.get('YENEY_NATIVE_PCM_FIXTURE',str(ROOT/'native-pcm-fixture')),str(server.server_port),'0' if big else '1'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
+  start=time.monotonic();proc=subprocess.Popen([os.environ.get('YENEY_NATIVE_PCM_FIXTURE',str(ROOT/'build/native-pcm-fixture')),str(server.server_port),'0' if big else '1'],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
   early=proc.stdout.readline().strip();delay=time.monotonic()-start
   assert early.startswith('EARLY '),(early,proc.stderr.read())
   assert delay<.3 and not release.is_set(),(kind,delay)

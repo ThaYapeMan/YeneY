@@ -15,7 +15,7 @@ int main(int, char** argv) {
     setenv("YENEY_TITLE_FORMAT", "changed", 1);
     assert(upnp::titleFormat() == want);
 }''')
-    subprocess.run(['g++', '-Wall', '-Wextra', '-I', str(root), str(source), '-o', str(exe)], check=True)
+    subprocess.run(['g++', '-Wall', '-Wextra', '-I', str(root / 'src'), '-I', str(root / 'build'), '-I', str(root), str(source), '-o', str(exe)], check=True)
     for value in (None, 'artist-title', 'title', '', 'invalid'):
         env = dict(os.environ)
         env.pop('YENEY_TITLE_FORMAT', None)

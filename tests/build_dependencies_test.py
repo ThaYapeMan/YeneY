@@ -30,8 +30,8 @@ def git(directory, *args):
 
 def product_objects(tree):
     # A product-only build emits bridge and core library objects, plus the
-    # independently compiled shared-memory sink in the bridge root.
-    return set(tree.glob('*.o')) | set((tree / 'upnp').glob('*.o')) | {
+    # independently compiled shared-memory sink in the build directory.
+    return set((tree / 'build').glob('*.o')) | set((tree / 'build/upnp').glob('*.o')) | {
         path for path in (tree / CORE).rglob('*.o') if '.git' not in path.parts
     }
 
@@ -48,7 +48,7 @@ def touch_headers():
         for name in shlex.split(prerequisites):
             if name.endswith('.h'):
                 expected[(ROOT / name).resolve()].add(target)
-    assert objects and expected[ROOT / 'upnp/stream_server.h'] & {'wav_writer.o'}
+    assert objects and expected[ROOT / 'src/upnp/stream_server.h'] & {'build/wav_writer.o'}
     headers = {ROOT / name for name in git(ROOT, 'ls-files', '*.h').splitlines()}
     headers.update({path for path in expected if not path.is_relative_to(ROOT / CORE)})
 

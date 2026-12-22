@@ -77,7 +77,7 @@ def t4():
     with tempfile.TemporaryDirectory(prefix='fallback-commands-') as work:
         settings = {'POSITIONS': '12', 'FALLBACK_BASELINE': str(Path(work) / 'commands.json')}
         binary = Path(work) / 'without-connected-report'
-        subprocess.run(['g++', '-std=c++17', '-O2', '-pthread', '-I', str(ROOT),
+        subprocess.run(['g++', '-std=c++17', '-O2', '-pthread', '-I', str(ROOT / 'src'), '-I', str(ROOT / 'build'), '-I', str(ROOT),
                         str(HERE / 'without_connected_report.cpp'), '-o', str(binary)], check=True)
         positions(CASE='fallback-baseline', QUERY_FAULT='baseline', **settings)
         positions(QUERY_FAULT='unanswered', WITHOUT_CONNECTED_REPORT=str(binary), **settings)

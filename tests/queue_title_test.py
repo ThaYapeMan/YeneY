@@ -27,13 +27,13 @@ def build(directory,baseline=None):
     if baseline:
         old=directory/'old/upnp';old.mkdir(parents=True)
         for name in ('queue_metadata.h','queue_metadata.cpp'):
-            (old/name).write_bytes(subprocess.check_output(['git','show',baseline+':upnp/'+name],cwd=ROOT))
+            (old/name).write_bytes(subprocess.check_output(['git','show',baseline+':upnp/'+name],cwd=ROOT))  # formerly upnp/ at the baseline
         includes=['-I'+str(old.parent)]
         sources=[str(old/'queue_metadata.cpp')]
     binary=directory/('before' if baseline else 'after')
-    subprocess.run(['g++','-std=c++17','-O2','-Wall','-Wextra',*includes,'-I.','-Iupnp',
-                    'tests/queue_title_wire.cpp',*sources,'libqueuecontroller.a',
-                    'upnp/http.o','upnp/xml.o','upnp/soap.o','upnp/discovery.o','-pthread','-o',str(binary)],cwd=ROOT,check=True)
+    subprocess.run(['g++','-std=c++17','-O2','-Wall','-Wextra',*includes,'-Isrc','-Ibuild','-I.','-Isrc/upnp',
+                    'tests/queue_title_wire.cpp',*sources,'build/libqueuecontroller.a',
+                    'build/upnp/http.o','build/upnp/xml.o','build/upnp/soap.o','build/upnp/discovery.o','-pthread','-o',str(binary)],cwd=ROOT,check=True)
     return binary
 
 def request(binary):
