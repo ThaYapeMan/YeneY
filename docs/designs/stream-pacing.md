@@ -22,5 +22,5 @@ ordering are unchanged.
 
 Qualify other rooms with
 `/usr/local/bin/yeney-stream-pacing-suite --room <room> --hours 2`. See
-[device verification](../../DEVICE-VERIFICATION.md#stream-pacing-selection-and-measurements)
+[device verification](../../docs/DEVICE-VERIFICATION.md#stream-pacing-selection-and-measurements)
 for the clock model, lead bounds, diagnostics and owner-run procedure.

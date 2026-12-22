@@ -122,7 +122,7 @@ optionally `--album <id-or-name> --volume 10 --podcast <episode-or-menu-name>`. 
 LMS state and room configuration; it checks album joins, LMS pause/resume and
 stop/new play, and a remote favourite/podcast when available, followed by a
 local album returning to the relay. Missing remote entries produce a documented
-skip. Use the [systemd-run procedure](../DEVICE-VERIFICATION.md#phase-3c-unattended-queue-playback-device-suite)
+skip. Use the [systemd-run procedure](../docs/DEVICE-VERIFICATION.md#phase-3c-unattended-queue-playback-device-suite)
 to survive an SSH disconnect. [Relay status and limitations](designs/sonos-queue-mode.md)
 are documented separately. The relay passed the owner device suite on Study and
 on the Sonos Port (21–23 October 2026), including LMS pause/resume, stop/new play,
@@ -140,7 +140,7 @@ To opt out for a room, add `Environment=YENEY_STREAM_PACING=wall` under
 `sudo systemctl edit 'yeney@Study'`), then restart that room. Invalid values
 warn and use `sonos`. Other rooms can be qualified with
 `/usr/local/bin/yeney-stream-pacing-suite --room <room> --hours 2`; see
-[device verification](../DEVICE-VERIFICATION.md#unattended-owner-stream-pacing-qualification).
+[device verification](../docs/DEVICE-VERIFICATION.md#unattended-owner-stream-pacing-qualification).
 
 The timing probe is idle unless a continuous stream of the bridge is playing.
 

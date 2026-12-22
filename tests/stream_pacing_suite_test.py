@@ -166,7 +166,7 @@ class SuiteTests(unittest.TestCase):
     def test_install_and_documented_full_path(self):
         path='/usr/local/bin/yeney-stream-pacing-suite'
         self.assertIn('install -m 0755 scripts/yeney-stream-pacing-suite '+path,(ROOT/'Makefile').read_text())
-        docs=(ROOT/'DEVICE-VERIFICATION.md').read_text()
+        docs=(ROOT/'docs/DEVICE-VERIFICATION.md').read_text()
         self.assertIn(path+' --room Study --server 192.168.178.23 --hours 2',docs)
         self.assertIn('pct pull 113 /root/.cache/yeney-test/pacing/yeney-stream-pacing-latest.tar.gz ./yeney-stream-pacing-latest.tar.gz',docs)
         self.suite.logfile.close()

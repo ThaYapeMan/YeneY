@@ -23,11 +23,11 @@ YeneY is the only backend. `YENEY_UPNP=yeney` and `own` are accepted; other valu
 
 - **LMS identity**. The player type is always exactly `yeney`. The model and version texts contain no commas.
 
-- **Podcast metadata**: `podcast_settings.h` resolves environment, room config, global config and defaults (`YENEY_PODCAST_TITLE_PLAIN=yes`, `YENEY_PODCAST_ARTIST_SHOW=yes`, `YENEY_PODCAST_ALBUM_PUBLISHER=no`). The bounded matching feed/menu lookup handles plain native titles and decorated feed names, resolves formatted by/from splits against episode/menu data, and caches title, podcast and publisher; incomplete cache entries trigger a fresh lookup. Step/reason diagnostics omit URLs and tokens. Own LMS fields win. Disabled or unknown fields are sent as empty elements; a Sonos discards DIDL without upnp:album. Sanitised logs/status match the sent values, without LMS display mutation. Direct starts work without systemd.
+- **Podcast metadata**: `src/podcast_settings.h` resolves environment, room config, global config and defaults (`YENEY_PODCAST_TITLE_PLAIN=yes`, `YENEY_PODCAST_ARTIST_SHOW=yes`, `YENEY_PODCAST_ALBUM_PUBLISHER=no`). The bounded matching feed/menu lookup handles plain native titles and decorated feed names, resolves formatted by/from splits against episode/menu data, and caches title, podcast and publisher; incomplete cache entries trigger a fresh lookup. Step/reason diagnostics omit URLs and tokens. Own LMS fields win. Disabled or unknown fields are sent as empty elements; a Sonos discards DIDL without upnp:album. Sanitised logs/status match the sent values, without LMS display mutation. Direct starts work without systemd.
 
-- **Track metadata**: LMS CLI (port 9090) is queried for title, artist, album and artwork at stream start. `YENEY_TITLE_FORMAT=artist-title|title` formats the stream-path sent title only (default artist-title), because radio-type DIDL shows only the title. Queue musicTrack items always send the plain sanitised LMS title (empty stays empty), with separate artist/album fields; keep the sent-title log and cached renderer title consistent with DIDL. Continuous-stream status alone follows confirmed LMS track changes (title and duration) without rewriting DIDL. `scripts/meta-variant.py` is an owner-run device diagnostic.
+- **Track metadata**: LMS CLI (port 9090) is queried for title, artist, album and artwork at stream start. `YENEY_TITLE_FORMAT=artist-title|title` formats the stream-path sent title only (default artist-title), because radio-type DIDL shows only the title. Queue musicTrack items always send the plain sanitised LMS title (empty stays empty), with separate artist/album fields; keep the sent-title log and cached renderer title consistent with DIDL. Continuous-stream status alone follows confirmed LMS track changes (title and duration) without rewriting DIDL. `tools/meta-variant.py` is an owner-run device diagnostic.
 - **MAC address**: sent raw, not URL-encoded. URL-encoding causes LMS to silently fail to match the player.
-- **Artwork URL**: local, non-remote tracks keep `http://<lms>:9000/music/<id>/cover.jpg` because LMS does not include `artwork_url` for them. Remote tracks use `artwork_url` after exactly one CLI decode: relative paths are prefixed with `http://<lms>:9000`, including existing `/imageproxy/` paths without decoding their inner escapes. Absolute HTTP/HTTPS artwork is percent-encoded through the LMS `/imageproxy/<URL>/image.jpg` endpoint. Missing remote artwork omits `albumArtURI`. Both modes use `lms_artwork.h`; DIDL XML-escapes the resolved URL.
+- **Artwork URL**: local, non-remote tracks keep `http://<lms>:9000/music/<id>/cover.jpg` because LMS does not include `artwork_url` for them. Remote tracks use `artwork_url` after exactly one CLI decode: relative paths are prefixed with `http://<lms>:9000`, including existing `/imageproxy/` paths without decoding their inner escapes. Absolute HTTP/HTTPS artwork is percent-encoded through the LMS `/imageproxy/<URL>/image.jpg` endpoint. Missing remote artwork omits `albumArtURI`. Both modes use `src/lms_artwork.h`; DIDL XML-escapes the resolved URL.
 - **Player name**: the true name is always `<room> (Sonos)` (e.g. `Study (Sonos)`), with unchanged room and MAC identity. The display name alone is sent as the SlimProto player name. `--show-sonos-suffix=yes|no` overrides per-room `YENEY_SHOW_SONOS_SUFFIX`, then the global key of that name in `/etc/yeney/config` (`YENEY_CONFIG` override), then default `yes`. Invalid values warn once and use yes. All sources work without systemd. LMS renames last until the next restart; SETD reapplies the configured display name. Logs/status retain the true name; status also publishes display_name and mac. Tools identify by status MAC, never display name.
 
 ## Rejected approaches
@@ -36,7 +36,7 @@ YeneY is the only backend. `YENEY_UPNP=yeney` and `own` are accepted; other valu
 
 ## Diagnostics
 
-The program line-buffers stdout, including under systemd. Use `journalctl` for transport/stream logs and `ss -tnp` for connection state. See `DEVICE-VERIFICATION.md` for the physical-device acceptance checks.
+The program line-buffers stdout, including under systemd. Use `journalctl` for transport/stream logs and `ss -tnp` for connection state. See `docs/DEVICE-VERIFICATION.md` for the physical-device acceptance checks.
 
 ## Pitfalls
 
@@ -57,8 +57,8 @@ The program line-buffers stdout, including under systemd. Use `journalctl` for t
 `YENEY_LMS_VOLUME=off|speaker` defaults to off. `--lms-volume` overrides the
 process environment, which overrides `room.<name>.lms_volume` in the global
 config. `YENEY_VOLUME_MAX` / `room.<name>.volume_max` caps writes (default 100).
-`volume_control.h/.cpp` owns settings and debounce/echo state;
-`volume_worker.h` performs bounded reads and speaker writes outside the audio
+`src/volume_control.h/.cpp` owns settings and debounce/echo state;
+`src/volume_worker.h` performs bounded reads and speaker writes outside the audio
 and relay workers. All LMS mutations still pass `roomLmsCommand`.
 Read exact LMS mixer percentages; never infer them from audg or scale PCM.
 Coordinators use GroupRenderingControl; standalone/member rooms use their own
@@ -199,7 +199,7 @@ counter; stop on peer close, cancellation or a real send error. Keep the existin
 500 ms socket deadline. HTTP summaries include backpressure retry counts.
 
 Native Podcast can store a player-formatted title while omitting artist/album
-fields. For a cold formatted title, `podcast_title.h` resolves the canonical
+fields. For a cold formatted title, `src/podcast_title.h` resolves the canonical
 title through the matching read-only podcast feed menu within a bounded metadata
 request budget. Cached canonical titles are keyed by source URL, excluding native
 bookmark markers. Tests use loopback LMS only; owner gateway reads are separate
@@ -852,7 +852,7 @@ changes invalidate the interpretation of a single straight line.
 
 Room status includes position_source_reason. New failed connection attempts
 remind the journal at most once per 600 seconds, including after a long fallback.
-The owner-only `scripts/sonos-local-api-capture.py --ip <speaker> --seconds 60`
+The owner-only `tools/sonos-local-api-capture.py --ip <speaker> --seconds 60`
 records redacted protocol evidence in /tmp on the owner's machine. Identifiers
 are replaced after reassembling HTTP chunks; chunk lengths and Content-Length
 are updated so the redacted capture remains parseable. Extensions and trailers
@@ -860,7 +860,7 @@ are retained, with a decoded JSON companion for future fixtures.
 
 ## Test scheduling
 
-The full gate uses `scripts/test-steps.json` as its only runtime step list.
+The full gate uses `tests/test-steps.json` as its only runtime step list.
 `make test-serial` runs that list in the original order;
 `YENEY_TEST_JOBS=1 make test` uses the same serial path. `make test` otherwise
 uses one isolated group per available core; `YENEY_TEST_JOBS` overrides their number. The fast
@@ -893,9 +893,9 @@ counts, load averages and host idle counters are not admission criteria.
 Never start a gate while another round, pytest or a `make test` works in the
 checkout, or while the consumer project's gate runs on the container.
 
-`python3 scripts/test-runner.py --list` prints stable step names and commands.
+`python3 tests/test-runner.py --list` prints stable step names and commands.
 Run one check serially on the existing binary with
-`python3 scripts/test-runner.py --step NAME --no-build`. Failure output gives
+`python3 tests/test-runner.py --step NAME --no-build`. Failure output gives
 a replay command that restores the manifest, test environment and isolation,
 with a binary checksum, the group and the log path. Other groups
 finish unless `YENEY_TEST_FAIL_FAST=1`. An interrupt terminates groups and their

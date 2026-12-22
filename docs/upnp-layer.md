@@ -44,7 +44,7 @@ are served.
 
 `streamDidl()` retains an `http://` CurrentURI for FLAC with
 `x-rincon-mp3radio:*:audio/flac:*` protocolInfo. Device probes on 28 September 2026
-using `scripts/archive/stream-probe.py` showed why: the URI scheme selects the client.
+using `tools/archive/stream-probe.py` showed why: the URI scheme selects the client.
 The normal HTTP client plays FLAC without requesting ICY. Changing CurrentURI to
 `x-rincon-mp3radio://` selects the radio client, which requests `Icy-MetaData: 1`
 with a User-Agent ending in `Nullsoft Winamp3` for both MP3 and FLAC. In that
@@ -70,7 +70,7 @@ Stream mode supports radio stations with in-stream ICY titles and forwards them 
 On 28 September 2026, Study's Sonos app displayed only dc:title for radio-type
 items, ignoring creator, album, structured/plain streamContent, radioShowMd and
 musicTrack/audioBroadcast class changes. Prefixing dc:title with the artist
-worked. See README for the owner-run `scripts/meta-variant.py` procedure.
+worked. See README for the owner-run `tools/meta-variant.py` procedure.
 
 All seven AVTransport actions use `/MediaRenderer/AVTransport/Control`,
 InstanceID 0, and `urn:schemas-upnp-org:service:AVTransport:1`. Play, Pause and Stop
@@ -120,7 +120,7 @@ SetAVTransportURI/Play. Other results retain the bounded three-attempt retry.
 
 ## Audio and lifecycle invariants
 
-`upnp/encoded_buffer.*` owns 256 packet slots and signed little-endian sample
+`src/upnp/encoded_buffer.*` owns 256 packet slots and signed little-endian sample
 reading. Each write stores a whole packet and returns its length. An occupied
 write slot is replaced without advancing the read cursor; if the read slot was
 replaced, that packet is returned first. Tests pin this pre-removal behaviour,

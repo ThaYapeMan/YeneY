@@ -23,7 +23,7 @@ shared HTTP/transport behavior remain in project-owned bridge code.
 4. Move the monotonic get_sb_time_ms and sonos_output_running helpers into the
    core bridge. Use steady_clock rather than retaining the removed C backend.
    Remove its position-fix escape hatch; retain every core/shared debug option.
-5. Implement PCM packing independently in pcm_pack.h: take the upper 16 or 24
+5. Implement PCM packing independently in src/pcm_pack.h: take the upper 16 or 24
    bits of normalized signed samples, with unsigned shifts and little-endian
    bytes. Share it between the core feeder and the replacement test adapter.
    No deleted player's source is copied. Keep encoder sample/range assertions,

@@ -145,13 +145,13 @@ original track title, artist and album:
 It is read and logged once at startup. Invalid values warn and use `structured`.
 Changing the title format does not change these radio-text fields.
 
-`scripts/meta-variant.py` is a device-test aid. While the speaker is playing the
+`tools/meta-variant.py` is a device-test aid. While the speaker is playing the
 bridge stream, run from a host that can reach its coordinator:
 
 ```sh
-python3 scripts/meta-variant.py 192.0.2.145 show
-python3 scripts/meta-variant.py 192.0.2.145 original
-python3 scripts/meta-variant.py 192.0.2.145 title noplay
+python3 tools/meta-variant.py 192.0.2.145 show
+python3 tools/meta-variant.py 192.0.2.145 original
+python3 tools/meta-variant.py 192.0.2.145 title noplay
 ```
 
 `show` only reads metadata; `original` resends it unchanged. The variants `title`,
@@ -166,14 +166,14 @@ bridge with `YENEY_TITLE_FORMAT=title` and start a fresh LMS stream first:
 the diagnostic deliberately prefixes the current title without deduplication.
 Restart the LMS stream to restore the bridge's configured metadata.
 
-`scripts/archive/stream-probe.py` is a separate device-test aid that serves an audio source
+`tools/archive/stream-probe.py` is a separate device-test aid that serves an audio source
 from this host on port 18080 and points the speaker at it without using the bridge.
 Stop the room's bridge service before running it, then restart that service when
 finished. For example, on the bridge host:
 
 ```sh
 sudo systemctl stop 'yeney@Study'
-python3 scripts/archive/stream-probe.py 192.0.2.145 flac-radio 'http://<lms>:9000/music/<id>/download'
+python3 tools/archive/stream-probe.py 192.0.2.145 flac-radio 'http://<lms>:9000/music/<id>/download'
 sudo systemctl start 'yeney@Study'
 ```
 
@@ -186,7 +186,7 @@ when enabled, and samples the speaker's stored metadata and position every five
 seconds, printing changes. Ctrl+C stops the speaker and the probe server.
 
 **URI scheme, ICY and FLAC playback.** Device probes on 28 September 2026 with
-`scripts/archive/stream-probe.py` showed that a CurrentURI beginning with
+`tools/archive/stream-probe.py` showed that a CurrentURI beginning with
 `x-rincon-mp3radio://` selects Sonos's radio client. It sends `Icy-MetaData: 1`
 and a User-Agent ending in `Nullsoft Winamp3` for MP3 and FLAC alike. A CurrentURI
 beginning with `http://` uses the normal HTTP client and never requested ICY in
@@ -250,7 +250,7 @@ closes it, or returns the existing 503 after its five-second deadline. Each
 outcome is logged as `held resume GET #N` followed by `-> 302 stream M`, `fed`,
 `closed by client`, or `expired`. Explicit `pause=pause` retains deferred Pause.
 The physical script defaults to scenarios 1–7; run S7 alone with
-`SCENARIOS=7 scripts/device-test.sh`. The S7 fix still needs a physical recheck.
+`SCENARIOS=7 tests/device-test.sh`. The S7 fix still needs a physical recheck.
 `LMS=<ip>` overrides host detection. Otherwise the script checks config, recent
 unit journal, the unit's `ExecStart --server` (both argument forms), then the
 full unit journal, and records the source in its step log.
@@ -288,9 +288,9 @@ What made it so difficult:
   PAUSED, whoever serves it.
 
 Proving that meant building dedicated tooling first:
-`scripts/device-test.sh` runs fixed scenarios against a real speaker and
+`tests/device-test.sh` runs fixed scenarios against a real speaker and
 captures the bridge journal, the LMS event stream and status, and the network
-traffic of each run. `scripts/archive/reference-test.sh` with `scripts/archive/reference-relay.py`
+traffic of each run. `tools/archive/reference-test.sh` with `tools/archive/reference-relay.py`
 puts known-good sources (a live MP3 station, a headerless FLAC station, a clean
 FLAC file) in front of the same speaker with the same UPnP command. It took at
 least a dozen captured runs, and hours of reading packet captures and
@@ -312,7 +312,7 @@ The layer discovers speakers with SSDP and keeps one speaker-state snapshot from
 AVTransport, RenderingControl and ZoneGroupTopology events. AVTransport commands
 and reads target the group coordinator; volume and topology target the room's own
 speaker. Bridging a member room therefore controls its group. Room discovery in
-`scripts/device-test.sh` reports failures directly.
+`tests/device-test.sh` reports failures directly.
 
 The HTTP server handles the stream, icon and GENA events on one port. It accepts
 up to 16 simultaneous connections; excess connections receive 503. Headers are
@@ -368,23 +368,23 @@ make test
 Runs three self-contained binaries against simulated sockets -- no physical Sonos
 device involved:
 
-- `encoder-test` exercises the FLAC encoding path in `sbencoder.cpp`.
-- `resume-state-test` exercises `resume_state.h`/`stop_debounce.h` in isolation.
-- `streamer-test` exercises the HTTP broker in `sbstreamer.cpp`: headers, held-GET
+- `encoder-test` exercises the FLAC encoding path in `src/sbencoder.cpp`.
+- `resume-state-test` exercises `src/resume_state.h`/`src/stop_debounce.h` in isolation.
+- `streamer-test` exercises the HTTP broker in `src/sbstreamer.cpp`: headers, held-GET
   resume, reconnect behaviour, idle timeouts, debounce timing.
 
 Two Python-driven C++ fixtures also extract the production transport functions
 and LMS discovery/config parsers. Discovery tests perform no UDP I/O.
 
 These check the transport and stream state machines, but do not prove behavior
-on a real speaker. Use the levels below and [DEVICE-VERIFICATION.md](../DEVICE-VERIFICATION.md)
+on a real speaker. Use the levels below and [docs/DEVICE-VERIFICATION.md](../docs/DEVICE-VERIFICATION.md)
 to choose the physical checks appropriate to a change.
 
 ### Device test levels
 
 - **Level 0 — no physical test:** display, logging and installer changes. Run `make` and `make test` locally.
-- **Level 1 — unattended:** for stream and pause logic changes, run `sudo env AUTO=1 scripts/device-test.sh` on the deployment host. It discovers the room's coordinator, sends AVTransport Pause/Play directly, allows up to ten seconds after resume for both playback clocks to start, then checks speaker and LMS time advance by at least three seconds within the next six seconds, checks continued position and track changes, and monitors transport status and journal errors. It prints a PASS/FAIL table and exits nonzero if any scenario fails. This measures playback progress; it cannot hear audio or inspect app dialogs.
-- **Level 2 — real Sonos app:** occasionally run `sudo scripts/device-test.sh` and follow the existing app prompts, especially to confirm audible playback and app behavior. `QUICK=1` keeps this manual flow with shorter defaults.
+- **Level 1 — unattended:** for stream and pause logic changes, run `sudo env AUTO=1 tests/device-test.sh` on the deployment host. It discovers the room's coordinator, sends AVTransport Pause/Play directly, allows up to ten seconds after resume for both playback clocks to start, then checks speaker and LMS time advance by at least three seconds within the next six seconds, checks continued position and track changes, and monitors transport status and journal errors. It prints a PASS/FAIL table and exits nonzero if any scenario fails. This measures playback progress; it cannot hear audio or inspect app dialogs.
+- **Level 2 — real Sonos app:** occasionally run `sudo tests/device-test.sh` and follow the existing app prompts, especially to confirm audible playback and app behavior. `QUICK=1` keeps this manual flow with shorter defaults.
 
 AUTO and QUICK default to `SCENARIOS="1 2 5 6 7" S2_ROUNDS=1 LONG_PAUSE=30`;
 explicit environment values override these defaults. Normal manual mode retains
@@ -404,7 +404,7 @@ coordinator (`SONOS_IP` overrides it), including stream and GENA ports, with a
 Agents never SSH to or deploy on LXC 113; the owner runs physical tests there.
 
 For an objective ReplayGain check, run
-`sudo env SCENARIOS="9" RG_SECS=25 scripts/device-test.sh`
+`sudo env SCENARIOS="9" RG_SECS=25 tests/device-test.sh`
 (or add `AUTO=1`). S9 is excluded from all default lists and needs no app prompts.
 `RG_TRACK` defaults to `id:47145` (Tony Bennett ft. Lady Gaga, “The Lady Is A
 Tramp”, *Duets II*). Like `TRACK_A`/`TRACK_B`, this default is specific to the
@@ -424,7 +424,7 @@ FLAC streamed to the speaker coordinator. It aligns 10 ms energy envelopes,
 checks output within 0.5 dB of the sent gain, and reports correlation and peak
 dBFS. Missing tags or unreliable alignment are INVALID. The tarball retains the
 two full pcaps, FLAC/WAV files and `s9-report.txt`. This measures the digital stream,
-not acoustic output. See [S9 verification details](../DEVICE-VERIFICATION.md#s9--measure-replaygain-in-the-streamed-audio).
+not acoustic output. See [S9 verification details](../docs/DEVICE-VERIFICATION.md#s9--measure-replaygain-in-the-streamed-audio).
 
 ### Core host integration
 

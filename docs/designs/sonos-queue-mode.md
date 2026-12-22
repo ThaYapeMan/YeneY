@@ -175,14 +175,14 @@ audio failure. These observations do not qualify the new relay on hardware.
 Agent tests use only loopback: one strict Sonos SOAP fake, real yeney, a replay
 SlimProto peer and temporary real LMS 9.1.1. The owner-only relay suite uses
 `/usr/local/bin/yeney-queue-device-suite`; see
-[device verification](../../DEVICE-VERIFICATION.md#phase-3c-unattended-queue-playback-device-suite).
+[device verification](../../docs/DEVICE-VERIFICATION.md#phase-3c-unattended-queue-playback-device-suite).
 Physical relay acceptance remains pending an owner run.
 
 ## Size of this rebuild
 
 Counts include blank/comment lines and exclude tests and scripts. The bridge
-scope is tracked `queue*.{h,cpp}`, `core_queue_sink.*`, `upnp/queue*`,
-`playback_mode.h`, old `room_mode.*`/`mode_sink.h`, and new `room_status.h`.
+scope is tracked `src/queue*.{h,cpp}`, `src/core_queue_sink.*`, `src/upnp/queue*`,
+`src/playback_mode.h`, old `room_mode.*`/`mode_sink.h`, and new `src/room_status.h`.
 This deliberately includes the unchanged store, HTTP route and dry-run tools.
 Core scope is `core/queue*.{h,cpp}`; shared Sink gains two default no-op hooks.
 
@@ -291,17 +291,17 @@ See [precise length rules and verification](queue-hires-decimation.md#playable-l
 ## Relay source map (24 October cleanup)
 
 The state table and its single serialized worker are unchanged. All modules
-share the private `QueueRoom::Impl` declaration in `queue_room_internal.h`;
+share the private `QueueRoom::Impl` declaration in `src/queue_room_internal.h`;
 member order, mutexes, atomics and lock acquisition order are retained.
 
 | File | Responsibility |
 |---|---|
-| `queue_room.cpp` | Construction, callbacks, lifetime, public facade and core-client entry point |
-| `queue_relay.cpp` | Owned queue transport/state table, append/release, poll scheduling and the sole worker loop |
-| `queue_path.cpp` | Source metadata/counts, relay-versus-stream selection and boundary handoff |
-| `queue_speaker.cpp` | Speaker observations and external stop/pause/source-change detection |
-| `queue_lms_commands.cpp` | The single reason-checked speaker-originated LMS mutation choke point |
-| `queue_status.cpp` | Synchronous room status and existing relay-change log publication |
+| `src/queue_room.cpp` | Construction, callbacks, lifetime, public facade and core-client entry point |
+| `src/queue_relay.cpp` | Owned queue transport/state table, append/release, poll scheduling and the sole worker loop |
+| `src/queue_path.cpp` | Source metadata/counts, relay-versus-stream selection and boundary handoff |
+| `src/queue_speaker.cpp` | Speaker observations and external stop/pause/source-change detection |
+| `src/queue_lms_commands.cpp` | The single reason-checked speaker-originated LMS mutation choke point |
+| `src/queue_status.cpp` | Synchronous room status and existing relay-change log publication |
 
 No threads, queues, locks or owner log formats were added or changed.
 `tests/queue_refactor_compare.py --baseline c3baa3d` checks the mechanical
@@ -321,7 +321,7 @@ Adding/removing members while staying coordinator does not interrupt playback.
 A role/source change reuses the external-stop detector. A member must not write
 transport, including cleanup, since this can affect its new coordinator. Local ownership, lease and owned-item bookkeeping are released immediately;
 no foreign source is stopped or switched. Both paths report one reason-checked
-raw-MAC LMS stop through queue_lms_commands.h/.cpp.
+raw-MAC LMS stop through src/queue_lms_commands.h/.cpp.
 
 Room faults are latched until a later new play checks topology. Source failures
 are distinguished from storage/worker, SOAP, ownership and transport failures.

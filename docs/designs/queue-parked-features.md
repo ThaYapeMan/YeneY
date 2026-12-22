@@ -17,16 +17,16 @@ QueueActions, verified foreign backup and crossfade restoration.
 
 | Step | Parked feature and behaviour | Files at queue-full-v1; implementing commits | Preserved tests |
 |---|---|---|---|
-| 2 | Prepare → active → drain → handoff, audible tail preservation, same-position stream continuation, measured gap and session latch until stop/new play | `room_mode.*`, `mode_sink.h`, `queue_room.cpp`, `playback_mode.h`; `1806e22`, `32008e7` | `room_mode_test.cpp`, `queue_mode_test.py`, `queue_guard_stream_test.py`, `queue_binary_test.py` |
-| 2 | Automatic fallback: foreign-control, preparation-timeout, soap-error, length-fault, storage-fault, coordinator/grouping-change, lms-unavailable, rearm-loop; one release/request per session | `room_mode.*`, `queue_controller.*`, `queue_room.cpp`, `queue_lms_client.h`; `1806e22`, `b1da8d8`, `77535ad` | room-mode, controller, mode, binary and LMS-client tests |
-| 2 | Epoch/generation fencing of producers, sinks, late HTTP reads and speaker events; readiness/rearm continuation and rearm-loop guard (more than three changes in five seconds) | `mode_sink.h`, `queue_room.cpp`, `queue_route.*`, core `core/sink.h`, `core/queue_mode.*`, `core/player.cpp`; bridge `1806e22`, `77535ad`, `22bf3c0`, `62449bb`; core `1426efd`, `2bddbf8`, `4bdc5c3` | `room_mode_test.cpp`, `queue_mode_test.py`, core `speaker_test.py`, `queue_test.py` |
-| 3 | App pause/resume, prepared next/previous and seek inferred from GENA/GPI/GTI/UpdateID, own-command matching, CLI echo suppression, ambiguous action release | `queue_controller.*`, `queue_room.cpp`; `8b498b6`, `31507e7` | `queue_app_control_test.py`, `queue_audible_test.py`, `queue_binary_test.py` |
-| 3 | All LMS mutations through one reason-checked choke point; verified asynchronous commands, fresh connections, safe query retry, slow/failure counters and 30-second outage policy | `queue_lms_client.h`, `queue_lms_cli.h`, `queue_room.cpp`; `b1da8d8`, `33adfd8` | `queue_lms_client_fixture.cpp`, `queue_lms_client_test.py`, `queue_app_control_test.py` |
-| 3 | Read-only LMS listener for in-track seeks, own-seek suppression, retained-history REL_TIME versus fresh render, cached mixed intro on manual skip | `queue_room.cpp`, `queue_controller.*`, `core_queue_sink.*`; `c7af8c3`, `4982233` (core), `1897548` (core) | `queue_lms_control_test.py`, `queue_app_control_test.py`, core speaker/queue tests |
-| 4 | Whole-list occurrence-token reconciliation, at least three prepared ahead, safe future-only add/delete/move/clear, history re-add, mixed-intro caching | `queue_controller.*`, `queue_playlist.h`, `queue_room.cpp`; `b68cb0e`, `c7af8c3` | `queue_controller_test.py`, `queue_lms_control_test.py`, `queue_binary_test.py`, `queue_controller_fixture.cpp` |
-| 4 | Batch enqueue helper (not production), reorder/remove planning and UpdateID/URI fencing | `upnp/queue_actions.*`, `queue_controller.cpp`; `b68cb0e`, `38b5e40`, `a2a93c1` | `queue_actions_test.cpp`, controller tests |
-| 5 | Group/coordinator lease checks, standalone eligibility, deferred auto mode and group-rate policy | `upnp/queue_coordinator.*`, `playback_mode.h`, `queue_room.cpp`; `b68cb0e`, `32008e7` | `playback_mode_test.*`, `queue_guard_stream_test.py`, controller/binary tests |
-| 2–5 | Advanced status: requested/active mode, prepare/drain/handoff, reason, epoch/generation, occurrence, ownership, ahead, rates, promised/actual frames, latch, fallback/gap, LMS CLI counters | `room_mode.*`, `stream_metrics.h`, `sonos-status.cpp`; `1806e22`, `b1da8d8` | `room_mode_test.cpp`, `queue_mode_test.py`, `queue_lms_client_test.py` |
+| 2 | Prepare → active → drain → handoff, audible tail preservation, same-position stream continuation, measured gap and session latch until stop/new play | `room_mode.*`, `mode_sink.h`, `src/queue_room.cpp`, `src/playback_mode.h`; `1806e22`, `32008e7` | `room_mode_test.cpp`, `queue_mode_test.py`, `queue_guard_stream_test.py`, `queue_binary_test.py` |
+| 2 | Automatic fallback: foreign-control, preparation-timeout, soap-error, length-fault, storage-fault, coordinator/grouping-change, lms-unavailable, rearm-loop; one release/request per session | `room_mode.*`, `queue_controller.*`, `src/queue_room.cpp`, `queue_lms_client.h`; `1806e22`, `b1da8d8`, `77535ad` | room-mode, controller, mode, binary and LMS-client tests |
+| 2 | Epoch/generation fencing of producers, sinks, late HTTP reads and speaker events; readiness/rearm continuation and rearm-loop guard (more than three changes in five seconds) | `mode_sink.h`, `src/queue_room.cpp`, `src/queue_route.*`, core `core/sink.h`, `core/queue_mode.*`, `core/player.cpp`; bridge `1806e22`, `77535ad`, `22bf3c0`, `62449bb`; core `1426efd`, `2bddbf8`, `4bdc5c3` | `room_mode_test.cpp`, `queue_mode_test.py`, core `speaker_test.py`, `queue_test.py` |
+| 3 | App pause/resume, prepared next/previous and seek inferred from GENA/GPI/GTI/UpdateID, own-command matching, CLI echo suppression, ambiguous action release | `queue_controller.*`, `src/queue_room.cpp`; `8b498b6`, `31507e7` | `queue_app_control_test.py`, `queue_audible_test.py`, `queue_binary_test.py` |
+| 3 | All LMS mutations through one reason-checked choke point; verified asynchronous commands, fresh connections, safe query retry, slow/failure counters and 30-second outage policy | `queue_lms_client.h`, `src/queue_lms_cli.h`, `src/queue_room.cpp`; `b1da8d8`, `33adfd8` | `queue_lms_client_fixture.cpp`, `queue_lms_client_test.py`, `queue_app_control_test.py` |
+| 3 | Read-only LMS listener for in-track seeks, own-seek suppression, retained-history REL_TIME versus fresh render, cached mixed intro on manual skip | `src/queue_room.cpp`, `queue_controller.*`, `src/core_queue_sink.*`; `c7af8c3`, `4982233` (core), `1897548` (core) | `queue_lms_control_test.py`, `queue_app_control_test.py`, core speaker/queue tests |
+| 4 | Whole-list occurrence-token reconciliation, at least three prepared ahead, safe future-only add/delete/move/clear, history re-add, mixed-intro caching | `queue_controller.*`, `src/queue_playlist.h`, `src/queue_room.cpp`; `b68cb0e`, `c7af8c3` | `queue_controller_test.py`, `queue_lms_control_test.py`, `queue_binary_test.py`, `queue_controller_fixture.cpp` |
+| 4 | Batch enqueue helper (not production), reorder/remove planning and UpdateID/URI fencing | `src/upnp/queue_actions.*`, `queue_controller.cpp`; `b68cb0e`, `38b5e40`, `a2a93c1` | `queue_actions_test.cpp`, controller tests |
+| 5 | Group/coordinator lease checks, standalone eligibility, deferred auto mode and group-rate policy | `src/upnp/queue_coordinator.*`, `src/playback_mode.h`, `src/queue_room.cpp`; `b68cb0e`, `32008e7` | `playback_mode_test.*`, `queue_guard_stream_test.py`, controller/binary tests |
+| 2–5 | Advanced status: requested/active mode, prepare/drain/handoff, reason, epoch/generation, occurrence, ownership, ahead, rates, promised/actual frames, latch, fallback/gap, LMS CLI counters | `room_mode.*`, `src/stream_metrics.h`, `src/sonos-status.cpp`; `1806e22`, `b1da8d8` | `room_mode_test.cpp`, `queue_mode_test.py`, `queue_lms_client_test.py` |
 
 Generation-only core hooks to revisit in step 2: `Sink::playbackGeneration`,
 `Sink::playbackReady`, QueueMode::pollGeneration/beginRun and its
@@ -89,7 +89,7 @@ The relay removes the advanced source/test targets listed above rather than
 leaving a second controller active. `tests/queue_sonos_fake.py` now owns the
 shared strict SOAP fake extracted from the old controller tests. Metadata and
 stream-wire tests retain that fake without the parked controller driver.
-`queue_playlist.h` keeps only metadata parsing; duplicate occurrence matching,
+`src/queue_playlist.h` keeps only metadata parsing; duplicate occurrence matching,
 revision state and ambiguous-edit rejection are parked with step 4.
 Core `modeGeneration` and its producer-reset/readiness branch are removed;
 public generation hooks retain inert defaults for source compatibility. Only
@@ -111,7 +111,7 @@ Additional controller details to recover with steps 2–3:
   confirmed owned-URI starts and state, but does not carry this reconciliation
   or smooth projection. Rebuild it as an evidence observer for fallback/app
   mapping, using `tests/queue_audible_test.py`, `tests/queue_app_control_test.py`
-  and the old binary cases. Shared `position_state.h` and its stream/position
+  and the old binary cases. Shared `src/position_state.h` and its stream/position
   tests remain; their retention does not reactivate the old queue controller.
 * `queue_controller.cpp::RoomLease` and its serialized future/job cancellation
   (`b68cb0e`, `1806e22`) rejected duplicate room controllers and completed stale
@@ -159,11 +159,11 @@ album; full crossfade/app-control/whole-list acceptance remains parked.
 
 The unused `QueueActions::addMultiple`, `seekTime`, `clear` and `media` wrappers
 and `QueueCoordinator::verifyLease` convenience wrapper were removed after the
-relay passed Study and Port qualification. Retrieve them from
+relay passed Study and Port qualification. Retrieve them from the paths formerly used at that commit
 `git show c3baa3d:upnp/queue_actions.cpp` and
 `git show c3baa3d:upnp/queue_coordinator.h` (the full controller remains at
 `queue-full-v1`). Batch enqueue remains unqualified and the fake rejects it
 with 402. Step 3 may restore a REL_TIME builder after its app-seek policy is
 qualified; step 4 may revisit batching only after fresh device verification.
 The production AddURIToQueue, owned range removal, backup and lease fencing
-are retained. `wav_writer::serveWav` is retained because `queue_route.cpp` uses it.
+are retained. `wav_writer::serveWav` is retained because `src/queue_route.cpp` uses it.

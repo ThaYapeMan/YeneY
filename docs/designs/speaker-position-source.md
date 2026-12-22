@@ -123,7 +123,7 @@ A steady clock result alone is not complete acceptance.
 
 ## Owner diagnostic and later fallback
 
-scripts/sonos-timing-probe.py --source both requires --speaker, --lms-host,
+tools/sonos-timing-probe.py --source both requires --speaker, --lms-host,
 --lms-port and --player-mac. The default run is 120 seconds, with paired clocks
 at 4 Hz and GetPositionInfo at 10 Hz. It prints the owner's bands, jumps,
 creep and TSV path, plus RelTime truncation/rounding evidence and second-change
@@ -201,7 +201,7 @@ per ten minutes. Polling cadence, fit, navigation and core pin remain unchanged.
 
 ### Captured states and change events
 
-The local API state mapping lives in `speaker_position.h`. PLAYING advances
+The local API state mapping lives in `src/speaker_position.h`. PLAYING advances
 the clock; PAUSED and IDLE hold it; BUFFERING holds it as a transition while
 keeping the fast polling cadence. Unknown values hold position, appear in room
 status, and are journaled once per room and raw value. The diagnostic fails

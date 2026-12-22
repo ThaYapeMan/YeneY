@@ -68,8 +68,8 @@ a seek during each check so that multiple fit segments are recorded:
 SINCE=$(date --iso-8601=seconds)
 /opt/yeney/yeney --position-source-check --ip '<Port IP>' --seconds 180 > /tmp/yeney-Port-180s-check.txt 2>&1
 /opt/yeney/yeney --position-source-check --ip '<Study IP>' --seconds 180 > /tmp/yeney-Study-180s-check.txt 2>&1
-python3 /opt/yeney/scripts/sonos-local-api-capture.py --ip '<Port IP>' --seconds 180 > /tmp/yeney-Port-180s-capture.txt 2>&1
-python3 /opt/yeney/scripts/sonos-local-api-capture.py --ip '<Study IP>' --seconds 180 > /tmp/yeney-Study-180s-capture.txt 2>&1
+python3 /opt/yeney/tools/sonos-local-api-capture.py --ip '<Port IP>' --seconds 180 > /tmp/yeney-Port-180s-capture.txt 2>&1
+python3 /opt/yeney/tools/sonos-local-api-capture.py --ip '<Study IP>' --seconds 180 > /tmp/yeney-Study-180s-capture.txt 2>&1
 timeout 900 journalctl -u '<Port unit>' -u '<Study unit>' --since "$SINCE" --follow --no-pager > /tmp/yeney-15min-lifecycle-journal.txt
 ```
 
@@ -112,7 +112,7 @@ including user seeks and track boundaries; steady progression is poll-only.
 
 ## Building and testing
 
-The full gate uses `scripts/test-steps.json` as its only runtime step list.
+The full gate uses `tests/test-steps.json` as its only runtime step list.
 `make test-serial` runs that list in the original order;
 `YENEY_TEST_JOBS=1 make test` uses the same serial path. `make test` otherwise
 uses one isolated group per available core; `YENEY_TEST_JOBS` overrides their number. The fast
@@ -137,9 +137,9 @@ counts, load averages and host idle counters are not admission criteria.
 Never start a gate while another round, pytest or a `make test` works in the
 checkout, or while the consumer project's gate runs on the container.
 
-`python3 scripts/test-runner.py --list` prints stable step names and commands.
+`python3 tests/test-runner.py --list` prints stable step names and commands.
 Run one check serially on the existing binary with
-`python3 scripts/test-runner.py --step NAME --no-build`. Failure output gives
+`python3 tests/test-runner.py --step NAME --no-build`. Failure output gives
 a replay command that restores the manifest, test environment and isolation,
 with a binary checksum, the group and the log path. Other groups
 finish unless `YENEY_TEST_FAIL_FAST=1`. An interrupt terminates groups and their
@@ -173,12 +173,12 @@ per-run scratch uses `$TMPDIR` (default `/var/tmp`) and is removed on exit.
 Only the last five transcript runs are retained in the cache. The cross-repository
 SHM consumer requires the sibling `../LampaStream` checkout or an explicit
 `LAMPASTREAM_CHECKOUT`; only `LAMPASTREAM_CONSUMER=off` remains available to the standalone core policy
-tests; the full gate rejects a skipped consumer. See [test storage](../DEVICE-VERIFICATION.md#local-automated-test-storage-and-consumer-coverage).
+tests; the full gate rejects a skipped consumer. See [test storage](../docs/DEVICE-VERIFICATION.md#local-automated-test-storage-and-consumer-coverage).
 Test tools also require `flac`, `ffmpeg`, and `clang-format` (set `CLANG_FORMAT`
 to its executable path when needed). Physical
-tests on real Sonos speakers use `scripts/device-test.sh`; see
+tests on real Sonos speakers use `tests/device-test.sh`; see
 [Testing and device-test tooling](how-it-works.md#testing-and-device-test-tooling)
-and [DEVICE-VERIFICATION.md](../DEVICE-VERIFICATION.md).
+and [docs/DEVICE-VERIFICATION.md](../docs/DEVICE-VERIFICATION.md).
 
 The opt-in ReplayGain measurement runs with `SCENARIOS="9"` (also with `AUTO=1`),
 without app prompts. It needs a ReplayGain-tagged track and the `flac` tool
@@ -219,24 +219,24 @@ Custom content and all other overrides, including `debug.conf`, are preserved.
 
 | Path | What lives there |
 | --- | --- |
-| `yeney.cpp` | Startup: argument parsing, Sonos/LMS discovery, wiring the rest together. |
-| `core_sonos.cpp` / `.h` | Core sink, bounded PCM feeder and audible clock. |
-| `pcm_pack.h` | Project-owned signed PCM conversion. |
+| `src/yeney.cpp` | Startup: argument parsing, Sonos/LMS discovery, wiring the rest together. |
+| `src/core_sonos.cpp` / `.h` | Core sink, bounded PCM feeder and audible clock. |
+| `src/pcm_pack.h` | Project-owned signed PCM conversion. |
 | `third_party/yeney-core/` | Sole player engine and recursive decoder notices. |
-| `sbencoder.cpp` / `.h` | FLAC encoding of the decoded PCM, rate-limited relative to real time. |
-| `sbstreamer.cpp` / `.h` | The HTTP server Sonos actually connects to for the audio. |
-| `resume_state.h` | The "what does this unpause mean" decision logic, isolated from I/O for testing. |
-| `stop_debounce.h` | The 400 ms stop/seek debounce logic, likewise isolated. |
-| `sonos-status.cpp` / `.h` | UPnP polling of the Sonos device's own transport/track state. |
-| `sonos-position.cpp` / `.h` | UPnP polling of actual playback position, exposed to the output thread. |
-| `upnp/` | YeneY's own UPnP layer: discovery, SOAP control, GENA events, HTTP serving. |
+| `src/sbencoder.cpp` / `.h` | FLAC encoding of the decoded PCM, rate-limited relative to real time. |
+| `src/sbstreamer.cpp` / `.h` | The HTTP server Sonos actually connects to for the audio. |
+| `src/resume_state.h` | The "what does this unpause mean" decision logic, isolated from I/O for testing. |
+| `src/stop_debounce.h` | The 400 ms stop/seek debounce logic, likewise isolated. |
+| `src/sonos-status.cpp` / `.h` | UPnP polling of the Sonos device's own transport/track state. |
+| `src/sonos-position.cpp` / `.h` | UPnP polling of actual playback position, exposed to the output thread. |
+| `src/upnp/` | YeneY's own UPnP layer: discovery, SOAP control, GENA events, HTTP serving. |
 
 ## Further reading
 
 - [How YeneY works](how-it-works.md): design, the Sonos pause problem and how
   it was found, metadata findings, the UPnP layer and test tooling.
 - [The UPnP layer and wire fixtures](upnp-layer.md).
-- [DEVICE-VERIFICATION.md](../DEVICE-VERIFICATION.md): which physical checks a change needs.
+- [docs/DEVICE-VERIFICATION.md](../docs/DEVICE-VERIFICATION.md): which physical checks a change needs.
 
 ## Technical notes by subject
 
@@ -250,7 +250,7 @@ never retimes audio. A locked clock now supplies continuous LMS position by
 default; `YENEY_LMS_POSITION_FROM_MODEL=0` restores RelTime-only reporting. With
 `YENEY_TIMING_PUBLISH=1`,
 LampaStream can read the opt-in SHM timing contract; inspect it with
-`scripts/yeney-timing-read <mac>`.
+`tools/yeney-timing-read <mac>`.
 
 Queue audio is 24-bit with a 48 kHz speaker cap. Modern queue-configured
 rooms advertise 192 kHz and yeney-core converts native local FLAC/ALAC with
@@ -271,7 +271,7 @@ The queue device suite accepts `--remote <favourite name or episode URL>` to
 choose its remote-source scenario. Feed/container entries are browsed for playable
 episodes; candidates that produce no SlimProto start within five seconds are
 unloaded, up to five attempts. If none is playable the scenario reports SKIP.
-See [device verification](../DEVICE-VERIFICATION.md#remote-source-selection-in-the-queue-device-suite).
+See [device verification](../docs/DEVICE-VERIFICATION.md#remote-source-selection-in-the-queue-device-suite).
 
 Room-level topology, ownership, SOAP and transport faults stop LMS once without
 STMn or playlist advancement. Source/decode/length faults can fail a track;
@@ -358,7 +358,7 @@ last fitted position advancing while answers are delayed.
 
 Fallback room status includes `position_source_reason`; failed retries remind the
 journal at most once per ten minutes. For redacted device evidence, run
-`python3 scripts/sonos-local-api-capture.py --ip <speaker-ip> --seconds 60`
+`python3 tools/sonos-local-api-capture.py --ip <speaker-ip> --seconds 60`
 and attach the printed tarball. Change track and pause during that capture.
 
 Queue mode can read the speaker's millisecond position from the Sonos local

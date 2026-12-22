@@ -52,29 +52,29 @@ with the rounded LMS duration when deciding whether old PCM is drained.
    normalized PCM frames, not frames heard at the speaker. `:812` records the
    old track's final submitted frame. `:158–162` computes track elapsed using
    that track's rate and end cap. `:722–730` handles STMs separately.
-2. **Sonos sink:** `core_sonos.cpp:46–61` stores the track rate and continuation
+2. **Sonos sink:** `src/core_sonos.cpp:46–61` stores the track rate and continuation
    state (from LMS commands), independently of the core gapless argument.
    `:63–86` packs 32-bit normalized stereo into 24-bit PCM, queues it, and exports
    the same frames to the optional tap. `:157–178` explicitly creates a new ID
    for `streamRate != b.rate`, even for a continuous queued successor. It
    publishes the new rate, resets the stream base and arms startup reporting.
-   `core_sonos.h:24` bounds the feeder queue at 48,000 frames. Its roughly one
+   `src/core_sonos.h:24` bounds the feeder queue at 48,000 frames. Its roughly one
    second of staging explains the boundary/feeder separation, without proving
    an exact fixed one-second queue occupancy in this recording.
-3. **URI/transport:** `yeney.cpp:102–111` increments the ID and resets position.
+3. **URI/transport:** `src/yeney.cpp:102–111` increments the ID and resets position.
    `:505–512` makes the ID part of the HTTP URL. `:656–689` dispatches pending
    stream starts; `:633–653` calls `playStream` with that new URL.
-   `upnp/own_speaker_control.cpp:180–201` performs `SetAVTransportURI`, then Play.
+   `src/upnp/own_speaker_control.cpp:180–201` performs `SetAVTransportURI`, then Play.
    It neither queues a next URI nor waits for the previous audio to drain.
-4. **HTTP ownership:** `sbstreamer.cpp:54–60,89–105` saves a rate per generation
+4. **HTTP ownership:** `src/sbstreamer.cpp:54–60,89–105` saves a rate per generation
    and opens the ACTIVE request's encoder at that rate. Old generation GETs
    redirect (`:308–327`); new-generation activation cancels old ownership
    (`:440–458`). `SBEncoder::read` checks generation mismatch **before** draining
-   pending encoded bytes (`sbencoder.cpp:230–249`). `sbstreamer.cpp:535–605`
+   pending encoded bytes (`src/sbencoder.cpp:230–249`). `src/sbstreamer.cpp:535–605`
    sends one FLAC entity as chunked HTTP, then the terminating chunk and closes.
-   `upnp/http_server.cpp:56–115,230–288` parses and routes the request; the HTTP
+   `src/upnp/http_server.cpp:56–115,230–288` parses and routes the request; the HTTP
    server does not itself decide sample rates or require a URI change.
-5. **Encoder/header:** `sbencoder.cpp:119–153` initializes libFLAC once with
+5. **Encoder/header:** `src/sbencoder.cpp:119–153` initializes libFLAC once with
    channels, bit depth and sample rate. `open` rejects reopening an active
    encoder. `:188–215` encodes interleaved samples and accounts output frames;
    `:286–295` paces accepted PCM in milliseconds using this fixed rate. Each
@@ -161,7 +161,7 @@ Core gapless classification must compare **output** rates while preserving the
 queued-continuation requirement. Same output rate keeps one encoder/GET/URI;
 STMs/STMt retain the existing zero-to-1-ms gapless sentinel. Do not delete the
 rate-change reporting fallback for legacy/native mode or actual reconnects.
-Existing `position_state.h:63–146` and `sonos-position.cpp:62–80` use stream PCM
+Existing `src/position_state.h:63–146` and `src/sonos-position.cpp:62–80` use stream PCM
 frames; their inverse model should see 48 kHz throughout. No counter reset,
 phase acquisition or prior reload should occur solely because source rate
 changes. The tap must export converted frames, before Sonos 24-bit packing,
@@ -182,7 +182,7 @@ and specify clipping/headroom before release. The following benchmark avoids
 clipping with a −6.02 dBFS peak; it does not justify attenuation for all content.
 Dither and headroom policy need owner review; do not silently lower bypass gain.
 
-`sbencoder.cpp:28,97` retains **256 packet slots**, not 256 bytes or PCM frames.
+`src/sbencoder.cpp:28,97` retains **256 packet slots**, not 256 bytes or PCM frames.
 Actual FLAC packet sizes vary with compression and content. Keep this capacity
 and overwrite diagnostic; measure packet occupancy, bytes and duration under
 converted noisy audio and concurrent rooms before changing it. The feeder's
@@ -239,7 +239,7 @@ passband matters more than saving two percentage points of a dev core.
 
 The table is the final run while the repository suite was running. An earlier
 run measured best at 3.084/3.269%; this spread illustrates host-load variability.
-The packed column models existing `pcm_pack.h:6–10` dropping low bits (signed
+The packed column models existing `src/pcm_pack.h:6–10` dropping low bits (signed
 floor), with fitted DC removed; it is distinct from hypothetical nearest
 24-bit rounding. It excludes gain/fades and a complete FLAC roundtrip.
 
@@ -266,7 +266,7 @@ Estimate `endMono = clock(oldEndOutput-oldConnectionBase, oldRate)` from a fresh
 qualified old-stream mapping. Remaining lead is `endMono-now`, including PCM
 already encoded but not yet audible. Add only a measured uncertainty margin
 and transport dispatch allowance. Do **not** sleep a hard-coded 1.8 seconds or
-add `lead_p50` to the decoded-boundary timestamp. `timing_probe_runtime.h:437–448`
+add `lead_p50` to the decoded-boundary timestamp. `src/timing_probe_runtime.h:437–448`
 computes lead from the first frame of an encoder-accepted batch and a midpoint
 model; it is neither a direct speaker-buffer read nor the final-frame deadline.
 The field reports lead p50 1553.546 ms at 43.334 and 1457.793 ms at 44.338;
@@ -305,7 +305,7 @@ fallback, not a solution for seamless playback.
 defines an optional next-resource action that can prefetch HTTP. This is a
 protocol opportunity, not evidence this Sonos firmware supports gapless
 mixed-rate FLAC radio. No `SetNextAVTransportURI`/`AddURIToQueue` implementation
-exists here (`upnp/own_speaker_control.cpp:93,180–201`); the captured native
+exists here (`src/upnp/own_speaker_control.cpp:93,180–201`); the captured native
 radio-style stream has unknown duration and empty NextTrackURI (original
 journal line 421, not included in the small excerpt). Inspect the actual
 speaker's advertised AVTransport SCPD and test supported actions first, by the
@@ -316,7 +316,7 @@ calling SetNextAVTransportURI on this radio endpoint.
 A usable experiment requires finite old-track EOF, separately addressable next
 content, two simultaneously valid broker generations, next-URI prefetch without
 stealing ACTIVE ownership, and track-aware RelTime/epoch handling. Current
-`stream > current` rejection (`sbstreamer.cpp:309`) and `< current` redirect
+`stream > current` rejection (`src/sbstreamer.cpp:309`) and `< current` redirect
 prevent this. Device must demonstrate full old tail, prefetched startup, no
 silence and correct counters across mixed rates and groups. Keep it a separate
 owner-run protocol experiment; its success could offer native-rate continuity
@@ -367,12 +367,12 @@ remaining gap; C1 one day capability experiment, then 1–2 weeks if viable.
 | yeney-core `core/player.h`, `core/sink.h` | 25–50 lines: optional fixed output policy and explicit source/output format contract |
 | yeney-core `core/player.cpp` | 100–180 lines: source/output format separation, converter lifecycle, output-domain thresholds/skip/fades/end and overlap audit |
 | yeney-core `Makefile`, dependency/license docs | 25–60 lines: optional BSD library detection/link and redistribution notices; core clients without conversion still build |
-| `core_sonos.cpp/.h` | 20–50 lines: opt in modern output, boundary/tap consistency, keep native restart fallback |
-| `yeney.cpp`, `audio_mode.h`, `Makefile`, installer dependency docs | 30–70 lines: rollout setting and validation, dependency packaging; no queue or transport change for A |
-| `sbencoder.cpp`, `sbstreamer.cpp`, `upnp/http_server.cpp` | Expect no production changes for A; retain fixed-rate encoder and existing wire behavior |
-| `position_state.h`, `sonos-position.cpp`, `timing_probe_runtime.h`, `timing_tap.h` | Expect no algorithm/ABI changes; audit fixed-rate invariants and add regression coverage |
+| `src/core_sonos.cpp/.h` | 20–50 lines: opt in modern output, boundary/tap consistency, keep native restart fallback |
+| `src/yeney.cpp`, `src/audio_mode.h`, `Makefile`, installer dependency docs | 30–70 lines: rollout setting and validation, dependency packaging; no queue or transport change for A |
+| `src/sbencoder.cpp`, `src/sbstreamer.cpp`, `src/upnp/http_server.cpp` | Expect no production changes for A; retain fixed-rate encoder and existing wire behavior |
+| `src/position_state.h`, `src/sonos-position.cpp`, `src/timing_probe_runtime.h`, `src/timing_tap.h` | Expect no algorithm/ABI changes; audit fixed-rate invariants and add regression coverage |
 | core converter/player tests, `tests/core_sonos_test.py`, encoder/streamer/timing tests | 300–500 lines: duration/quality/backpressure/EOF/clock/boundary and HTTP assertions |
-| `docs/timing-probe.md`, `DEVICE-VERIFICATION.md`, README | 60–100 lines: output coordinates, dependency and acceptance procedure |
+| `docs/timing-probe.md`, `docs/DEVICE-VERIFICATION.md`, README | 60–100 lines: output coordinates, dependency and acceptance procedure |
 
 Publish intentional yeney-core commits first, then the parent pin, preserving
 standalone-client defaults. No such implementation or dependency pin is part
@@ -528,7 +528,7 @@ for ri,ro in [(44100,48000),(48000,44100)]:
 15. Use one parent-repository documentation commit, without core commits, because
     the only authorized deliverables are the design and quoted evidence.
 
-16. Check truncation separately after reading `pcm_pack.h`, because the existing
+16. Check truncation separately after reading `src/pcm_pack.h`, because the existing
     24-bit pack drops low bits rather than rounding to nearest; report both
     models and retain the CPU variation observed during the full test run.
 

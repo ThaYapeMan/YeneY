@@ -7,7 +7,7 @@ set includes 16-bit cases and needs a 16-bit source. Allow room on disk for
 the LMS download, the generated WAV and FLAC forms, and verification files.
 
 ```sh
-scripts/yeney-refill-probe --speaker 192.168.178.132 --room Study --lms-host 192.168.178.23 --track-id 123 --check
+tools/yeney-refill-probe --speaker 192.168.178.132 --room Study --lms-host 192.168.178.23 --track-id 123 --check
 ```
 
 Replace 123 with the LMS track ID. The check uses read-only speaker requests.

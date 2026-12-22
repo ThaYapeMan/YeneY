@@ -3,8 +3,8 @@
 ## Device test levels
 
 - **Level 0 — no physical test:** display, logging and installer changes. Run `make` and `make test` locally.
-- **Level 1 — unattended:** for stream and pause logic changes, run `sudo env AUTO=1 scripts/device-test.sh` on the deployment host. It discovers the room's coordinator, sends AVTransport Pause/Play directly, allows up to ten seconds after resume for both playback clocks to start, then checks speaker and LMS time advance by at least three seconds within the next six seconds, checks continued position and track changes, and monitors transport status and journal errors. It prints a PASS/FAIL table and exits nonzero if any scenario fails. This measures playback progress; it cannot hear audio or inspect app dialogs.
-- **Level 2 — real Sonos app:** occasionally run `sudo scripts/device-test.sh` and follow the existing app prompts, especially to confirm audible playback and app behavior. `QUICK=1` keeps this manual flow with shorter defaults.
+- **Level 1 — unattended:** for stream and pause logic changes, run `sudo env AUTO=1 tests/device-test.sh` on the deployment host. It discovers the room's coordinator, sends AVTransport Pause/Play directly, allows up to ten seconds after resume for both playback clocks to start, then checks speaker and LMS time advance by at least three seconds within the next six seconds, checks continued position and track changes, and monitors transport status and journal errors. It prints a PASS/FAIL table and exits nonzero if any scenario fails. This measures playback progress; it cannot hear audio or inspect app dialogs.
+- **Level 2 — real Sonos app:** occasionally run `sudo tests/device-test.sh` and follow the existing app prompts, especially to confirm audible playback and app behavior. `QUICK=1` keeps this manual flow with shorter defaults.
 
 AUTO and QUICK default to `SCENARIOS="1 2 5 6 7" S2_ROUNDS=1 LONG_PAUSE=30`;
 explicit environment values override these defaults. Normal manual mode retains
@@ -188,7 +188,7 @@ audio. Wrong-stream invalidation is ignored and active audio is preserved.
 Repeat physical checks after changes; local tests cannot establish audible
 continuity, app dialogs, or device timing.
 
-**S7: LMS stop, then Sonos-app Play** (`SCENARIOS=7 scripts/device-test.sh`):
+**S7: LMS stop, then Sonos-app Play** (`SCENARIOS=7 tests/device-test.sh`):
 expect STOPPED and LMS mode stop after five seconds, with no automatic restart.
 Press Play in the app: expect one LMS `play`, fresh FLAC audio on the held GET
 (or a redirect to the new stream if LMS restarts the track), no 503, and no app
@@ -214,8 +214,8 @@ It is opt-in, like S8; neither manual nor AUTO defaults include it. Both command
 run without app prompts:
 
 ```bash
-sudo env SCENARIOS="9" scripts/device-test.sh
-sudo env AUTO=1 SCENARIOS="9" RG_TRACK="id:123" RG_SECS=25 scripts/device-test.sh
+sudo env SCENARIOS="9" tests/device-test.sh
+sudo env AUTO=1 SCENARIOS="9" RG_TRACK="id:123" RG_SECS=25 tests/device-test.sh
 ```
 
 `RG_TRACK` defaults to `id:47145` (Tony Bennett ft. Lady Gaga, “The Lady Is A
@@ -249,7 +249,7 @@ if LMS is unreachable, the report retains the value to restore manually.
 Each run has its own full-payload `tcpdump -s 0` capture, filtered to LMS TCP 3483
 and stream-port responses (1400–1409) to the coordinator. The ordinary 512-byte
 capture is not used for this measurement. The stdlib-only Python helper
-`scripts/archive/replaygain_probe.py` reassembles TCP, reads the packed Slimproto `strm s`
+`tools/archive/replaygain_probe.py` reassembles TCP, reads the packed Slimproto `strm s`
 gain, and selects the largest FLAC HTTP response. It removes HTTP chunking,
 retains a truncated final chunk and decodes with `flac -d --decode-through-errors`.
 The local LMS stream request's player ID selects the intended player; missing or
@@ -289,7 +289,7 @@ Enable the timing probe and model reporting in the existing service environment.
 A first-ever install has no prior; an upgrade may already have one. Journal
 `timing-prior` confirms loading; `timing-lock` gives the true lock timestamp.
 `position_phase=acquiring/prior/slewing/locked` and `slew_offset_ms` show reporting.
-See [the clock contract](docs/timing-probe.md) for file format and expiry.
+See [the clock contract](timing-probe.md) for file format and expiry.
 
 The user runs the following on LXC 113 after deploying. Queue two long tracks
 in LMS on **Study (Sonos)** first: use two queued tracks of different PCM sample rates, for example id:32671
@@ -326,7 +326,7 @@ printf '[Service]\nEnvironment=YENEY_TIMING_PROBE=1 YENEY_TIMING_RAW=1 YENEY_TIM
 sudo systemctl daemon-reload
 sudo systemctl restart yeney@Study.service
 printf '94:9f:3e:fa:ba:66 playlist index 0\n94:9f:3e:fa:ba:66 play\n' | nc -w 1 192.168.178.23 9090
-/opt/yeney/scripts/yeney-lms-position-check 192.168.178.23 94:9f:3e:fa:ba:66 --seconds 720 > /tmp/study-cold-start.txt
+/opt/yeney/tools/yeney-lms-position-check 192.168.178.23 94:9f:3e:fa:ba:66 --seconds 720 > /tmp/study-cold-start.txt
 sudo journalctl -u yeney@Study.service --since "$COLD_SINCE" --no-pager -o short-precise > /tmp/study-cold-journal.txt
 ```
 
@@ -339,7 +339,7 @@ printf '[Service]\nEnvironment=YENEY_TIMING_PROBE=1 YENEY_TIMING_RAW=1 YENEY_TIM
 sudo systemctl daemon-reload
 sudo systemctl restart yeney@Study.service
 printf '94:9f:3e:fa:ba:66 playlist index 0\n94:9f:3e:fa:ba:66 play\n' | nc -w 1 192.168.178.23 9090
-/opt/yeney/scripts/yeney-lms-position-check 192.168.178.23 94:9f:3e:fa:ba:66 --seconds 720 > /tmp/study-warm-start.txt
+/opt/yeney/tools/yeney-lms-position-check 192.168.178.23 94:9f:3e:fa:ba:66 --seconds 720 > /tmp/study-warm-start.txt
 sudo journalctl -u yeney@Study.service --since "$WARM_SINCE" --no-pager -o short-precise > /tmp/study-warm-journal.txt
 cat /tmp/study-cold-journal.txt /tmp/study-warm-journal.txt > /tmp/study-journal.txt
 ```
@@ -645,8 +645,8 @@ Phase 3b parts 1–8 are complete in loopback tests through the real production
 `YENEY_PLAYBACK_MODE=queue` owner overrides are redundant but harmless; the
 installer leaves them in place. Explicit `stream` and deferred `auto` select
 stream. A member of another group reports one LMS stop without transport writes.
-The settings and limits are recorded in [README](README.md#settings) and the
-[queue design status](docs/designs/sonos-queue-mode.md#phase-3-implementation-checkpoint).
+The settings and limits are recorded in [README](../README.md#settings) and the
+[queue design status](designs/sonos-queue-mode.md#phase-3-implementation-checkpoint).
 
 The phase 3c unattended physical-device suite is documented below. Physical
 qualification remains pending an owner run; local acceptance must not be
@@ -658,7 +658,7 @@ or speaker, SSH to LXC 113, or deploy there.
 
 The thin relay replaces the previous advanced queue controller. The old
 controller and suite scenarios are preserved at `queue-full-v1`; see the
-[parked-feature checklist](docs/designs/queue-parked-features.md). No agent runs
+[parked-feature checklist](designs/queue-parked-features.md). No agent runs
 this suite against owner devices or deploys it.
 
 Install on the deployment host using the owner workflow:
@@ -922,7 +922,7 @@ threshold wait is inferred from these logs.
 config key, then the default. Direct binary starts use the same settings.
 True name `<room> (Sonos)`, room name and MAC never change. The diagnostic JSON
 has top-level `true_name`, `display_name` and `mac`; device tools use that MAC.
-`scripts/device-test.sh` also accepts `YENEY_STATE_DIRECTORY` for direct starts.
+`tests/device-test.sh` also accepts `YENEY_STATE_DIRECTORY` for direct starts.
 
 Private LMS 9.1.1 automation (`YENEY_REAL_LMS_NAME_ONLY=1 python3
 tests/real_lms_test.py`, included in `make test`) checks yes → no → yes with
@@ -1042,7 +1042,7 @@ Artist no leaves the episode only; album yes adds the publisher when known.
 Title plain no preserves LMS's formatted title. LMS's explicit artist/album
 values still win over inferred values. Continuations inherit the same metadata.
 
-Owner-run only, on the bridge host: `python3 scripts/didl-probe.py <speaker-ip> show`
+Owner-run only, on the bridge host: `python3 tools/didl-probe.py <speaker-ip> show`
 reads current metadata. Run with `a`, `b`, `c` or `d` instead of `show` to test
 the corresponding shape. This replaces the room queue with one quiet 30-second
 tone, plays it, then stops and empties the queue. YeneY sees external takeover
@@ -1074,7 +1074,7 @@ for retained history, current and upcoming items, including lazy items and
 continuations. Close and reopen the queue view once. Confirm playback and skip
 still work. This physical check remains owner-run.
 
-Owner diagnostic: `python3 scripts/queue-replay-probe.py <speaker-ip> [mode]`.
+Owner diagnostic: `python3 tools/queue-replay-probe.py <speaker-ip> [mode]`.
 It replaces the room queue, plays a neutral tone for 30 seconds, then stops and
 empties it; restart from LMS afterwards. Run only on an intentionally chosen room.
 `batch` replays exact stored DIDL with neutral URLs and proved metadata displays;

@@ -414,7 +414,7 @@ is the quick check. Units are metric (SI) only. Everything else is in
 sources, the test runner, the source layout and technical notes by subject. See
 also [How YeneY works](docs/how-it-works.md),
 [the UPnP layer](docs/upnp-layer.md) and
-[DEVICE-VERIFICATION.md](DEVICE-VERIFICATION.md).
+[docs/DEVICE-VERIFICATION.md](docs/DEVICE-VERIFICATION.md).
 
 ## Related
 
