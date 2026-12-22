@@ -6,7 +6,7 @@ import subprocess
 import sys
 import tempfile
 
-script = Path(__file__).resolve().parents[2] / 'scripts/archive/migrate-from-sonos-lms.sh'
+script = Path(__file__).resolve().parents[2] / 'tools/archive/migrate-from-sonos-lms.sh'
 old_units = ['sonos-lms@Study.service', r'sonos-lms@Sonos\x20Port.service', 'sonos-lms@MBR.service']
 settings = {
     'SONOS_LMS_UPNP': 'YENEY_UPNP', 'SONOS_LMS_PAUSE': 'YENEY_PAUSE',

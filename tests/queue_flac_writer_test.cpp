@@ -207,7 +207,7 @@ void checkPackedFailures(const std::string &directory) {
 int main() {
     auto directory = testTempRoot() + "/yeney-flac-writer-XXXXXX";
     assert(mkdtemp(directory.data()));
-    const auto command = "g++ -std=c++17 -O2 scripts/yeney-refill-audio.cpp -lFLAC -lcrypto -o '" +
+    const auto command = "g++ -std=c++17 -O2 tools/yeney-refill-audio.cpp -lFLAC -lcrypto -o '" +
         directory + "/helper'";
     assert(std::system(command.c_str()) == 0);
     checkLayout(24, directory);

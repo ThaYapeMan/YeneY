@@ -25,7 +25,7 @@ from queue_sonos_fake import Coordinator, Position, request
 from sonos_websocket_fake import LocalApi
 
 ROOT = Path(__file__).resolve().parents[1]
-probe = SourceFileLoader('refill_probe', str(ROOT / 'scripts/yeney-refill-probe')).load_module()
+probe = SourceFileLoader('refill_probe', str(ROOT / 'tools/yeney-refill-probe')).load_module()
 SCALE = .025
 
 

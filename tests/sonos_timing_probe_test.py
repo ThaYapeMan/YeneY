@@ -12,7 +12,7 @@ from queue_sonos_fake import Coordinator
 from sonos_websocket_fake import LocalApi
 
 root = Path(__file__).resolve().parents[1]
-spec = importlib.util.spec_from_file_location('probe', root/'scripts/sonos-timing-probe.py')
+spec = importlib.util.spec_from_file_location('probe', root/'tools/sonos-timing-probe.py')
 probe = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(probe)
 for state in ('PLAYING', 'PLAYBACK_STATE_PLAYING'):
@@ -38,7 +38,7 @@ worker.start()
 try:
     with tempfile.TemporaryDirectory(prefix='sonos-probe-') as directory:
         output = Path(directory)/'raw.tsv'
-        result = subprocess.run([sys.executable, str(root/'scripts/sonos-timing-probe.py'), '--source', 'both',
+        result = subprocess.run([sys.executable, str(root/'tools/sonos-timing-probe.py'), '--source', 'both',
             '--speaker', '127.0.0.1', '--port', str(api.server.server_port), '--upnp-port', str(owner.server_port),
             '--lms-host', '127.0.0.1', '--lms-port', str(server.server_address[1]), '--player-mac', '00:11:22:33:44:55',
             '--duration', '3', '--output', str(output)], capture_output=True, text=True, check=True)
@@ -69,7 +69,7 @@ try:
         changes = threading.Thread(target=change_playback)
         changes.start()
         try:
-            transitional = subprocess.run([sys.executable, str(root/'scripts/sonos-timing-probe.py'), '--source', 'both',
+            transitional = subprocess.run([sys.executable, str(root/'tools/sonos-timing-probe.py'), '--source', 'both',
                 '--speaker', '127.0.0.1', '--port', str(api.server.server_port), '--upnp-port', str(owner.server_port),
                 '--lms-host', '127.0.0.1', '--lms-port', str(server.server_address[1]), '--player-mac', '00:11:22:33:44:55',
                 '--duration', '7', '--output', str(output)], capture_output=True, text=True, check=True)
@@ -83,7 +83,7 @@ try:
         for phase in ('boundary', 'seek'):
             assert re.search(r'second-change ' + phase + r': n=[1-9]', transitional.stdout), transitional.stdout
         api.disabled = True
-        early = subprocess.run([sys.executable, str(root/'scripts/sonos-timing-probe.py'),
+        early = subprocess.run([sys.executable, str(root/'tools/sonos-timing-probe.py'),
             '--speaker', '127.0.0.1', '--port', str(api.server.server_port), '--output', str(output)],
             capture_output=True, text=True)
         assert early.returncode == 1 and 'errors=1' in early.stdout, early

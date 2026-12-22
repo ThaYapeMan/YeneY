@@ -10,7 +10,7 @@ import time
 from queue_sonos_fake import Coordinator
 from sonos_websocket_fake import LocalApi
 
-spec = importlib.util.spec_from_file_location('capture', Path(__file__).resolve().parents[1]/'scripts/sonos-local-api-capture.py')
+spec = importlib.util.spec_from_file_location('capture', Path(__file__).resolve().parents[1]/'tools/sonos-local-api-capture.py')
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 owner = Coordinator()

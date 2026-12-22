@@ -12,7 +12,7 @@ import sys
 
 sys.dont_write_bytecode = True
 root = Path(__file__).resolve().parents[1]
-loader = importlib.machinery.SourceFileLoader("position_check", str(root / "scripts/yeney-lms-position-check"))
+loader = importlib.machinery.SourceFileLoader("position_check", str(root / "tools/yeney-lms-position-check"))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 tool = importlib.util.module_from_spec(spec)
 loader.exec_module(tool)

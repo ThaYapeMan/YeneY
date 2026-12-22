@@ -169,7 +169,7 @@ def simultaneous_connections():
             while len(api.connections)<2 and time.monotonic()<end:time.sleep(.01)
             assert len(api.connections)==2
             source.healthy(1)
-            module_path=Path(__file__).resolve().parents[1]/'scripts/sonos-local-api-capture.py'
+            module_path=Path(__file__).resolve().parents[1]/'tools/sonos-local-api-capture.py'
             spec=importlib.util.spec_from_file_location('capture',module_path)
             capture=importlib.util.module_from_spec(spec);spec.loader.exec_module(capture)
             with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR') or '/var/tmp') as directory:
@@ -241,7 +241,7 @@ def capture_control_frames():
     from pathlib import Path
     owner=Coordinator();api=LocalApi(owner,port=0)
     api.websocket_url=f'wss://127.0.0.1:{api.server.server_port}/websocket/api'
-    module_path=Path(__file__).resolve().parents[1]/'scripts/sonos-local-api-capture.py'
+    module_path=Path(__file__).resolve().parents[1]/'tools/sonos-local-api-capture.py'
     spec=importlib.util.spec_from_file_location('capture',module_path)
     capture=importlib.util.module_from_spec(spec);spec.loader.exec_module(capture)
     timers=[]

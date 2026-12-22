@@ -12,7 +12,7 @@ import time
 from queue_sonos_fake import Coordinator
 from sonos_websocket_fake import LocalApi
 
-spec = importlib.util.spec_from_file_location('capture', Path(os.environ.get('YENEY_CAPTURE_SCRIPT', 'scripts/sonos-local-api-capture.py')))
+spec = importlib.util.spec_from_file_location('capture', Path(os.environ.get('YENEY_CAPTURE_SCRIPT', 'tools/sonos-local-api-capture.py')))
 capture = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(capture)
 owner = Coordinator()
@@ -32,7 +32,7 @@ try:
             if mode == 'drop':
                 worker = threading.Timer(.5, api.disconnect); worker.start()
             if mode == 'interrupt':
-                code = "import runpy; c=runpy.run_path('scripts/sonos-local-api-capture.py'); print(c['capture']('127.0.0.1',%d,20,%r))" % (api.server.server_port, str(destination))
+                code = "import runpy; c=runpy.run_path('tools/sonos-local-api-capture.py'); print(c['capture']('127.0.0.1',%d,20,%r))" % (api.server.server_port, str(destination))
                 process = subprocess.Popen(['python3', '-c', code], stdout=subprocess.PIPE, text=True)
                 time.sleep(.6); process.send_signal(signal.SIGINT)
                 process.communicate(timeout=5)

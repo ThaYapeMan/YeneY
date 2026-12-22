@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'third_party/yeney-core/tests'))
 from shm_name import SEGMENT_PREFIX
 
-TOOL = ROOT / 'scripts/yeney-timing-read'
+TOOL = ROOT / 'tools/yeney-timing-read'
 loader = importlib.machinery.SourceFileLoader('timing_reader', str(TOOL))
 spec = importlib.util.spec_from_loader(loader.name, loader)
 reader = importlib.util.module_from_spec(spec)

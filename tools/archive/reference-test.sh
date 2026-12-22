@@ -3,15 +3,15 @@
 #
 # Known-good reference for the device-resume problem. For a few minutes the
 # room's bridge is stopped and Sonos plays a real radio station through
-# scripts/reference-relay.py on this host, started with exactly the same UPnP
+# tools/archive/reference-relay.py on this host, started with exactly the same UPnP
 # command and metadata the bridge sends. You pause and resume in the Sonos app;
 # the relay logs every request, response and first bytes, tcpdump captures the
 # traffic. Afterwards the bridge is started again and everything is bundled.
 #
 # Usage (as root on the bridge host):
-#   scripts/reference-test.sh
-#   UPSTREAM=http://some.station/stream.mp3 scripts/reference-test.sh
-#   FILE=/root/ref.flac scripts/reference-test.sh   # a local FLAC file as FLAC radio
+#   tools/archive/reference-test.sh
+#   UPSTREAM=http://some.station/stream.mp3 tools/archive/reference-test.sh
+#   FILE=/root/ref.flac tools/archive/reference-test.sh   # a local FLAC file as FLAC radio
 #
 # Settings (environment):
 #   UPSTREAM     live station URL, http or https (default: Radio Paradise MP3 192k)
