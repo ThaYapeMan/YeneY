@@ -97,8 +97,8 @@ public:
         return true;
     }
 };
-// Core may call exit() from its worker while HTTP/main threads and earlier
-// atexit handlers still sample counters. Keep this bounded registry alive until
-// process termination, independent of static destructor ordering.
+// The lifetime tests also cover clients that exit from a worker while earlier
+// atexit handlers and concurrent readers still sample this registry. Keep it
+// alive for those callers even though the bridge now joins its workers.
 inline StreamMetrics &streamMetrics() { static auto *metrics = new StreamMetrics; return *metrics; }
 }
