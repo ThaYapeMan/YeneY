@@ -67,7 +67,7 @@ choose the reachable LAN interface explicitly:
 
 ```bash
 python3 tools/archive/sonos-queue-probe --lms LMS_HOST --ip STUDY_IP \
-  --lan-ip 192.168.178.31 --port 8099 --replace-queue
+  --lan-ip 192.0.2.31 --port 8099 --replace-queue
 ```
 
 Replace `LMS_HOST` and `STUDY_IP` with actual addresses. `--ip` is a seed speaker;

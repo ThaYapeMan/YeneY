@@ -44,7 +44,7 @@ with tempfile.TemporaryDirectory(prefix="sonos-device-script-") as tmp:
         ("explicit override", "override", "LMS_SERVER=config", "recent", "--server=unit", "full", "override|LMS override", []),
         ("config", "", "LMS_SERVER=config", "recent", "--server=unit", "full", "config|config LMS_SERVER", []),
         ("recent journal", "", "", "recent", "--server=unit", "full", "recent|recent unit journal", ["recent"]),
-        ("unit equals", "", "", "", "--server=192.168.178.23", "full", "192.168.178.23|unit ExecStart --server", ["recent", "unit"]),
+        ("unit equals", "", "", "", "--server=192.0.2.23", "full", "192.0.2.23|unit ExecStart --server", ["recent", "unit"]),
         ("unit separate", "", "", "", "--room Study --server lms.local", "full", "lms.local|unit ExecStart --server", ["recent", "unit"]),
         ("unit quoted host", "", "", "", '--server="lms.local"', "full", "lms.local|unit ExecStart --server", ["recent", "unit"]),
         ("full journal", "", "", "", "--room Study", "old-lms", "old-lms|full unit journal", ["recent", "unit", "full"]),

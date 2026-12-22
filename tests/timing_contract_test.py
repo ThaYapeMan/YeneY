@@ -52,7 +52,7 @@ for value in ['', '2', 'invalid']:
 print('PASS: publication/probe gating; locked interval and calibration strict parsing/fallbacks')
 
 with tempfile.TemporaryDirectory(prefix='yeney-timing-reader-') as directory:
-    mac = '48:a6:b8:20:39:64'
+    mac = '48:a6:b8:00:00:64'
     timing = bytearray(128)
     audio = bytearray(32888)
     now = time.monotonic_ns()

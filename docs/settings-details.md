@@ -117,7 +117,7 @@ member refusal reports one explicit LMS stop. Source changes release owned entri
 There is no automatic fallback in this relay release. Source failures report STMn; room-level faults stop LMS once without skipping tracks.
 
 Owners can qualify a standalone room or an owner-formed group coordinator with
-`/usr/local/bin/yeney-queue-device-suite --room Study --server 192.168.178.23`,
+`/usr/local/bin/yeney-queue-device-suite --room Study --server 192.0.2.23`,
 optionally `--album <id-or-name> --volume 10 --podcast <episode-or-menu-name>`. The suite saves/restores volume,
 LMS state and room configuration; it checks album joins, LMS pause/resume and
 stop/new play, and a remote favourite/podcast when available, followed by a

@@ -65,7 +65,7 @@ def predict(r, generation, absolute, rate, now_ns):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('mac', help='room MAC, e.g. 48:a6:b8:20:39:64')
+    parser.add_argument('mac', help='room MAC, e.g. 48:a6:b8:00:00:64')
     parser.add_argument('--once', action='store_true')
     parser.add_argument('--directory', default='/dev/shm', help='SHM directory (fixture testing)')
     args = parser.parse_args()

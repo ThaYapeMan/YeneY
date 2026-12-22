@@ -16,7 +16,7 @@
 #   tests/device-test.sh                  # scenarios 1–7
 #   SCENARIOS="1 2" tests/device-test.sh  # a subset
 #   LONG_PAUSE=1200 tests/device-test.sh  # 20-minute pause in scenario 6
-#   LMS_SSH=root@192.168.178.23 tests/device-test.sh   # also tail server.log
+#   LMS_SSH=root@192.0.2.23 tests/device-test.sh   # also tail server.log
 #
 # Settings (environment):
 #   ROOM        Sonos room / systemd instance            (default: Study)

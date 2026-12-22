@@ -313,20 +313,20 @@ sudo make install
 Queue the two owner-library tracks once; the warm run uses the same playlist:
 
 ```sh
-printf '94:9f:3e:fa:ba:66 playlistcontrol cmd:load track_id:32671\n94:9f:3e:fa:ba:66 playlistcontrol cmd:add track_id:32678\n94:9f:3e:fa:ba:66 stop\n' | nc -w 1 192.168.178.23 9090
+printf '94:9f:3e:00:00:66 playlistcontrol cmd:load track_id:32671\n94:9f:3e:00:00:66 playlistcontrol cmd:add track_id:32678\n94:9f:3e:00:00:66 stop\n' | nc -w 1 192.0.2.23 9090
 ```
 
 Forced cold run:
 
 ```sh
 COLD_SINCE=$(date --iso-8601=seconds)
-printf '94:9f:3e:fa:ba:66 stop\n' | nc -w 1 192.168.178.23 9090
+printf '94:9f:3e:00:00:66 stop\n' | nc -w 1 192.0.2.23 9090
 sudo install -d /run/systemd/system/yeney@Study.service.d
 printf '[Service]\nEnvironment=YENEY_TIMING_PROBE=1 YENEY_TIMING_RAW=1 YENEY_TIMING_PRIOR=0\n' | sudo tee /run/systemd/system/yeney@Study.service.d/90-field-prior.conf
 sudo systemctl daemon-reload
 sudo systemctl restart yeney@Study.service
-printf '94:9f:3e:fa:ba:66 playlist index 0\n94:9f:3e:fa:ba:66 play\n' | nc -w 1 192.168.178.23 9090
-/opt/yeney/tools/yeney-lms-position-check 192.168.178.23 94:9f:3e:fa:ba:66 --seconds 720 > /tmp/study-cold-start.txt
+printf '94:9f:3e:00:00:66 playlist index 0\n94:9f:3e:00:00:66 play\n' | nc -w 1 192.0.2.23 9090
+/opt/yeney/tools/yeney-lms-position-check 192.0.2.23 94:9f:3e:00:00:66 --seconds 720 > /tmp/study-cold-start.txt
 sudo journalctl -u yeney@Study.service --since "$COLD_SINCE" --no-pager -o short-precise > /tmp/study-cold-journal.txt
 ```
 
@@ -334,12 +334,12 @@ Warm run (same playlist and timing settings; prior loading restored):
 
 ```sh
 WARM_SINCE=$(date --iso-8601=seconds)
-printf '94:9f:3e:fa:ba:66 stop\n' | nc -w 1 192.168.178.23 9090
+printf '94:9f:3e:00:00:66 stop\n' | nc -w 1 192.0.2.23 9090
 printf '[Service]\nEnvironment=YENEY_TIMING_PROBE=1 YENEY_TIMING_RAW=1 YENEY_TIMING_PRIOR=1\n' | sudo tee /run/systemd/system/yeney@Study.service.d/90-field-prior.conf
 sudo systemctl daemon-reload
 sudo systemctl restart yeney@Study.service
-printf '94:9f:3e:fa:ba:66 playlist index 0\n94:9f:3e:fa:ba:66 play\n' | nc -w 1 192.168.178.23 9090
-/opt/yeney/tools/yeney-lms-position-check 192.168.178.23 94:9f:3e:fa:ba:66 --seconds 720 > /tmp/study-warm-start.txt
+printf '94:9f:3e:00:00:66 playlist index 0\n94:9f:3e:00:00:66 play\n' | nc -w 1 192.0.2.23 9090
+/opt/yeney/tools/yeney-lms-position-check 192.0.2.23 94:9f:3e:00:00:66 --seconds 720 > /tmp/study-warm-start.txt
 sudo journalctl -u yeney@Study.service --since "$WARM_SINCE" --no-pager -o short-precise > /tmp/study-warm-journal.txt
 cat /tmp/study-cold-journal.txt /tmp/study-warm-journal.txt > /tmp/study-journal.txt
 ```
@@ -413,9 +413,9 @@ For the short listening check, run on the deployment host after restoring the
 normal service environment. Load both tracks afresh, start, then seek near the end:
 
 ```sh
-printf '94:9f:3e:fa:ba:66 playlistcontrol cmd:load track_id:32671\n94:9f:3e:fa:ba:66 playlistcontrol cmd:add track_id:32678\n94:9f:3e:fa:ba:66 playlist index 0\n94:9f:3e:fa:ba:66 play\n' | nc -w 1 192.168.178.23 9090
+printf '94:9f:3e:00:00:66 playlistcontrol cmd:load track_id:32671\n94:9f:3e:00:00:66 playlistcontrol cmd:add track_id:32678\n94:9f:3e:00:00:66 playlist index 0\n94:9f:3e:00:00:66 play\n' | nc -w 1 192.0.2.23 9090
 sleep 3
-printf '94:9f:3e:fa:ba:66 time 575\n' | nc -w 1 192.168.178.23 9090
+printf '94:9f:3e:00:00:66 time 575\n' | nc -w 1 192.0.2.23 9090
 ```
 
 Listen through the change (about sixteen seconds later). Note any silence or
@@ -444,7 +444,7 @@ sudo make install
 Run the suite using its full path (root's PATH lacks `/usr/local/bin`):
 
 ```bash
-/usr/local/bin/yeney-queue-suite --server 192.168.178.23
+/usr/local/bin/yeney-queue-suite --server 192.0.2.23
 ```
 
 **The owner does not need to touch LMS.** The suite waits for the diagnostic
@@ -466,8 +466,8 @@ Insufficient library material produces an archived failure rather than a prompt.
 Optional selection and run controls:
 
 ```bash
-/usr/local/bin/yeney-queue-suite --server 192.168.178.23 --speed 4 --joins 3 --only alac-off,flac-on
-/usr/local/bin/yeney-queue-suite --server 192.168.178.23 --alac-album 123 --flac-album 456
+/usr/local/bin/yeney-queue-suite --server 192.0.2.23 --speed 4 --joins 3 --only alac-off,flac-on
+/usr/local/bin/yeney-queue-suite --server 192.0.2.23 --alac-album 123 --flac-album 456
 ```
 
 For more than three joins, enough eligible tracks and distinct albums must exist.
@@ -511,7 +511,7 @@ standard 10 seconds; on playlists must use different albums. No listening is
 needed for this diagnostic.
 
 ```bash
-/usr/local/bin/yeney-queue-dryrun --server 192.168.178.23 --seconds 1800 --speed 1
+/usr/local/bin/yeney-queue-dryrun --server 192.0.2.23 --seconds 1800 --speed 1
 ```
 
 Ctrl-C writes the exact PID-stamped `.md`, `.tsv` and `.log` whose base appears
@@ -571,7 +571,7 @@ After the owner has installed the pushed build, run **as root in the deployment
 container**, while Study is a standalone room and its LMS player is not synced:
 
 ```sh
-/usr/local/bin/yeney-stream-pacing-suite --room Study --server 192.168.178.23 --hours 2
+/usr/local/bin/yeney-stream-pacing-suite --room Study --server 192.0.2.23 --hours 2
 ```
 
 The installed `/usr/local/bin/yeney-stream-pacing-suite` refuses unverified or
@@ -673,7 +673,7 @@ later installs. Edit it before running the suite. Its format is plain `key=value
 
 ```ini
 room=Study
-server=192.168.178.23
+server=192.0.2.23
 album=2802
 volume=10
 # remote=Favourite name or playable episode URL

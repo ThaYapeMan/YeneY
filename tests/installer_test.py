@@ -85,15 +85,15 @@ def mock_lms(host, rooms):
     return installer.check_lms(host, rooms, connect=lambda *a, **k: Socket(), identity=identity)
 
 
-ROOM_DETAILS = ('MBR\tPlay:1\t192.168.178.144\tMBR\tMBR\t94:9f:3e:fa:ba:72\n'
-                'Sonos Port\tPort\t192.168.178.140\tSonos Port\tSonos Port\t48:a6:b8:20:39:64\n'
-                'Study\tPlay:1\t192.168.178.132\tStudy\tStudy\t94:9f:3e:fa:ba:66\n')
-ROOM_TABLE = """LMS server: 192.168.178.23 (config)
+ROOM_DETAILS = ('MBR\tPlay:1\t192.0.2.144\tMBR\tMBR\t94:9f:3e:00:00:72\n'
+                'Sonos Port\tPort\t192.0.2.140\tSonos Port\tSonos Port\t48:a6:b8:00:00:64\n'
+                'Study\tPlay:1\t192.0.2.132\tStudy\tStudy\t94:9f:3e:00:00:66\n')
+ROOM_TABLE = """LMS server: 192.0.2.23 (config)
 Sonos rooms found: 3
-Room        Model   IP               MAC                Group  Bridge to LMS
-MBR         Play:1  192.168.178.144  94:9f:3e:fa:ba:72  -      yes, running
-Sonos Port  Port    192.168.178.140  48:a6:b8:20:39:64  -      yes, running
-Study       Play:1  192.168.178.132  94:9f:3e:fa:ba:66  -      yes, running
+Room        Model   IP           MAC                Group  Bridge to LMS
+MBR         Play:1  192.0.2.144  94:9f:3e:00:00:72  -      yes, running
+Sonos Port  Port    192.0.2.140  48:a6:b8:00:00:64  -      yes, running
+Study       Play:1  192.0.2.132  94:9f:3e:00:00:66  -      yes, running
 Keep this configuration? [Y/n]"""
 
 
@@ -422,7 +422,7 @@ class InstallerTests(unittest.TestCase):
     def test_room_player_addresses(self):
         runner = Commands()
         runner.details = ROOM_DETAILS
-        self.config.write_text('LMS_SERVER=192.168.178.23\nroom.MBR=yes\nroom.Sonos Port=yes\nroom.Study=yes\n')
+        self.config.write_text('LMS_SERVER=192.0.2.23\nroom.MBR=yes\nroom.Sonos Port=yes\nroom.Study=yes\n')
         self.run_install(runner)
         self.interactive('\n', runner)
         text = self.out.getvalue()

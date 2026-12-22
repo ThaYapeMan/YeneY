@@ -44,7 +44,7 @@ PORT = 18080
 METAINT = 16000
 TITLE_SECS = 15
 RATE = 180_000            # bytes/s throttle for file sources (~1.4 Mbit/s)
-DEFAULT_SOURCE = "http://192.168.178.23:9000/music/44436/download"
+DEFAULT_SOURCE = "http://192.0.2.23:9000/music/44436/download"
 ARTIST, TITLE, ALBUM = "Trijntje Oosterhuis", "Probe Song", "Probe Album"
 AVT = "urn:schemas-upnp-org:service:AVTransport:1"
 

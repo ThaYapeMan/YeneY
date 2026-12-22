@@ -21,7 +21,7 @@ import unittest
 from urllib.parse import quote, unquote
 import xml.etree.ElementTree as ET
 ROOT=Path(__file__).resolve().parents[1]
-MAC='94:9f:3e:fa:ba:66'
+MAC='94:9f:3e:00:00:66'
 KEY='plugin.material-skin:icon'
 INSTALL=runpy.run_path(str(ROOT/'scripts/yeney-install-lms-icon'))['install_asset']
 

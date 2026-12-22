@@ -16,7 +16,7 @@
 # Settings (environment):
 #   UPSTREAM     live station URL, http or https (default: Radio Paradise MP3 192k)
 #   FILE         native FLAC file served as looping live radio instead of UPSTREAM
-#   SONOS_IP     speaker to use                     (default: 192.168.178.132, Study)
+#   SONOS_IP     speaker to use                     (default: 192.0.2.132, Study)
 #   ROOM         bridge room to stop meanwhile      (default: Study)
 #   HOST_IP      this host's address as Sonos sees it (default: first of hostname -I)
 #   PORT         relay port                          (default: 8990)
@@ -39,7 +39,7 @@ UPSTREAM=${UPSTREAM:-http://stream.radioparadise.com/mp3-192}
 FILE=${FILE:-}
 if [[ -n $FILE ]]; then SOURCE=(--file "$FILE"); SOURCE_NAME=$FILE
 else SOURCE=(--upstream "$UPSTREAM"); SOURCE_NAME=$UPSTREAM; fi
-SONOS_IP=${SONOS_IP:-192.168.178.132}
+SONOS_IP=${SONOS_IP:-192.0.2.132}
 ROOM=${ROOM:-Study}
 PORT=${PORT:-8990}
 ROUNDS=${ROUNDS:-3}

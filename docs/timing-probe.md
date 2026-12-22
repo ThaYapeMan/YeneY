@@ -183,7 +183,7 @@ The owner field check retains its arguments and original sample/regression
 output:
 
 ```sh
-tools/yeney-lms-position-check <lms-host> 94:9f:3e:fa:ba:66 --seconds 600
+tools/yeney-lms-position-check <lms-host> 94:9f:3e:00:00:66 --seconds 600
 ```
 
 It samples read-only `<mac> status - 1 tags:` every 0.25 s without catch-up
@@ -311,7 +311,7 @@ batches still waiting for the feeder; a new lock only accepts the newer range.
 
 POSIX name `/yeney-timing-<mac>`, Linux path `/dev/shm/yeney-timing-<mac>`.
 MAC formatting is the audio object's lowercase colon-separated six bytes,
-e.g. `48:a6:b8:20:39:64`. Fixed **128 bytes, little endian**, 8-byte aligned:
+e.g. `48:a6:b8:00:00:64`. Fixed **128 bytes, little endian**, 8-byte aligned:
 
 | Offset | Bytes/type | Field |
 |---:|---|---|
@@ -419,7 +419,7 @@ Environment=YENEY_AUDIBLE_OFFSET_MS=0
 
 ```sh
 sudo systemctl restart 'yeney@<room>'
-tools/yeney-timing-read 48:a6:b8:20:39:64
+tools/yeney-timing-read 48:a6:b8:00:00:64
 ```
 
 The Python 3 standard-library tool opens both objects read-only. Every second

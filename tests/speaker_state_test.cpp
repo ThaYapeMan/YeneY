@@ -63,12 +63,12 @@ int main() {
     for (const auto& room : rooms) {
         assert(room.coordinator == room.name && room.members == std::vector<std::string>{room.name});
         if (room.name == "Study") {
-            assert(room.uuid == "RINCON_949F3EFABA6601400" && room.ip == "192.168.178.132");
+            assert(room.uuid == "RINCON_949F3E00006601400" && room.ip == "192.0.2.132");
             assert(room.firmware == "86.10-80260");
         } else if (room.name == "MBR") {
-            assert(room.ip == "192.168.178.145" && room.firmware == "86.10-80260");
+            assert(room.ip == "192.0.2.145" && room.firmware == "86.10-80260");
         } else {
-            assert(room.name == "Sonos Port" && room.ip == "192.168.178.140" && room.firmware == "97.1-80312");
+            assert(room.name == "Sonos Port" && room.ip == "192.0.2.140" && room.firmware == "97.1-80312");
         }
     }
     std::cout << "PASS: captured Master volume 26 ignores LF/RF 100; Study/MBR/Port solo groups, real IPs, UUID and firmware\n";

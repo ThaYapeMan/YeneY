@@ -318,7 +318,7 @@ def journal_for(mac, since):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("server", help="LMS hostname or IP (CLI only)")
-    parser.add_argument("mac", help="player MAC, for example 94:9f:3e:fa:ba:66")
+    parser.add_argument("mac", help="player MAC, for example 94:9f:3e:00:00:66")
     parser.add_argument("--seconds", type=float, default=60)
     parser.add_argument("--port", type=int, default=9090)
     args = parser.parse_args()

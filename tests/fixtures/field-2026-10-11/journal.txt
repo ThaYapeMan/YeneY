@@ -1,4 +1,4 @@
-Oct 11 14:32:23.309007 YeneY yeney[43745]: yeney: timing-lock state=acquiring mono=1109953.776979263 udn=RINCON_949F3EFABA6601400
+Oct 11 14:32:23.309007 YeneY yeney[43745]: yeney: timing-lock state=acquiring mono=1109953.776979263 udn=RINCON_949F3E00006601400
 Oct 11 14:32:24.000869 YeneY yeney[43745]: core: STMt jiffies=1109954468 elapsed_ms=0
 Oct 11 14:32:28.003241 YeneY yeney[43745]: core: STMt jiffies=1109958470 elapsed_ms=0
 Oct 11 14:32:33.000842 YeneY yeney[43745]: core: STMt jiffies=1109963468 elapsed_ms=0
@@ -193,7 +193,7 @@ Oct 11 14:33:30.190617 YeneY yeney[43745]: yeney: timing-edge room="Study" strea
 Oct 11 14:33:30.343684 YeneY yeney[43745]: core: STMt jiffies=1110020811 elapsed_ms=6069
 Oct 11 14:33:30.534990 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=95 kind=search send_mono=1110020.998383527 recv_mono=1110021.002784818 rtt_ms=4.401 reltime="0:00:06" reltime_s=6.000 outcome=accepted reason="sample"
 Oct 11 14:33:31.000565 YeneY yeney[43745]: core: STMt jiffies=1110021468 elapsed_ms=6726
-Oct 11 14:33:31.188074 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110021.655960018 udn=RINCON_949F3EFABA6601400
+Oct 11 14:33:31.188074 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110021.655960018 udn=RINCON_949F3E00006601400
 Oct 11 14:33:31.188074 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=96 kind=burst send_mono=1110021.651453076 recv_mono=1110021.655863188 rtt_ms=4.410 reltime="0:00:07" reltime_s=7.000 outcome=accepted reason="sample"
 Oct 11 14:33:31.188074 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=96 second=6->7 lo_mono=1110020.998383527 hi_mono=1110021.655863188 mid_mono=1110021.327123357 half_width_ms=328.740 residual_ms=-326.114 classification=outlier rule=wide-bracket
 Oct 11 14:33:31.343317 YeneY yeney[43745]: core: STMt jiffies=1110021811 elapsed_ms=7069
@@ -237,7 +237,7 @@ Oct 11 14:33:39.170593 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:33:39.170593 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=117 second=14->15 lo_mono=1110028.960018883 hi_mono=1110029.638445040 mid_mono=1110029.299231962 half_width_ms=339.213 residual_ms=-328.493 classification=outlier rule=wide-bracket
 Oct 11 14:33:39.350158 YeneY yeney[43745]: core: STMt jiffies=1110029818 elapsed_ms=15076
 Oct 11 14:33:39.514275 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=118 kind=search send_mono=1110029.977103253 recv_mono=1110029.982136136 rtt_ms=5.033 reltime="0:00:15" reltime_s=15.000 outcome=accepted reason="sample"
-Oct 11 14:33:40.168436 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110030.636391620 udn=RINCON_949F3EFABA6601400
+Oct 11 14:33:40.168436 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110030.636391620 udn=RINCON_949F3E00006601400
 Oct 11 14:33:40.168436 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=119 kind=burst send_mono=1110030.631779207 recv_mono=1110030.636303861 rtt_ms=4.525 reltime="0:00:16" reltime_s=16.000 outcome=accepted reason="sample"
 Oct 11 14:33:40.168436 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=119 second=15->16 lo_mono=1110029.977103253 hi_mono=1110030.636303861 mid_mono=1110030.306703557 half_width_ms=329.600 residual_ms=-321.021 classification=outlier rule=wide-bracket
 Oct 11 14:33:40.351434 YeneY yeney[43745]: core: STMt jiffies=1110030819 elapsed_ms=16077
@@ -283,7 +283,7 @@ Oct 11 14:33:49.176558 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:33:49.176558 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=140 second=24->25 lo_mono=1110038.930747159 hi_mono=1110039.644363575 mid_mono=1110039.287555367 half_width_ms=356.808 residual_ms=-323.821 classification=outlier rule=wide-bracket
 Oct 11 14:33:49.356210 YeneY yeney[43745]: core: STMt jiffies=1110039824 elapsed_ms=25082
 Oct 11 14:33:49.522299 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=141 kind=search send_mono=1110039.982971377 recv_mono=1110039.990068878 rtt_ms=7.098 reltime="0:00:25" reltime_s=25.000 outcome=accepted reason="sample"
-Oct 11 14:33:50.176792 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110040.644747815 udn=RINCON_949F3EFABA6601400
+Oct 11 14:33:50.176792 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110040.644747815 udn=RINCON_949F3E00006601400
 Oct 11 14:33:50.176792 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=142 kind=burst send_mono=1110040.639086985 recv_mono=1110040.644633814 rtt_ms=5.547 reltime="0:00:26" reltime_s=26.000 outcome=accepted reason="sample"
 Oct 11 14:33:50.176792 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=142 second=25->26 lo_mono=1110039.982971377 hi_mono=1110040.644633814 mid_mono=1110040.313802595 half_width_ms=330.831 residual_ms=-297.574 classification=outlier rule=wide-bracket
 Oct 11 14:33:50.357296 YeneY yeney[43745]: core: STMt jiffies=1110040825 elapsed_ms=26083
@@ -322,7 +322,7 @@ Oct 11 14:33:57.154157 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:33:57.154157 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=160 second=32->33 lo_mono=1110046.942316019 hi_mono=1110047.622021489 mid_mono=1110047.282168754 half_width_ms=339.853 residual_ms=-336.787 classification=outlier rule=wide-bracket
 Oct 11 14:33:57.361449 YeneY yeney[43745]: core: STMt jiffies=1110047829 elapsed_ms=33087
 Oct 11 14:33:57.499790 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=161 kind=search send_mono=1110047.962360744 recv_mono=1110047.967556575 rtt_ms=5.196 reltime="0:00:33" reltime_s=33.000 outcome=accepted reason="sample"
-Oct 11 14:33:58.170262 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110048.638229980 udn=RINCON_949F3EFABA6601400
+Oct 11 14:33:58.170262 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110048.638229980 udn=RINCON_949F3E00006601400
 Oct 11 14:33:58.170262 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=162 kind=burst send_mono=1110048.633140211 recv_mono=1110048.638132883 rtt_ms=4.993 reltime="0:00:34" reltime_s=34.000 outcome=accepted reason="sample"
 Oct 11 14:33:58.170262 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=162 second=33->34 lo_mono=1110047.962360744 hi_mono=1110048.638132883 mid_mono=1110048.300246813 half_width_ms=337.886 residual_ms=-318.709 classification=outlier rule=wide-bracket
 Oct 11 14:33:58.362476 YeneY yeney[43745]: core: STMt jiffies=1110048830 elapsed_ms=34088
@@ -374,7 +374,7 @@ Oct 11 14:34:08.139514 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:34:08.139514 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=186 second=43->44 lo_mono=1110057.928074901 hi_mono=1110058.607353801 mid_mono=1110058.267714351 half_width_ms=339.639 residual_ms=-317.510 classification=outlier rule=wide-bracket
 Oct 11 14:34:08.369395 YeneY yeney[43745]: core: STMt jiffies=1110058837 elapsed_ms=44095
 Oct 11 14:34:08.494934 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=187 kind=search send_mono=1110058.946672318 recv_mono=1110058.962702665 rtt_ms=16.030 reltime="0:00:44" reltime_s=44.000 outcome=accepted reason="sample"
-Oct 11 14:34:09.139200 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110059.607156090 udn=RINCON_949F3EFABA6601400
+Oct 11 14:34:09.139200 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110059.607156090 udn=RINCON_949F3E00006601400
 Oct 11 14:34:09.139200 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=188 kind=burst send_mono=1110059.602575544 recv_mono=1110059.607053311 rtt_ms=4.478 reltime="0:00:45" reltime_s=45.000 outcome=accepted reason="sample"
 Oct 11 14:34:09.139200 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=188 second=44->45 lo_mono=1110058.946672318 hi_mono=1110059.607053311 mid_mono=1110059.276862815 half_width_ms=330.190 residual_ms=-308.361 classification=outlier rule=wide-bracket
 Oct 11 14:34:09.370982 YeneY yeney[43745]: core: STMt jiffies=1110059838 elapsed_ms=45097
@@ -473,7 +473,7 @@ Oct 11 14:34:30.129308 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:34:30.129308 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=235 second=65->66 lo_mono=1110080.571711816 hi_mono=1110080.597105576 mid_mono=1110080.584408696 half_width_ms=12.697 residual_ms=1.783 classification=inlier rule=median-mad-width-floor
 Oct 11 14:34:30.385567 YeneY yeney[43745]: core: STMt jiffies=1110080853 elapsed_ms=66111
 Oct 11 14:34:31.096516 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=236 kind=search send_mono=1110081.557556588 recv_mono=1110081.564320740 rtt_ms=6.764 reltime="0:01:06" reltime_s=66.000 outcome=accepted reason="sample"
-Oct 11 14:34:31.113098 YeneY yeney[43745]: yeney: timing-lock state=locked mono=1110081.581054975 udn=RINCON_949F3EFABA6601400
+Oct 11 14:34:31.113098 YeneY yeney[43745]: yeney: timing-lock state=locked mono=1110081.581054975 udn=RINCON_949F3E00006601400
 Oct 11 14:34:31.113098 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=237 kind=burst send_mono=1110081.576138790 recv_mono=1110081.580879501 rtt_ms=4.741 reltime="0:01:07" reltime_s=67.000 outcome=accepted reason="sample"
 Oct 11 14:34:31.113098 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=237 second=66->67 lo_mono=1110081.557556588 hi_mono=1110081.580879501 mid_mono=1110081.569218044 half_width_ms=11.661 residual_ms=-13.699 classification=inlier rule=median-mad-width-floor
 Oct 11 14:34:31.386414 YeneY yeney[43745]: core: STMt jiffies=1110081854 elapsed_ms=67153
@@ -1503,8 +1503,8 @@ Oct 11 14:43:11.115299 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:43:11.147597 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=509 kind=burst send_mono=1110601.610018517 recv_mono=1110601.615037937 rtt_ms=5.019 reltime="0:09:47" reltime_s=587.000 outcome=accepted reason="sample"
 Oct 11 14:43:11.147597 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=509 second=586->587 lo_mono=1110601.578519734 hi_mono=1110601.615037937 mid_mono=1110601.596778835 half_width_ms=18.259 residual_ms=3.021 classification=inlier rule=median-mad-width-floor
 Oct 11 14:43:11.668297 YeneY yeney[43745]: core: STMt jiffies=1110602136 elapsed_ms=587553
-Oct 11 14:43:12.371359 YeneY yeney[43745]: yeney: timing room=Study stream=2 rate=48000 epoch=27 edges=113 window_ms=45.077 residual_p50_ms=12.436 residual_p95_ms=26.235 uncertainty_ms=60.684 drift_ppm=-24.793 rtt_p50_ms=5.754 rtt_p95_ms=16.669 lead_p5_ms=1823.976 lead_p50_ms=1825.018 probe_rps=0.60 rejected=31 errors=0 frame=28176000 audible_mono=1110601.593895772 mono=1110602.838826232 real=1791722592.370842457 inliers=113 outliers=8 outlier_frac=0.0661 span_s=532.022 drift_sigma_ppm=7.199 missed_edges=312 half_window_ms=48.098 state=locked model_epoch=27 band_ms=4.327 violators=0 locked_drift_ppm=9.000 locked_rate_drift_ppm=-9.000 published_uncertainty_ms=3.302 publish=on one_sided_count=0 contradiction_count=0 last_two_sided_age_s=1.242 send_latency_p50_ms=3.271 burst_span_ms=62.650 position_phase=locked slew_offset_ms=-0.007 udn=RINCON_949F3EFABA6601400 final reason=tap-boundary
-Oct 11 14:43:12.371359 YeneY yeney[43745]: yeney: timing-lock state=acquiring mono=1110602.839335527 udn=RINCON_949F3EFABA6601400
+Oct 11 14:43:12.371359 YeneY yeney[43745]: yeney: timing room=Study stream=2 rate=48000 epoch=27 edges=113 window_ms=45.077 residual_p50_ms=12.436 residual_p95_ms=26.235 uncertainty_ms=60.684 drift_ppm=-24.793 rtt_p50_ms=5.754 rtt_p95_ms=16.669 lead_p5_ms=1823.976 lead_p50_ms=1825.018 probe_rps=0.60 rejected=31 errors=0 frame=28176000 audible_mono=1110601.593895772 mono=1110602.838826232 real=1791722592.370842457 inliers=113 outliers=8 outlier_frac=0.0661 span_s=532.022 drift_sigma_ppm=7.199 missed_edges=312 half_window_ms=48.098 state=locked model_epoch=27 band_ms=4.327 violators=0 locked_drift_ppm=9.000 locked_rate_drift_ppm=-9.000 published_uncertainty_ms=3.302 publish=on one_sided_count=0 contradiction_count=0 last_two_sided_age_s=1.242 send_latency_p50_ms=3.271 burst_span_ms=62.650 position_phase=locked slew_offset_ms=-0.007 udn=RINCON_949F3E00006601400 final reason=tap-boundary
+Oct 11 14:43:12.371359 YeneY yeney[43745]: yeney: timing-lock state=acquiring mono=1110602.839335527 udn=RINCON_949F3E00006601400
 Oct 11 14:43:12.371359 YeneY yeney[43745]: core: boundary frame=29854921 rate=44100 gapless=1
 Oct 11 14:43:12.381890 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=2 epoch=28 seq=510 kind=seed send_mono=1110602.845737125 recv_mono=1110602.849773097 rtt_ms=4.036 reltime="0:09:48" reltime_s=588.000 outcome=accepted reason="sample"
 Oct 11 14:43:12.669699 YeneY yeney[43745]: core: STMt jiffies=1110603137 elapsed_ms=588555
@@ -1554,7 +1554,7 @@ Oct 11 14:43:22.705832 YeneY yeney[43745]: yeney: timing-raw room="Study" stream
 Oct 11 14:43:22.705832 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=532 second=6->7 lo_mono=1110612.498675602 hi_mono=1110613.173695429 mid_mono=1110612.836185516 half_width_ms=337.510 residual_ms=-328.813 classification=outlier rule=wide-bracket
 Oct 11 14:43:23.058793 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=533 kind=search send_mono=1110613.516712186 recv_mono=1110613.526558842 rtt_ms=9.847 reltime="0:00:07" reltime_s=7.000 outcome=accepted reason="sample"
 Oct 11 14:43:23.675487 YeneY yeney[43745]: core: STMt jiffies=1110614143 elapsed_ms=8053
-Oct 11 14:43:23.746618 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110614.214540389 udn=RINCON_949F3EFABA6601400
+Oct 11 14:43:23.746618 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110614.214540389 udn=RINCON_949F3E00006601400
 Oct 11 14:43:23.746618 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=534 kind=burst send_mono=1110614.191795078 recv_mono=1110614.214445798 rtt_ms=22.651 reltime="0:00:08" reltime_s=8.000 outcome=accepted reason="sample"
 Oct 11 14:43:23.746618 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=534 second=7->8 lo_mono=1110613.516712186 hi_mono=1110614.214445798 mid_mono=1110613.865578992 half_width_ms=348.867 residual_ms=-299.420 classification=outlier rule=wide-bracket
 Oct 11 14:43:24.095822 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=535 kind=search send_mono=1110614.552907689 recv_mono=1110614.563684667 rtt_ms=10.777 reltime="0:00:08" reltime_s=8.000 outcome=accepted reason="sample"
@@ -1601,7 +1601,7 @@ Oct 11 14:43:32.699009 YeneY yeney[43745]: yeney: timing-edge room="Study" strea
 Oct 11 14:43:33.000681 YeneY yeney[43745]: core: STMt jiffies=1110623468 elapsed_ms=17377
 Oct 11 14:43:33.046203 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=556 kind=search send_mono=1110623.508881597 recv_mono=1110623.514067408 rtt_ms=5.186 reltime="0:00:17" reltime_s=17.000 outcome=accepted reason="sample"
 Oct 11 14:43:33.681901 YeneY yeney[43745]: core: STMt jiffies=1110624149 elapsed_ms=18059
-Oct 11 14:43:33.700324 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110624.168279890 udn=RINCON_949F3EFABA6601400
+Oct 11 14:43:33.700324 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110624.168279890 udn=RINCON_949F3E00006601400
 Oct 11 14:43:33.700324 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=557 kind=burst send_mono=1110624.162977278 recv_mono=1110624.168195381 rtt_ms=5.218 reltime="0:00:18" reltime_s=18.000 outcome=accepted reason="sample"
 Oct 11 14:43:33.700324 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=557 second=17->18 lo_mono=1110623.508881597 hi_mono=1110624.168195381 mid_mono=1110623.838538489 half_width_ms=329.657 residual_ms=-294.196 classification=outlier rule=wide-bracket
 Oct 11 14:43:34.044323 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=558 kind=search send_mono=1110624.506862802 recv_mono=1110624.512132597 rtt_ms=5.270 reltime="0:00:18" reltime_s=18.000 outcome=accepted reason="sample"
@@ -1639,7 +1639,7 @@ Oct 11 14:43:40.652643 YeneY yeney[43745]: yeney: timing-edge room="Study" strea
 Oct 11 14:43:40.686150 YeneY yeney[43745]: core: STMt jiffies=1110631154 elapsed_ms=25063
 Oct 11 14:43:40.998695 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=576 kind=search send_mono=1110631.461590980 recv_mono=1110631.466531690 rtt_ms=4.941 reltime="0:00:25" reltime_s=25.000 outcome=accepted reason="sample"
 Oct 11 14:43:41.000428 YeneY yeney[43745]: core: STMt jiffies=1110631468 elapsed_ms=25377
-Oct 11 14:43:41.653507 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110632.121462972 udn=RINCON_949F3EFABA6601400
+Oct 11 14:43:41.653507 YeneY yeney[43745]: yeney: timing-recovery reason=no-usable-edges mono=1110632.121462972 udn=RINCON_949F3E00006601400
 Oct 11 14:43:41.653507 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=577 kind=burst send_mono=1110632.115696434 recv_mono=1110632.121362844 rtt_ms=5.666 reltime="0:00:26" reltime_s=26.000 outcome=accepted reason="sample"
 Oct 11 14:43:41.653507 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=577 second=25->26 lo_mono=1110631.461590980 hi_mono=1110632.121362844 mid_mono=1110631.791476912 half_width_ms=329.886 residual_ms=-326.501 classification=outlier rule=wide-bracket
 Oct 11 14:43:41.687039 YeneY yeney[43745]: core: STMt jiffies=1110632154 elapsed_ms=26064
@@ -1681,7 +1681,7 @@ Oct 11 14:43:48.642644 YeneY yeney[43745]: yeney: timing-edge room="Study" strea
 Oct 11 14:43:48.690239 YeneY yeney[43745]: core: STMt jiffies=1110639158 elapsed_ms=33067
 Oct 11 14:43:49.000643 YeneY yeney[43745]: core: STMt jiffies=1110639468 elapsed_ms=33377
 Oct 11 14:43:49.607740 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=599 kind=search send_mono=1110640.070848188 recv_mono=1110640.075570726 rtt_ms=4.723 reltime="0:00:33" reltime_s=33.000 outcome=accepted reason="sample"
-Oct 11 14:43:49.629416 YeneY yeney[43745]: yeney: timing-lock state=locked mono=1110640.097378791 udn=RINCON_949F3EFABA6601400
+Oct 11 14:43:49.629416 YeneY yeney[43745]: yeney: timing-lock state=locked mono=1110640.097378791 udn=RINCON_949F3E00006601400
 Oct 11 14:43:49.629416 YeneY yeney[43745]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=600 kind=burst send_mono=1110640.091382546 recv_mono=1110640.097240185 rtt_ms=5.858 reltime="0:00:34" reltime_s=34.000 outcome=accepted reason="sample"
 Oct 11 14:43:49.629416 YeneY yeney[43745]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=600 second=33->34 lo_mono=1110640.070848188 hi_mono=1110640.097240185 mid_mono=1110640.084044186 half_width_ms=13.196 residual_ms=-15.123 classification=inlier rule=median-mad-width-floor
 Oct 11 14:43:49.690270 YeneY yeney[43745]: core: STMt jiffies=1110640158 elapsed_ms=34065
@@ -1725,7 +1725,7 @@ Oct 11 14:44:09.628062 YeneY yeney[43745]: yeney: timing-edge room="Study" strea
 Oct 11 14:44:09.701316 YeneY yeney[43745]: core: STMt jiffies=1110660169 elapsed_ms=54076
 Oct 11 14:44:10.701411 YeneY yeney[43745]: core: STMt jiffies=1110661169 elapsed_ms=55076
 Oct 11 14:44:11.702179 YeneY yeney[43745]: core: STMt jiffies=1110662170 elapsed_ms=56077
-Oct 11 14:44:12.578578 YeneY yeney[43745]: yeney: timing-lock state=acquiring mono=1110663.046536429 udn=RINCON_949F3EFABA6601400
+Oct 11 14:44:12.578578 YeneY yeney[43745]: yeney: timing-lock state=acquiring mono=1110663.046536429 udn=RINCON_949F3E00006601400
 Oct 11 14:44:13.001093 YeneY yeney[43745]: core: STMt jiffies=1110663468 elapsed_ms=56953
 Oct 11 14:44:17.002128 YeneY yeney[43745]: core: STMt jiffies=1110667469 elapsed_ms=56953
 Oct 11 14:44:22.002199 YeneY yeney[43745]: core: STMt jiffies=1110672469 elapsed_ms=56953
@@ -1738,8 +1738,8 @@ Oct 11 14:44:50.002394 YeneY yeney[43745]: core: STMt jiffies=1110700469 elapsed
 Oct 11 14:44:55.000657 YeneY yeney[43745]: core: STMt jiffies=1110705468 elapsed_ms=56953
 Oct 11 14:44:59.004289 YeneY yeney[43745]: core: STMt jiffies=1110709471 elapsed_ms=56953
 Oct 11 14:45:14.001870 YeneY yeney[43745]: core: STMt jiffies=1110724469 elapsed_ms=0
-Oct 11 14:45:17.718305 YeneY yeney[43848]: yeney: timing-lock state=acquiring mono=1110728.186273296 udn=RINCON_949F3EFABA6601400
-Oct 11 14:45:17.718375 YeneY yeney[43848]: yeney: timing-prior udn=RINCON_949F3EFABA6601400 drift_ppm=8.350 sigma_ppm=6.928 timestamp=1791722541
+Oct 11 14:45:17.718305 YeneY yeney[43848]: yeney: timing-lock state=acquiring mono=1110728.186273296 udn=RINCON_949F3E00006601400
+Oct 11 14:45:17.718375 YeneY yeney[43848]: yeney: timing-prior udn=RINCON_949F3E00006601400 drift_ppm=8.350 sigma_ppm=6.928 timestamp=1791722541
 Oct 11 14:45:19.000237 YeneY yeney[43848]: core: STMt jiffies=1110729468 elapsed_ms=0
 Oct 11 14:45:23.002567 YeneY yeney[43848]: core: STMt jiffies=1110733470 elapsed_ms=0
 Oct 11 14:45:28.001273 YeneY yeney[43848]: core: STMt jiffies=1110738469 elapsed_ms=0
@@ -1791,7 +1791,7 @@ Oct 11 14:45:38.179821 YeneY yeney[43848]: yeney: timing-raw room="Study" stream
 Oct 11 14:45:38.179821 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=1 epoch=16 seq=22 second=8->9 lo_mono=1110747.981260823 hi_mono=1110748.647671571 mid_mono=1110748.314466197 half_width_ms=333.205 residual_ms=-309.565 classification=outlier rule=wide-bracket
 Oct 11 14:45:38.284077 YeneY yeney[43848]: core: STMt jiffies=1110748751 elapsed_ms=9177
 Oct 11 14:45:38.523557 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=1 epoch=16 seq=23 kind=search send_mono=1110748.986192701 recv_mono=1110748.991427098 rtt_ms=5.234 reltime="0:00:09" reltime_s=9.000 outcome=accepted reason="sample"
-Oct 11 14:45:39.179009 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110749.646960734 udn=RINCON_949F3EFABA6601400
+Oct 11 14:45:39.179009 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110749.646960734 udn=RINCON_949F3E00006601400
 Oct 11 14:45:39.179009 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=1 epoch=16 seq=24 kind=burst send_mono=1110749.641884598 recv_mono=1110749.646824897 rtt_ms=4.940 reltime="0:00:10" reltime_s=10.000 outcome=accepted reason="sample"
 Oct 11 14:45:39.179009 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=1 epoch=16 seq=24 second=9->10 lo_mono=1110748.986192701 hi_mono=1110749.646824897 mid_mono=1110749.316508799 half_width_ms=330.316 residual_ms=-307.523 classification=outlier rule=wide-bracket
 Oct 11 14:45:39.284847 YeneY yeney[43848]: core: STMt jiffies=1110749752 elapsed_ms=10178
@@ -1839,7 +1839,7 @@ Oct 11 14:45:47.979526 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:45:48.289216 YeneY yeney[43848]: core: STMt jiffies=1110758757 elapsed_ms=7141
 Oct 11 14:45:48.324566 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=46 kind=search send_mono=1110758.787877799 recv_mono=1110758.792429640 rtt_ms=4.552 reltime="0:00:07" reltime_s=7.000 outcome=accepted reason="sample"
 Oct 11 14:45:49.000352 YeneY yeney[43848]: core: STMt jiffies=1110759468 elapsed_ms=7852
-Oct 11 14:45:49.022424 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110759.490347535 udn=RINCON_949F3EFABA6601400
+Oct 11 14:45:49.022424 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110759.490347535 udn=RINCON_949F3E00006601400
 Oct 11 14:45:49.022424 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=47 kind=burst send_mono=1110759.482733657 recv_mono=1110759.490242627 rtt_ms=7.509 reltime="0:00:08" reltime_s=8.000 outcome=accepted reason="sample"
 Oct 11 14:45:49.022424 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=47 second=7->8 lo_mono=1110758.787877799 hi_mono=1110759.490242627 mid_mono=1110759.139060213 half_width_ms=351.182 residual_ms=-299.473 classification=outlier rule=wide-bracket
 Oct 11 14:45:49.291013 YeneY yeney[43848]: core: STMt jiffies=1110759758 elapsed_ms=8143
@@ -1878,7 +1878,7 @@ Oct 11 14:45:55.991141 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:45:56.293960 YeneY yeney[43848]: core: STMt jiffies=1110766761 elapsed_ms=15145
 Oct 11 14:45:56.335534 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=66 kind=search send_mono=1110766.798766097 recv_mono=1110766.803385338 rtt_ms=4.619 reltime="0:00:15" reltime_s=15.000 outcome=accepted reason="sample"
 Oct 11 14:45:57.000268 YeneY yeney[43848]: core: STMt jiffies=1110767468 elapsed_ms=15852
-Oct 11 14:45:57.000895 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110767.468866217 udn=RINCON_949F3EFABA6601400
+Oct 11 14:45:57.000895 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110767.468866217 udn=RINCON_949F3E00006601400
 Oct 11 14:45:57.000895 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=67 kind=burst send_mono=1110767.455779942 recv_mono=1110767.468768179 rtt_ms=12.988 reltime="0:00:16" reltime_s=16.000 outcome=accepted reason="sample"
 Oct 11 14:45:57.001008 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=67 second=15->16 lo_mono=1110766.798766097 hi_mono=1110767.468768179 mid_mono=1110767.133767138 half_width_ms=335.001 residual_ms=-328.373 classification=outlier rule=wide-bracket
 Oct 11 14:45:57.295009 YeneY yeney[43848]: core: STMt jiffies=1110767762 elapsed_ms=16147
@@ -1922,7 +1922,7 @@ Oct 11 14:46:04.984316 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:46:05.000374 YeneY yeney[43848]: core: STMt jiffies=1110775468 elapsed_ms=23852
 Oct 11 14:46:05.299104 YeneY yeney[43848]: core: STMt jiffies=1110775766 elapsed_ms=24151
 Oct 11 14:46:05.348874 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=89 kind=search send_mono=1110775.796377480 recv_mono=1110775.816682658 rtt_ms=20.305 reltime="0:00:24" reltime_s=24.000 outcome=accepted reason="sample"
-Oct 11 14:46:05.981647 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110776.449603618 udn=RINCON_949F3EFABA6601400
+Oct 11 14:46:05.981647 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110776.449603618 udn=RINCON_949F3E00006601400
 Oct 11 14:46:05.981647 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=90 kind=burst send_mono=1110776.445100645 recv_mono=1110776.449511992 rtt_ms=4.411 reltime="0:00:25" reltime_s=25.000 outcome=accepted reason="sample"
 Oct 11 14:46:05.981647 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=90 second=24->25 lo_mono=1110775.796377480 hi_mono=1110776.449511992 mid_mono=1110776.122944736 half_width_ms=326.567 residual_ms=-309.055 classification=outlier rule=wide-bracket
 Oct 11 14:46:06.299938 YeneY yeney[43848]: core: STMt jiffies=1110776767 elapsed_ms=25151
@@ -1961,7 +1961,7 @@ Oct 11 14:46:12.972713 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:46:13.000346 YeneY yeney[43848]: core: STMt jiffies=1110783468 elapsed_ms=31852
 Oct 11 14:46:13.305329 YeneY yeney[43848]: core: STMt jiffies=1110783773 elapsed_ms=32157
 Oct 11 14:46:13.313532 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=109 kind=search send_mono=1110783.775249144 recv_mono=1110783.781388214 rtt_ms=6.139 reltime="0:00:32" reltime_s=32.000 outcome=accepted reason="sample"
-Oct 11 14:46:13.961472 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110784.429431479 udn=RINCON_949F3EFABA6601400
+Oct 11 14:46:13.961472 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1110784.429431479 udn=RINCON_949F3E00006601400
 Oct 11 14:46:13.961472 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=110 kind=burst send_mono=1110784.419311842 recv_mono=1110784.429339093 rtt_ms=10.027 reltime="0:00:33" reltime_s=33.000 outcome=accepted reason="sample"
 Oct 11 14:46:13.961472 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=110 second=32->33 lo_mono=1110783.775249144 hi_mono=1110784.429339093 mid_mono=1110784.102294119 half_width_ms=327.045 residual_ms=-319.660 classification=outlier rule=wide-bracket
 Oct 11 14:46:14.303163 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=111 kind=search send_mono=1110784.766008092 recv_mono=1110784.770934519 rtt_ms=4.926 reltime="0:00:33" reltime_s=33.000 outcome=accepted reason="sample"
@@ -2003,7 +2003,7 @@ Oct 11 14:46:21.235846 YeneY yeney[43848]: yeney: timing-raw room="Study" stream
 Oct 11 14:46:21.235846 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=131 second=39->40 lo_mono=1110791.353297187 hi_mono=1110791.703559718 mid_mono=1110791.528428453 half_width_ms=175.131 residual_ms=178.491 classification=inlier rule=median-mad-width-floor
 Oct 11 14:46:21.312797 YeneY yeney[43848]: core: STMt jiffies=1110791780 elapsed_ms=40164
 Oct 11 14:46:21.909070 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=132 kind=search send_mono=1110792.370329089 recv_mono=1110792.376911542 rtt_ms=6.582 reltime="0:00:40" reltime_s=40.000 outcome=accepted reason="sample"
-Oct 11 14:46:21.930423 YeneY yeney[43848]: yeney: timing-lock state=locked mono=1110792.398391636 udn=RINCON_949F3EFABA6601400
+Oct 11 14:46:21.930423 YeneY yeney[43848]: yeney: timing-lock state=locked mono=1110792.398391636 udn=RINCON_949F3E00006601400
 Oct 11 14:46:21.930515 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=133 kind=burst send_mono=1110792.390789985 recv_mono=1110792.398259007 rtt_ms=7.469 reltime="0:00:41" reltime_s=41.000 outcome=accepted reason="sample"
 Oct 11 14:46:21.930515 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=133 second=40->41 lo_mono=1110792.370329089 hi_mono=1110792.398259007 mid_mono=1110792.384294048 half_width_ms=13.965 residual_ms=1.703 classification=inlier rule=median-mad-width-floor
 Oct 11 14:46:22.313831 YeneY yeney[43848]: core: STMt jiffies=1110792781 elapsed_ms=41223
@@ -3062,8 +3062,8 @@ Oct 11 14:55:27.890503 YeneY yeney[43848]: yeney: timing-raw room="Study" stream
 Oct 11 14:55:27.942853 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=27 seq=396 kind=burst send_mono=1111338.398165252 recv_mono=1111338.410173602 rtt_ms=12.008 reltime="0:09:47" reltime_s=587.000 outcome=accepted reason="sample"
 Oct 11 14:55:27.942853 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=2 epoch=27 seq=396 second=586->587 lo_mono=1111338.353632561 hi_mono=1111338.410173602 mid_mono=1111338.381903081 half_width_ms=28.271 residual_ms=-23.121 classification=inlier rule=median-mad-width-floor
 Oct 11 14:55:28.614104 YeneY yeney[43848]: core: STMt jiffies=1111339082 elapsed_ms=587680
-Oct 11 14:55:29.194623 YeneY yeney[43848]: yeney: timing room=Study stream=2 rate=48000 epoch=27 edges=67 window_ms=56.300 residual_p50_ms=3.591 residual_p95_ms=14.368 uncertainty_ms=54.878 drift_ppm=nan rtt_p50_ms=5.893 rtt_p95_ms=26.611 lead_p5_ms=1789.034 lead_p50_ms=1814.294 probe_rps=0.40 rejected=49 errors=0 frame=28176000 audible_mono=1111338.380798134 mono=1111339.662127016 real=1791723329.194143295 inliers=67 outliers=49 outlier_frac=0.4224 span_s=545.998 drift_sigma_ppm=12.097 missed_edges=329 half_window_ms=31.429 state=locked model_epoch=27 band_ms=4.162 violators=0 locked_drift_ppm=10.250 locked_rate_drift_ppm=-10.250 published_uncertainty_ms=3.222 publish=on one_sided_count=1 contradiction_count=0 last_two_sided_age_s=1.280 send_latency_p50_ms=2.809 burst_span_ms=89.942 position_phase=locked slew_offset_ms=-0.011 udn=RINCON_949F3EFABA6601400 final reason=tap-boundary
-Oct 11 14:55:29.194623 YeneY yeney[43848]: yeney: timing-lock state=acquiring mono=1111339.662600248 udn=RINCON_949F3EFABA6601400
+Oct 11 14:55:29.194623 YeneY yeney[43848]: yeney: timing room=Study stream=2 rate=48000 epoch=27 edges=67 window_ms=56.300 residual_p50_ms=3.591 residual_p95_ms=14.368 uncertainty_ms=54.878 drift_ppm=nan rtt_p50_ms=5.893 rtt_p95_ms=26.611 lead_p5_ms=1789.034 lead_p50_ms=1814.294 probe_rps=0.40 rejected=49 errors=0 frame=28176000 audible_mono=1111338.380798134 mono=1111339.662127016 real=1791723329.194143295 inliers=67 outliers=49 outlier_frac=0.4224 span_s=545.998 drift_sigma_ppm=12.097 missed_edges=329 half_window_ms=31.429 state=locked model_epoch=27 band_ms=4.162 violators=0 locked_drift_ppm=10.250 locked_rate_drift_ppm=-10.250 published_uncertainty_ms=3.222 publish=on one_sided_count=1 contradiction_count=0 last_two_sided_age_s=1.280 send_latency_p50_ms=2.809 burst_span_ms=89.942 position_phase=locked slew_offset_ms=-0.011 udn=RINCON_949F3E00006601400 final reason=tap-boundary
+Oct 11 14:55:29.194623 YeneY yeney[43848]: yeney: timing-lock state=acquiring mono=1111339.662600248 udn=RINCON_949F3E00006601400
 Oct 11 14:55:29.194623 YeneY yeney[43848]: core: boundary frame=28889775 rate=44100 gapless=1
 Oct 11 14:55:29.205626 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=28 seq=397 kind=seed send_mono=1111339.668315340 recv_mono=1111339.673498498 rtt_ms=5.183 reltime="0:09:48" reltime_s=588.000 outcome=accepted reason="sample"
 Oct 11 14:55:29.551645 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=2 epoch=28 seq=398 kind=search send_mono=1111340.013956201 recv_mono=1111340.019407472 rtt_ms=5.451 reltime="0:09:48" reltime_s=588.000 outcome=accepted reason="sample"
@@ -3128,7 +3128,7 @@ Oct 11 14:55:43.460623 YeneY yeney[43848]: yeney: timing-raw room="Study" stream
 Oct 11 14:55:43.460623 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=426 second=10->11 lo_mono=1111353.248476755 hi_mono=1111353.928436712 mid_mono=1111353.588456734 half_width_ms=339.980 residual_ms=-316.321 classification=outlier rule=wide-bracket
 Oct 11 14:55:43.620451 YeneY yeney[43848]: core: STMt jiffies=1111354088 elapsed_ms=10813
 Oct 11 14:55:43.840787 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=427 kind=search send_mono=1111354.279508464 recv_mono=1111354.308648903 rtt_ms=29.140 reltime="0:00:11" reltime_s=11.000 outcome=accepted reason="sample"
-Oct 11 14:55:44.509176 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111354.977132923 udn=RINCON_949F3EFABA6601400
+Oct 11 14:55:44.509176 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111354.977132923 udn=RINCON_949F3E00006601400
 Oct 11 14:55:44.509176 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=428 kind=burst send_mono=1111354.942184555 recv_mono=1111354.977037080 rtt_ms=34.853 reltime="0:00:12" reltime_s=12.000 outcome=accepted reason="sample"
 Oct 11 14:55:44.509176 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=428 second=11->12 lo_mono=1111354.279508464 hi_mono=1111354.977037080 mid_mono=1111354.628272772 half_width_ms=348.764 residual_ms=-276.505 classification=outlier rule=wide-bracket
 Oct 11 14:55:44.621233 YeneY yeney[43848]: core: STMt jiffies=1111355089 elapsed_ms=11814
@@ -3182,7 +3182,7 @@ Oct 11 14:55:54.456244 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:55:54.629774 YeneY yeney[43848]: core: STMt jiffies=1111365097 elapsed_ms=21822
 Oct 11 14:55:54.802454 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=455 kind=search send_mono=1111365.263439384 recv_mono=1111365.270310525 rtt_ms=6.871 reltime="0:00:22" reltime_s=22.000 outcome=accepted reason="sample"
 Oct 11 14:55:55.000776 YeneY yeney[43848]: core: STMt jiffies=1111365468 elapsed_ms=22193
-Oct 11 14:55:55.498062 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111365.966014209 udn=RINCON_949F3EFABA6601400
+Oct 11 14:55:55.498062 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111365.966014209 udn=RINCON_949F3E00006601400
 Oct 11 14:55:55.498062 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=456 kind=burst send_mono=1111365.938242525 recv_mono=1111365.965893785 rtt_ms=27.651 reltime="0:00:23" reltime_s=23.000 outcome=accepted reason="sample"
 Oct 11 14:55:55.498062 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=456 second=22->23 lo_mono=1111365.263439384 hi_mono=1111365.965893785 mid_mono=1111365.614666585 half_width_ms=351.227 residual_ms=-296.784 classification=outlier rule=wide-bracket
 Oct 11 14:55:55.629622 YeneY yeney[43848]: core: STMt jiffies=1111366097 elapsed_ms=22822
@@ -3221,7 +3221,7 @@ Oct 11 14:56:02.498776 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:56:02.632732 YeneY yeney[43848]: core: STMt jiffies=1111373100 elapsed_ms=29825
 Oct 11 14:56:02.842294 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=475 kind=search send_mono=1111373.305926483 recv_mono=1111373.310145287 rtt_ms=4.219 reltime="0:00:30" reltime_s=30.000 outcome=accepted reason="sample"
 Oct 11 14:56:03.000256 YeneY yeney[43848]: core: STMt jiffies=1111373468 elapsed_ms=30193
-Oct 11 14:56:03.497649 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111373.965601331 udn=RINCON_949F3EFABA6601400
+Oct 11 14:56:03.497649 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111373.965601331 udn=RINCON_949F3E00006601400
 Oct 11 14:56:03.497649 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=476 kind=burst send_mono=1111373.960093489 recv_mono=1111373.965493864 rtt_ms=5.400 reltime="0:00:31" reltime_s=31.000 outcome=accepted reason="sample"
 Oct 11 14:56:03.497649 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=476 second=30->31 lo_mono=1111373.305926483 hi_mono=1111373.965493864 mid_mono=1111373.635710173 half_width_ms=329.784 residual_ms=-330.225 classification=outlier rule=wide-bracket
 Oct 11 14:56:03.632784 YeneY yeney[43848]: core: STMt jiffies=1111374100 elapsed_ms=30825
@@ -3260,7 +3260,7 @@ Oct 11 14:56:10.471303 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:56:10.635713 YeneY yeney[43848]: core: STMt jiffies=1111381103 elapsed_ms=38200
 Oct 11 14:56:10.813838 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=495 kind=search send_mono=1111381.277059459 recv_mono=1111381.281543473 rtt_ms=4.484 reltime="0:00:38" reltime_s=38.000 outcome=accepted reason="sample"
 Oct 11 14:56:11.000530 YeneY yeney[43848]: core: STMt jiffies=1111381468 elapsed_ms=38565
-Oct 11 14:56:11.461915 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111381.929871366 udn=RINCON_949F3EFABA6601400
+Oct 11 14:56:11.461915 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111381.929871366 udn=RINCON_949F3E00006601400
 Oct 11 14:56:11.461915 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=496 kind=burst send_mono=1111381.925152137 recv_mono=1111381.929772510 rtt_ms=4.620 reltime="0:00:39" reltime_s=39.000 outcome=accepted reason="sample"
 Oct 11 14:56:11.461915 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=496 second=38->39 lo_mono=1111381.277059459 hi_mono=1111381.929772510 mid_mono=1111381.603415984 half_width_ms=326.357 residual_ms=-303.826 classification=outlier rule=wide-bracket
 Oct 11 14:56:11.635802 YeneY yeney[43848]: core: STMt jiffies=1111382103 elapsed_ms=39201
@@ -3309,7 +3309,7 @@ Oct 11 14:56:20.460665 YeneY yeney[43848]: yeney: timing-raw room="Study" stream
 Oct 11 14:56:20.460665 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=520 second=47->48 lo_mono=1111390.258781532 hi_mono=1111390.928472295 mid_mono=1111390.593626913 half_width_ms=334.845 residual_ms=-317.194 classification=outlier rule=wide-bracket
 Oct 11 14:56:20.638784 YeneY yeney[43848]: core: STMt jiffies=1111391106 elapsed_ms=48203
 Oct 11 14:56:20.811223 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=521 kind=search send_mono=1111391.270462895 recv_mono=1111391.278983846 rtt_ms=8.521 reltime="0:00:48" reltime_s=48.000 outcome=accepted reason="sample"
-Oct 11 14:56:21.459192 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111391.927150798 udn=RINCON_949F3EFABA6601400
+Oct 11 14:56:21.459192 YeneY yeney[43848]: yeney: timing-recovery reason=no-usable-edges mono=1111391.927150798 udn=RINCON_949F3E00006601400
 Oct 11 14:56:21.459192 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=522 kind=burst send_mono=1111391.922435746 recv_mono=1111391.927052193 rtt_ms=4.616 reltime="0:00:49" reltime_s=49.000 outcome=accepted reason="sample"
 Oct 11 14:56:21.459192 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=522 second=48->49 lo_mono=1111391.270462895 hi_mono=1111391.927052193 mid_mono=1111391.598757544 half_width_ms=328.295 residual_ms=-312.063 classification=outlier rule=wide-bracket
 Oct 11 14:56:21.639586 YeneY yeney[43848]: core: STMt jiffies=1111392107 elapsed_ms=49204
@@ -3342,7 +3342,7 @@ Oct 11 14:56:26.690303 YeneY yeney[43848]: yeney: timing-edge room="Study" strea
 Oct 11 14:56:27.000807 YeneY yeney[43848]: core: STMt jiffies=1111397468 elapsed_ms=54565
 Oct 11 14:56:27.405525 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=538 kind=search send_mono=1111397.865880370 recv_mono=1111397.873365571 rtt_ms=7.485 reltime="0:00:54" reltime_s=54.000 outcome=accepted reason="sample"
 Oct 11 14:56:27.421282 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=539 kind=burst send_mono=1111397.884951727 recv_mono=1111397.889138971 rtt_ms=4.187 reltime="0:00:54" reltime_s=54.000 outcome=accepted reason="sample"
-Oct 11 14:56:27.441229 YeneY yeney[43848]: yeney: timing-lock state=locked mono=1111397.909198098 udn=RINCON_949F3EFABA6601400
+Oct 11 14:56:27.441229 YeneY yeney[43848]: yeney: timing-lock state=locked mono=1111397.909198098 udn=RINCON_949F3E00006601400
 Oct 11 14:56:27.441229 YeneY yeney[43848]: yeney: timing-raw room="Study" stream=3 epoch=34 seq=540 kind=burst send_mono=1111397.904731675 recv_mono=1111397.909047091 rtt_ms=4.315 reltime="0:00:55" reltime_s=55.000 outcome=accepted reason="sample"
 Oct 11 14:56:27.441229 YeneY yeney[43848]: yeney: timing-edge room="Study" stream=3 epoch=34 seq=540 second=54->55 lo_mono=1111397.884951727 hi_mono=1111397.909047091 mid_mono=1111397.896999409 half_width_ms=12.048 residual_ms=7.657 classification=inlier rule=median-mad-width-floor
 Oct 11 14:56:27.643801 YeneY yeney[43848]: core: STMt jiffies=1111398111 elapsed_ms=55207
