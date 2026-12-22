@@ -6048,6 +6048,36 @@
       }
     },
     {
+      "name": "ordered-shutdown",
+      "target": "main",
+      "command": "python3 tests/ordered_shutdown_test.py",
+      "environment": {
+        "YENEY_DEBUG": "",
+        "YENEY_LMS_VOLUME": "off",
+        "YENEY_VOLUME_MAX": "100",
+        "YENEY_LMS_ICON": "",
+        "YENEY_STREAM_PACING": "wall",
+        "YENEY_PLAYBACK_MODE": "stream",
+        "YENEY_START_LEAD_MS": "0",
+        "YENEY_TIMING_PROBE": "0",
+        "YENEY_TIMING_RAW": "0",
+        "YENEY_TIMING_PRIOR": "1",
+        "YENEY_TIMING_PUBLISH": "0",
+        "YENEY_TIMING_LOCKED_EVERY_S": "5",
+        "YENEY_AUDIBLE_OFFSET_MS": "0",
+        "YENEY_TIMING_STALE_S": "60"
+      },
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "Signal both live clients on the loopback fixture.",
+      "seconds": 1,
+      "modes": ["full"],
+      "label": "ordered-shutdown",
+      "time_judging": false
+    },
+    {
       "name": "t0133",
       "target": "main",
       "command": "python3 tests/player_engine_test.py",
@@ -9004,6 +9034,7 @@
       "t0130",
       "t0131",
       "t0132",
+      "ordered-shutdown",
       "t0133",
       "t0134",
       "t0135",
