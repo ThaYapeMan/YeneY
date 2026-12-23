@@ -175,17 +175,18 @@ build/libqueueitems.a: $(QUEUE_ITEM_OBJS)
 	rm -f $@.tmp
 	ar rcs $@.tmp $^
 	mv $@.tmp $@
-build/queue-row-order-test: tests/queue_row_order_test.cpp build/libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra $< build/libqueueitems.a -lFLAC -lcrypto -pthread -o $@)
+# The item archive serves fixed FLAC ranges through the core decoder.
+build/queue-row-order-test: tests/queue_row_order_test.cpp build/libqueueitems.a $(CORE_LIB)
+	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra $< build/libqueueitems.a $(CORE_LIB) -lFLAC -lcrypto -pthread -o $@)
 
-build/queue-item-store-test: tests/queue_item_store_test.cpp build/libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $< build/libqueueitems.a -lFLAC -lcrypto -pthread)
+build/queue-item-store-test: tests/queue_item_store_test.cpp build/libqueueitems.a $(CORE_LIB)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $< build/libqueueitems.a $(CORE_LIB) -lFLAC -lcrypto -pthread)
 
 build/core_queue_sink.o: src/core_queue_sink.cpp
 	g++ -std=c++17 -g -O2 -Wall -Wextra $(BRIDGE_INCLUDES) $(DEPFLAGS) -c -o $@ $<
 build/queue-declaration-test: tests/queue_declaration_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB) src/upnp/queue_metadata.cpp build/upnp/xml.o
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -Itests -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
-build/core-queue-sink-test: tests/core_queue_sink_test.cpp build/core_queue_sink.o build/libqueueitems.a
+build/core-queue-sink-test: tests/core_queue_sink_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 yeney-queue-dryrun: src/queue_dryrun.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB)
@@ -264,7 +265,7 @@ build/lms-icon-connection-test: tests/lms_icon_connection.cpp $(CORE_LIB)
 build/volume-test: tests/volume_test.cpp src/volume_control.cpp
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -o $@ tests/volume_test.cpp src/volume_control.cpp)
 
-build/podcast-sink-test: tests/podcast_sink_test.cpp build/core_queue_sink.o build/libqueueitems.a
+build/podcast-sink-test: tests/podcast_sink_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 build/podcast-metadata-fixture: tests/podcast_metadata_fixture.cpp build/libqueuecontroller.a build/upnp/xml.o
@@ -278,8 +279,8 @@ build/consumption-diagnostic-test: tests/consumption_diagnostic_test.cpp
 
 .PHONY: navigation-soak navigation-targeted
 
-build/seek-worker-test: tests/seek_worker_test.cpp build/core_queue_sink.o build/libqueueitems.a
-	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -fno-access-control -Itests -o $@ tests/seek_worker_test.cpp build/core_queue_sink.o build/libqueueitems.a -lFLAC -lcrypto -pthread)
+build/seek-worker-test: tests/seek_worker_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -fno-access-control -Itests -o $@ tests/seek_worker_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB) -lFLAC -lcrypto -pthread)
 
 .PHONY: full-queue-pressure full-queue-pressure-soak
 
