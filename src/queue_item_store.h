@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 #include "third_party/yeney-core/core/sink.h"
+#include "second_source.h"
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -23,6 +24,8 @@ struct Descriptor {
     PromiseKind kind = PromiseKind::Exact;
     uint32_t gain = 0;
     bool mixed = false;
+    std::shared_ptr<SecondSource> second{};
+    const char *secondReason = "not-native-flac";
 };
 struct PublicationSuperseded : std::runtime_error {
     PublicationSuperseded() : std::runtime_error("pending item superseded by publication") {}

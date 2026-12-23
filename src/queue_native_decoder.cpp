@@ -211,6 +211,8 @@ class NativeDecoder final : public yeney::Decoder {
         return config;
     }
     const char codec;
+    std::function<void(yeney::Bytes)> streamInfo;
+    yeney::Bytes prefix;
     std::atomic<unsigned> pcmBits{0};
     std::function<void()> depth16;
     mutable bool reportedDepth = false;
@@ -374,6 +376,16 @@ class NativeDecoder final : public yeney::Decoder {
                 }
             });
             auto feed = [&](const char *data, size_t bytes) {
+                // Capture the original FLAC header before offering these bytes to the worker.
+                if (streamInfo && fileFromStart->load()) {
+                    prefix.insert(prefix.end(), data, data + std::min(bytes, 42 - prefix.size()));
+                    if (prefix.size() == 42) {
+                        if (!std::memcmp(prefix.data(), "fLaC", 4) && !(prefix[4] & 127) &&
+                            !prefix[5] && !prefix[6] && prefix[7] == 34)
+                            streamInfo(std::move(prefix));
+                        streamInfo = {};
+                    }
+                }
                 size_t consumed = 0;
                 while (!stop && consumed < bytes) {
                     const auto progress = inputProgress.load();
@@ -476,8 +488,8 @@ class NativeDecoder final : public yeney::Decoder {
 public:
     NativeDecoder(const yeney::DecoderConfig &config, const std::string &host,
                   const std::string &track, unsigned offsetMs,
-                  std::function<void(const std::string &)> logger, unsigned port, std::function<void()> depthProof)
-        : codec(config.codec), depth16(std::move(depthProof)), notifyPlayer(config.notifyProgress), log(std::move(logger)) {
+                  std::function<void(const std::string &)> logger, unsigned port, std::function<void()> depthProof, std::function<void(yeney::Bytes)> info)
+        : codec(config.codec), streamInfo(config.codec == 'f' ? std::move(info) : nullptr), depth16(std::move(depthProof)), notifyPlayer(config.notifyProgress), log(std::move(logger)) {
         auto workerConfig =
             withOrigin(config, pcmOriginKnown, movie, pcmFrames, fileFromStart, config.codec == 'l' && !offsetMs);
         workerConfig.notifyProgress = [this] {
@@ -555,9 +567,9 @@ public:
 }
 std::unique_ptr<yeney::Decoder> nativeQueueDecoder(const yeney::DecoderConfig &config,
         const std::string &host, const std::string &track, unsigned offsetMs,
-        std::function<void(const std::string &)> log, unsigned port, std::function<void()> depth16) {
+        std::function<void(const std::string &)> log, unsigned port, std::function<void()> depth16, std::function<void(yeney::Bytes)> info) {
     if (track.empty() || track.find_first_not_of("0123456789") != std::string::npos || !port || port > 65535)
         throw std::invalid_argument("invalid native source endpoint");
-    return std::make_unique<NativeDecoder>(config, host, track, offsetMs, std::move(log), port, std::move(depth16));
+    return std::make_unique<NativeDecoder>(config, host, track, offsetMs, std::move(log), port, std::move(depth16), std::move(info));
 }
 }

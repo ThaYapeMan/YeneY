@@ -50,5 +50,19 @@ def test_buttons():
         speaker.close()
 
 
+def test_library_hours():
+    from datetime import datetime
+    from real_room import library_closed
+    # Wednesday and Saturday in the room's local time.
+    for day, end in ((23, 9), (26, 10)):
+        for hour in range(24):
+            clock = datetime(2026, 12, day, hour)
+            assert library_closed({}, clock) == (1 <= hour < end)
+            assert not library_closed({'library_closed': None}, clock)
+            custom = dict(start=2, weekday_end=5, weekend_end=5)
+            assert library_closed({'library_closed': custom}, clock) == (2 <= hour < 5)
+
+
 if __name__ == '__main__':
+    test_library_hours()
     test_buttons()

@@ -675,7 +675,53 @@ class FiniteDeviceAudio:
         self.row = RowReader(self.response, previous[0] if offset and previous else None, first, resync)
         if not offset and previous:
             assert self.row.header == previous[0]
+    def fixed_move(self, sample):
+        # HIRES-01 Study and Port reopened the beginning, then asked on
+        # a 4 KiB boundary shortly before the target (38 ms in Study 100).
+        uri = self.current['uri']
+        info = self.row.header
+        assert info.flac and not info.packed_length
+        self.response.close()
+        self.connection.close()
+        client, response = request(uri)
+        try:
+            response.read(85432)
+            self.requests.append(('GET', uri, 0, 'probe-closed'))
+        finally:
+            response.close()
+            client.close()
+        position, _ = info.frame_range(max(0, sample - info.rate * 38 // 1000))
+        offset = position // 4096 * 4096
+
+        # The late traces bracket the outstanding request with two probes.
+        def bracket():
+            probes = []
+            for adjacent in (offset - 16384, offset + 16384):
+                if 0 < adjacent < info.wire_length:
+                    client, response = request(uri, byte_range=f'bytes={adjacent}-')
+                    self.requests.append(('GET', uri, adjacent, response.status))
+                    probes.append((adjacent, client, response))
+            for adjacent, client, response in probes:
+                try:
+                    self.probe_data[adjacent] = response.read(1024)
+                finally:
+                    response.close()
+                    client.close()
+
+        self.probe_data = {}
+        retry = threading.Timer(.25, bracket)
+        retry.start()
+        try:
+            self.open_current(offset, resync=bool(offset))
+            self.frame = self.row.start
+        finally:
+            retry.cancel()
+            retry.join()
+        return True
+
     def capture_restart(self, action, sample):
+        if action == 'seek' and getattr(self.server, 'hires_moves', False):
+            return self.fixed_move(sample)
         profile = getattr(self.server, 'flac_restart_capture', None)
         if not profile or not self.row.header.flac:
             return False

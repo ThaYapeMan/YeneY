@@ -195,6 +195,9 @@ class CLI(socketserver.ThreadingTCPServer):
                         self.wfile.write((mac+' '+answer+'\n').encode());self.wfile.flush();continue
                     if not cmd.startswith('status ') and not cmd.endswith('?'):
                         reasons={'stop':('speaker-stop','speaker-source-change','room-fault','group-member','track-fault-limit'),'pause 1':('speaker-pause',),'pause 0':('speaker-resume',)}
+                        if owner.native_flac:
+                            # Next can select the lazy successor while the first download is held.
+                            reasons['playlist index 1'] = ('speaker-nav', 'lazy-pcm-get')
                         assert cmd in reasons,('unapproved LMS mutation',cmd)
                         text=(owner.base/'bridge.log').read_text()
                         assert any('LMS mutation reason='+r+' command='+cmd in text for r in reasons[cmd]),('mutation without speaker reason',cmd)
@@ -213,12 +216,19 @@ class CLI(socketserver.ThreadingTCPServer):
                             current=owner.index if owner.index is not None else max(0,owner.model.playing-1)
                             entries=entries[current:current+1]
                         for at,i in entries:
-                            fields += [f'playlist index:{at}', f'id:{-100-i}' if owner.remote_sources else f'id:track {i}:encoded',f'title:{owner.titles[i]}',
-                                       f'duration:{owner.remote_duration if owner.remote_sources else 24}','artist:Artist <one>',f'album:{owner.albums[i] if i<len(owner.albums) else "Album & fixture"}',f'url:http://fixture.invalid/{i}' if owner.remote_sources else f'url:file:///fixture/{i}']
+                            # Native downloads need a numeric LMS id and a file extension.
+                            native = getattr(owner, "native_flac", False)
+                            fields += [f'playlist index:{at}', f'id:{-100-i}' if owner.remote_sources else f'id:{i+1}' if native else f'id:track {i}:encoded',f'title:{owner.titles[i]}',
+                                       f'duration:{owner.remote_duration if owner.remote_sources else 24}','artist:Artist <one>',f'album:{owner.albums[i] if i<len(owner.albums) else "Album & fixture"}',f'url:http://fixture.invalid/{i}' if owner.remote_sources else f'url:file:///fixture/{i}.flac' if native else f'url:file:///fixture/{i}']
                         reply=' '.join(quote(f,safe='') for f in fields)
                     else: reply=''
                     self.wfile.write((quote(line,safe=': ')+(' '+reply if reply else '')+'\n').encode())
                     self.wfile.flush()
+                    if owner.native_flac and cmd == 'playlist index 1':
+                        owner.index = owner.cli_index = 1
+                        owner.lms.strm('q')
+                        owner.model.advance()
+                        continue
                     if cmd.startswith('playlist index '):
                         owner.cli_index=int(cmd.split()[-1])
                         owner.model.streaming=int(cmd.split()[-1])+1
@@ -255,7 +265,8 @@ class CLI(socketserver.ThreadingTCPServer):
     def close(self): self.shutdown();self.server_close();self.worker.join()
 
 class Binary:
-    def __init__(self, codec='f', rates=(44100,)*4, fade=False, binary=None, slow=False, initial_stop=False, fail_add=False, albums=None, expected_albums=None, stopped_play=False, seconds=24, resume_restart=False, resume_changed=False, partial_source=False, grouped=False, member=False, mode="queue", consume_stream=False, remote_sources=False, remote_duration=0, titles=None, queue_title_prefix=None, initial_foreign=None, crossfade_fault=None, crossfade_race=False, player_options=(), queue_disk_mib=64, partial_bytes=14000, legacy_queue_urls=False, room="Study", backup=None, backup_config=None, configure_speaker=None):
+    def __init__(self, codec='f', rates=(44100,)*4, fade=False, binary=None, slow=False, initial_stop=False, fail_add=False, albums=None, expected_albums=None, stopped_play=False, seconds=24, resume_restart=False, resume_changed=False, partial_source=False, grouped=False, member=False, mode="queue", consume_stream=False, remote_sources=False, remote_duration=0, titles=None, queue_title_prefix=None, initial_foreign=None, crossfade_fault=None, crossfade_race=False, player_options=(), queue_disk_mib=64, partial_bytes=14000, legacy_queue_urls=False, room="Study", backup=None, backup_config=None, configure_speaker=None, native_flac=False):
+        self.native_flac = native_flac
         self.titles=titles or [f'Title & {i}' for i in range(len(rates))]
         self.remote_sources=remote_sources
         self.remote_duration=remote_duration
@@ -307,7 +318,7 @@ class Binary:
             raise AssertionError((self.base/'bridge.log').read_text())
         def sources():
             for i,rate in enumerate(rates):
-                path=self.base/f'{i}.wav';path.write_bytes(wav(rate,seconds))
+                path=self.base/f'{i}.wav';path.write_bytes(wav(rate,seconds,noise=native_flac))
                 target=path.with_suffix('.m4a' if codec=='l' else '.flac')
                 if codec=='l':
                     body=alac()
@@ -315,6 +326,7 @@ class Binary:
                     subprocess.run(['flac','-s','-f','-o',str(target),str(path)],check=True)
                     body=target.read_bytes()
                 self.bodies[i]=body
+                if native_flac: native_flac.bodies = self.bodies
                 source=HTTP(body,first=partial_bytes if partial_source and i==0 else 16 if slow and i==0 else None,delay=8 if (slow or partial_source) and i==0 else 0);self.sources.append(source)
                 yield source,dict(fmt=codec,rate=rate if rate in (44100,48000) else 44100,transition=int(fade),period=10 if fade else 0)
         self.lms.connection.settimeout(30)

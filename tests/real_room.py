@@ -67,8 +67,16 @@ def check_repeat_release(actions, original, restored):
     check(restored == original, 'repeat restore mode')
 
 
+def library_closed(config, clock):
+    # A null interval explicitly keeps the disk available around the clock.
+    hours = config.get('library_closed', {'start': 1, 'weekday_end': 9, 'weekend_end': 10})
+    return hours is not None and hours['start'] <= clock.hour < hours[
+        'weekend_end' if clock.weekday() >= 5 else 'weekday_end']
+
+
 class Room:
     def __init__(self, config, name):
+        self.config = config
         self.address = tuple(config['gateway'])
         self.name = name
         self.options = config['rooms'][name]
@@ -194,6 +202,8 @@ class Room:
                 break
         else:
             raise ValueError('No suitable album')
+        # Select a long native file so a two-second drag outruns production.
+        self.hires = None
         self.formats = {}
         offset = 0
         while True:
@@ -204,6 +214,13 @@ class Room:
                 rate = int(track.get('samplerate', 0))
                 if not rate or float(track.get('duration', 0)) < 30:
                     continue
+                if kind == 'flc' and rate in (88200, 96000, 176400, 192000):
+                    # Prefer the suite's chosen long track when one is configured.
+                    preferred = self.config.get('hires_id')
+                    if (self.hires is None or track['id'] == preferred or
+                            (self.hires['id'] != preferred and
+                             float(track['duration']) > float(self.hires['duration']))):
+                        self.hires = track
                 if kind == 'flc':
                     kind += str(rate)
 
@@ -251,7 +268,7 @@ class Room:
 
     def load(self, tracks=None):
         clock = now()
-        if 1 <= clock.hour < (10 if clock.weekday() >= 5 else 9):
+        if library_closed(self.config, clock):
             raise Limit('Library unavailable')
         start = time.time()
         self.lms('playlistcontrol cmd:load track_id:'+','.join(t['id'] for t in tracks or self.album))
@@ -381,6 +398,38 @@ class Room:
             check(abs(delta) <= 1500, 'clock difference')
             if not app:
                 check(any(abs(v-target*1000) < 500 for v in exact), 'plugin target')
+
+    def hires_move(self, finish=False):
+        track = self.hires
+        check(track is not None, 'no high-rate FLAC')
+        duration = float(track['duration'])
+        target = int(duration) - (6 if finish else 20)
+        self.fresh([track, self.album[0]])
+        time.sleep(2)
+        start = time.time()
+        self.app.drag(target)
+        self.wait(lambda m, i, s, r, a, b: (m, i, s, r) == ('play', 0, 'PLAYING', 1)
+                  and b >= target+1 and abs(a-b) <= 2, 5)
+        self.notes.append(f"id {track['id']} length {duration:g}s target {target}s +1 in {ms(start)}ms")
+        if finish:
+            self.playing_after_move(start)
+        else:
+            # Close the range so the reader writes its final counters.
+            self.release()
+        # A completed stored seek cannot prove a second download.
+        log = self.logs(start)
+        check(any('queue second occurrence=' in line and re.search(r' blocks=[1-9]', line)
+                  for _, line in log), 'no blocks served by a second reader')
+
+    def playing_after_move(self, start):
+        while ms(start) < 11000:
+            m, i, s, r, *_ = self.sample()
+            check(s != 'STOPPED' and m != 'stop', 'track dropped')
+            if (m, i, s, r) == ('play', 1, 'PLAYING', 2):
+                self.notes.append(f'natural change at {ms(start)}ms')
+                return
+            time.sleep(.2)
+        raise AssertionError('missing natural successor')
 
     def ending(self, repeat=None):
         self.fresh(repeat=repeat or 0)
@@ -655,6 +704,8 @@ class Room:
         yield '20 fractional', self.seek, False, True
         yield '21 restart', self.restart
         yield '22 prepared', self.prepared
+        yield '23 high-rate drag', self.hires_move
+        yield '24 high-rate end', self.hires_move, True
         yield '18 clear', self.clear
 
     def case(self, name, fn, *args):

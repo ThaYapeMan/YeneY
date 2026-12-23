@@ -26,7 +26,8 @@ struct Route::State {
         std::shared_ptr<PackedSlot> packed;
         std::optional<PackedIdentity> promise;
         std::optional<size_t> distance;
-        bool rejected = false;
+        bool rejected = false, plain = false;
+        std::atomic<bool> retired{false};
     };
     struct Entry {
         uint64_t epoch, revision;
@@ -100,8 +101,10 @@ void Route::revoke(uint64_t epoch) {
     std::lock_guard<std::mutex> lock(state->mutex);
     state->revoked.insert(epoch);
     for (auto i = state->entries.begin(); i != state->entries.end();) {
-        if (i->second.epoch == epoch)
+        if (i->second.epoch == epoch) {
+            i->second.wire->retired = true;
             i = state->entries.erase(i);
+        }
         else
             ++i;
     }
@@ -125,7 +128,11 @@ void Route::retire(const std::string &uri) {
     const auto last = uri.rfind('.');
     if (first == std::string::npos || last == std::string::npos || last <= first + prefix.size()) return;
     std::lock_guard<std::mutex> lock(state->mutex);
-    state->entries.erase(uri.substr(first + prefix.size(), last - first - prefix.size()));
+    auto entry = state->entries.find(uri.substr(first + prefix.size(), last - first - prefix.size()));
+    if (entry != state->entries.end()) {
+        entry->second.wire->retired = true;
+        state->entries.erase(entry);
+    }
 }
 void Route::setPackedDistance(const std::string &uri, const std::shared_ptr<Item> &item,
                               std::optional<size_t> distance) {
@@ -242,6 +249,7 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
         return true;
     }
     std::shared_ptr<const PackedFlac> packed;
+    const std::atomic<bool> *retired = nullptr;
     const bool head = r.method() == upnp::StreamRequest::Method::Head;
     if (wire && (head || r.method() == upnp::StreamRequest::Method::Get) &&
         !r.aborted() && !r.peerClosed() && item->contentLength()) {
@@ -268,10 +276,17 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
             wire->gain = description.gain;
             wire->uncertain = description.mixed;
             wire->decided = true;
+            // Bind eligibility to the same decision that fixes the wire form.
+            const char *second = packed ? "packed" : format != Format::Flac ? "wav" :
+                description.kind != PromiseKind::Exact ? "uncertain" : description.secondReason;
+            wire->plain = !packed && format == Format::Flac && description.second;
+            std::printf("yeney: queue second eligibility occurrence=%s reason=%s\n",
+                        description.occurrence.c_str(), second);
             std::printf("yeney: queue row form occurrence=%s pack=%s reason=%s produced_ms=%lld packed_ms=%lld request=%s\n",
                 description.occurrence.c_str(), wire->packed ? "packed" : "fixed", reason,
                 static_cast<long long>(ready.producedMs), static_cast<long long>(ready.packedMs), head ? "HEAD" : "GET");
         }
+        if (wire->plain) retired = &wire->retired;
         if (wire->retained && !wire->promise &&
             (wire->uncertain || item->descriptor().mixed || wire->gain != item->descriptor().gain)) {
             std::printf("yeney: queue return refused reason=fixed-render-changed\n");
@@ -320,6 +335,6 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
         }
     }
     return serveRow(r, item, format, std::chrono::seconds(15), std::move(resolve), audioPinned,
-                    state->pacing, bits, std::move(packed));
+                    state->pacing, bits, std::move(packed), retired, began);
 }
 } // namespace queue_audio

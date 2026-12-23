@@ -57,6 +57,7 @@
       "native-pcm-fixture"
     ],
     "test-run": [
+      "second-reader-test",
       "queue-native-decoder-test",
       "timing-probe-field-test",
       "timing-probe-settings-test",
@@ -6048,6 +6049,32 @@
       }
     },
     {
+      "name": "second-reader",
+      "label": "second-reader",
+      "target": "main",
+      "command": "python3 tests/second_reader_test.py",
+      "environment": {"YENEY_LMS_VOLUME": "off"},
+      "prerequisites": {"full": "test-run"},
+      "phase": "parallel",
+      "reason": "Compare six source formats with production over HTTP.",
+      "seconds": 9,
+      "modes": ["full"],
+      "time_judging": false
+    },
+    {
+      "name": "hires-move",
+      "label": "hires-move",
+      "target": "main",
+      "command": "python3 tests/hires_move_test.py",
+      "environment": {"YENEY_LMS_VOLUME": "off"},
+      "prerequisites": {"full": "test-run"},
+      "phase": "quiet",
+      "reason": "App seeks beside a stalled native download, including fallback and overlapping ranges.",
+      "seconds": 36,
+      "modes": ["full"],
+      "time_judging": true
+    },
+    {
       "name": "ordered-shutdown",
       "target": "main",
       "command": "python3 tests/ordered_shutdown_test.py",
@@ -9034,6 +9061,8 @@
       "t0130",
       "t0131",
       "t0132",
+      "second-reader",
+      "hires-move",
       "ordered-shutdown",
       "t0133",
       "t0134",

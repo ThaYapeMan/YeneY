@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #pragma once
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <memory>
@@ -40,7 +41,9 @@ struct Pacing {
 bool serveRow(upnp::StreamRequest &, const std::shared_ptr<Item> &, Format,
               std::chrono::milliseconds wait,
               std::function<std::shared_ptr<Item>(upnp::StreamRequest &)> resolve, bool audioPinned,
-              const Pacing &pacing, unsigned bits = 24, std::shared_ptr<const PackedFlac> packed = {});
+              const Pacing &pacing, unsigned bits = 24, std::shared_ptr<const PackedFlac> packed = {},
+              const std::atomic<bool> *retired = nullptr,
+              std::chrono::steady_clock::time_point began = std::chrono::steady_clock::now());
 
 // WAV entry point for callers that explicitly serve WAV.
 bool serveWav(upnp::StreamRequest &, const std::shared_ptr<Item> &,

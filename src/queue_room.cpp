@@ -282,6 +282,13 @@ std::unique_ptr<yeney::Decoder> QueueRoom::decoder(const yeney::DecoderConfig &c
             }, 9000, [this, occurrence] {
                 if (impl->route.flacEnabled())
                     impl->queue.nativeDepth16(occurrence);
+            }, [this, occurrence, host, track = source.id, joined = bool(config.conversion)](yeney::Bytes header) {
+                auto input = std::make_shared<queue_audio::SecondSource>();
+                input->host = host;
+                input->track = track;
+                input->joined = joined;
+                input->header = std::move(header);
+                impl->queue.nativeFlac(occurrence, std::move(input));
             });
     }
     impl->nativeInputOccurrence = 0;

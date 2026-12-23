@@ -167,9 +167,9 @@ build/oct11-acquisition-test: tests/oct11_acquisition_test.cpp
 build/oct12-boundary-test: tests/oct12_boundary_test.cpp src/core_sonos.cpp build/core_shm.o $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -Ithird_party/yeney-core -pthread -o $@ tests/oct12_boundary_test.cpp src/core_sonos.cpp build/core_shm.o $(CORE_LIB) -lFLAC)
 
-build/queue_route.o build/queue_item_store.o build/wav_writer.o build/flac_writer.o build/packed_flac.o: build/%.o: src/%.cpp
+build/queue_route.o build/queue_item_store.o build/second_reader.o build/wav_writer.o build/flac_writer.o build/packed_flac.o: build/%.o: src/%.cpp
 	g++ -std=c++17 -g -O2 -Wall -Wextra $(BRIDGE_INCLUDES) $(DEPFLAGS) -c -o $@ $<
-QUEUE_ITEM_OBJS = build/queue_item_store.o build/wav_writer.o build/flac_writer.o build/packed_flac.o build/queue_route.o
+QUEUE_ITEM_OBJS = build/queue_item_store.o build/second_reader.o build/wav_writer.o build/flac_writer.o build/packed_flac.o build/queue_route.o
 # Recreate the archive so incremental builds use the same member order as clean builds.
 build/libqueueitems.a: $(QUEUE_ITEM_OBJS)
 	rm -f $@.tmp
@@ -194,10 +194,14 @@ yeney-queue-dryrun: src/queue_dryrun.cpp build/core_queue_sink.o build/libqueuei
 build/queue-flac-writer-test: tests/queue_flac_writer_test.cpp build/flac_writer.o build/packed_flac.o
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o,$^) -lFLAC -lcrypto)
 
-build/queue-flac-http-test: tests/queue_flac_http_test.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o
+# Compare HTTP ranges with a complete core decode.
+build/second-reader-test: tests/second_reader_test.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
-build/queue-route-test: tests/queue_route_test.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o
+build/queue-flac-http-test: tests/queue_flac_http_test.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o $(CORE_LIB)
+	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
+
+build/queue-route-test: tests/queue_route_test.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
 build/queue-metadata-test: tests/queue_metadata_test.cpp src/upnp/queue_metadata.cpp src/upnp/xml.cpp
@@ -372,7 +376,7 @@ TEST_PROGRAMS = queue-native-decoder-test encoder-test resume-state-test streame
     timing-probe-http-test timing-probe-field-test timing-probe-settings-test timing-contract-test \
     timing-tap-test lms-position-test cold-position-test field-cold-test \
     oct11-acquisition-test oct12-boundary-test queue-row-order-test queue-item-store-test \
-    queue-declaration-test core-queue-sink-test queue-flac-writer-test queue-flac-http-test \
+    queue-declaration-test core-queue-sink-test queue-flac-writer-test queue-flac-http-test second-reader-test \
     queue-route-test queue-metadata-test queue-actions-test queue-ownership-test \
     playback-mode-test queue-position-test stream-metrics-test stream-pacing-test \
     encoded-backpressure-test stream-pacing-encoder-test stream-metrics-lifetime-test xml-sanitize-test \
@@ -410,7 +414,7 @@ $(filter build/upnp/%,$(BRIDGE_OBJS)): | build/upnp
 $(DEP_TARGETS): Makefile build/.build-flags | build/bridge_version.h
 $(filter-out $(patsubst %.d,%,$(wildcard $(DEPS))) $(if $(wildcard build/yeney-queue-dryrun.d),yeney-queue-dryrun),$(DEP_TARGETS)): FORCE
 
-build/yeney-smoke-server: tests/queue_smoke_server.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o
+build/yeney-smoke-server: tests/queue_smoke_server.cpp build/libqueueitems.a build/upnp/http_server.o build/upnp/gena.o build/upnp/xml.o build/upnp/discovery.o build/upnp/http.o $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -Wl$(comma)--wrap=bind -lFLAC -lcrypto -pthread)
 
 comma := ,

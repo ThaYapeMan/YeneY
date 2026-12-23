@@ -271,6 +271,13 @@ void CoreQueueSink::sourceIdentity(uint64_t id, uint64_t token, const std::strin
         record.gain = gain;
     });
 }
+// Enqueue the immutable source before the first decoder boundary.
+void CoreQueueSink::nativeFlac(uint64_t occurrence, std::shared_ptr<SecondSource> source) {
+    enqueue([=] {
+        std::lock_guard<std::mutex> lock(mutex);
+        records[occurrence].second = source;
+    });
+}
 void CoreQueueSink::nativeDepth16(uint64_t occurrence) {
     enqueue([=] {
         std::lock_guard<std::mutex> lock(mutex);
@@ -345,6 +352,19 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
         Descriptor descriptor{std::to_string(id), f.rate, std::nullopt, 0};
         descriptor.gain = estimated.gain;
         descriptor.mixed = tail.item || estimated.source.transition;
+        // sourceStart refuses a nonzero phase. Even phase zero can depend
+        // on history or successor lookahead in exact join mode.
+        if (auto source = estimated.second) {
+            if (estimated.estimated || !landed || *landed || estimated.originMs)
+                descriptor.secondReason = "origin-or-phase";
+            else if (descriptor.mixed) descriptor.secondReason = "tail-or-transition";
+            else if (source->joined && source->rate() != f.rate) descriptor.secondReason = "joined";
+            else if (!source->samples()) descriptor.secondReason = "unknown-length";
+            else {
+                descriptor.second = source;
+                descriptor.secondReason = "plain";
+            }
+        }
         // A predecessor tail, replay gain or an LMS transition may change the PCM.
         if (!estimated.estimated && estimated.nativeSixteenBits && f.bits == 16 && !tail.item &&
             !estimated.sourceUrl.empty() && !estimated.source.transition &&

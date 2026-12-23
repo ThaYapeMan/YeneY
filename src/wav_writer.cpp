@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "wav_writer.h"
+#include "second_reader.h"
 #include "flac_writer.h"
 #include "consumption_diagnostic.h"
 #include "queue_item_store.h"
@@ -150,6 +151,9 @@ class FlacReader {
     FlacLayout layout;
     uint64_t offset, frameIndex;
     Reader pcm;
+    const Item &item;
+    std::unique_ptr<SecondReader> second;
+    uint64_t sending = UINT64_MAX;
     std::array<char, FlacLayout::headerSize> header;
     std::array<char, FlacLayout::blockSize * 6> input;
     size_t filled = 0;
@@ -170,7 +174,22 @@ class FlacReader {
 public:
     FlacReader(const Item &item, const FlacLayout &layout, uint64_t offset)
         : layout(layout), offset(offset), frameIndex(frameAt(layout, offset)),
-          pcm(item.reader(44 + frameIndex * FlacLayout::blockSize * 6)), header(layout.header()) {}
+          pcm(item.reader(44 + frameIndex * FlacLayout::blockSize * 6)), item(item), header(layout.header()) {}
+
+    // Select once. A covered first frame stays on the normal store path.
+    void select(Clock::time_point began, std::function<bool()> active) {
+        if (item.descriptor().second &&
+            item.producedFrames() < frameIndex * FlacLayout::blockSize + layout.frameSamples(frameIndex))
+            second = std::make_unique<SecondReader>(item.descriptor(), frameIndex, began, std::move(active));
+    }
+    bool independent() const { return bool(second); }
+    void sent() {
+        if (second && sending != UINT64_MAX) second->sent(sending);
+    }
+    void finish(const char *reason) {
+        if (second) second->ending = reason;
+        second.reset();
+    }
 
     size_t read(char *target, size_t limit, std::chrono::milliseconds wait) {
         if (offset < header.size()) {
@@ -182,6 +201,23 @@ public:
 
         if (frame.empty()) {
             const auto need = layout.frameSamples(frameIndex) * 6;
+            if (second) {
+                try {
+                    if (sending == UINT64_MAX && !second->start(layout.totalSamples()))
+                        throw std::runtime_error("late landing");
+                    second->read(input.data(), need / 6);
+                    filled = need;
+                    sending = frameIndex;
+                } catch (const std::exception &) {
+                    // Resume at this exact frame, even after a mid-response failure.
+                    if (!second->alive()) {
+                        finish("cancelled");
+                        throw;
+                    }
+                    finish("store-fallback");
+                    pcm = item.reader(44 + frameIndex * FlacLayout::blockSize * 6);
+                }
+            }
             while (filled < need) {
                 const auto count = pcm.read(input.data() + filled, need - filled, wait);
                 if (!count)
@@ -207,7 +243,8 @@ public:
 bool serveRow(upnp::StreamRequest &request, const std::shared_ptr<Item> &published, Format format,
               std::chrono::milliseconds wait,
               std::function<std::shared_ptr<Item>(upnp::StreamRequest &)> resolve, bool audioPinned,
-              const Pacing &pacing, unsigned bits, std::shared_ptr<const PackedFlac> packed) {
+              const Pacing &pacing, unsigned bits, std::shared_ptr<const PackedFlac> packed, const std::atomic<bool> *retired,
+              Clock::time_point began) {
     auto item = published;
     const auto &description = item->descriptor();
     std::optional<FlacLayout> flac;
@@ -363,11 +400,14 @@ bool serveRow(upnp::StreamRequest &request, const std::shared_ptr<Item> &publish
     diagnostic.paced = pacing.enabled && range.first < tailStart;
     ByteBudget budget(playRate, pacing);
     auto active = [&] {
-        if (request.aborted() || request.peerClosed())
+        if (request.aborted() || request.peerClosed() ||
+            (retired && retired->load() && flacReader && flacReader->independent()))
             return false;
         (void)item->contentLength();
         return true;
     };
+    if (flacReader && retired)
+        flacReader->select(began, active);
     uint64_t left = range.last - range.first + 1;
     auto deadline = std::chrono::steady_clock::now() + wait;
     diagnostic.ending = "speaker-closed";
@@ -401,6 +441,7 @@ bool serveRow(upnp::StreamRequest &request, const std::shared_ptr<Item> &publish
                 diagnostic.ending = errno == EAGAIN || errno == EWOULDBLOCK || errno == ETIMEDOUT ? "timeout" : "speaker-closed";
                 break;
             }
+            if (flacReader) flacReader->sent();
             diagnostic.served += n;
             left -= n;
             deadline = std::chrono::steady_clock::now() + wait;
@@ -414,6 +455,7 @@ bool serveRow(upnp::StreamRequest &request, const std::shared_ptr<Item> &publish
                     static_cast<unsigned long long>(range.last - left + 1), e.what());
         request.disconnect();
     }
+    if (flacReader) flacReader->finish(diagnostic.ending.c_str());
     return true;
 }
 bool serveWav(upnp::StreamRequest &request, const std::shared_ptr<Item> &item, std::chrono::milliseconds wait,
