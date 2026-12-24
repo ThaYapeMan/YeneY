@@ -82,7 +82,11 @@ def run(case="move"):
             if case == "stored":
                 server.release.set()
                 bridge.until(lambda: bridge.packets("STMd"))
-            time.sleep(max(0, 2 - (time.monotonic()-start_play)))
+            # Start the timed drags between 500 ms polling cycles. Starting
+            # on a cycle races the two-second STAT check against the SOAP
+            # read that first observes 19 s after the 500 ms transition.
+            lead = 2.25 if case in ("stored", "move") else 2
+            time.sleep(max(0, lead - (time.monotonic()-start_play)))
 
             if case == "shutdown":
                 # Keep the second download waiting for body bytes through SIGTERM.
