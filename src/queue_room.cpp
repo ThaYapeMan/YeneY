@@ -297,6 +297,14 @@ std::unique_ptr<yeney::Decoder> QueueRoom::decoder(const yeney::DecoderConfig &c
             });
     }
     impl->nativeInputOccurrence = 0;
+    // LMS prepends the original MP3 length frame on local queue seeks.
+    // Tell the decoder this is a suffix even though it sees that header.
+    if (impl->paths.isRelay() && config.codec == 'm' && native && !config.transcoded &&
+        source.startOffsetMs && !remotePlaybackSource(source.id, source.remote, source.url)) {
+        auto restart = config;
+        restart.mp3FromStart = [] { return false; };
+        return yeney::makeDecoder(restart);
+    }
     return yeney::makeDecoder(config);
 }
 void QueueRoom::sourcePeer(const std::string &peer) {
