@@ -6,6 +6,7 @@
 #include <condition_variable>
 #include <deque>
 #include <functional>
+#include <future>
 #include <map>
 #include <mutex>
 #include <thread>
@@ -24,7 +25,8 @@ struct QueueRecord {
     std::string seekReason;
     std::map<uint64_t, const char *> pairingRejections;
     const char *pairingSkipped = nullptr;
-    std::string sourceUrl;
+    std::string sourceUrl, trackId;
+    bool fileOwned = false; // LMS supplies time only after a native restart.
     unsigned originMs = 0, seekPositionMs = 0;
     uint64_t parent = 0, segmentOffset = 0;
     bool estimated = false, productionComplete = false;
@@ -62,6 +64,11 @@ class CoreQueueSink : public yeney::Sink {
     mutable std::mutex mutex;
     std::condition_variable changed;
     std::deque<Job> jobs;
+    // Only the storage worker assigns a file writer to a parked item.
+    std::map<Item *, std::future<void>> writers;
+    std::atomic<bool> retiring{false};
+    std::optional<QueueRecord> storageTarget(size_t);
+    void resumeFile(std::shared_ptr<Item>);
     std::thread worker;
     bool closing = false, busy = false, paused = false;
     double staged = 0, budget, mismatchSince = -1, clockSpeed;
@@ -116,7 +123,7 @@ public:
     bool paced() const override { return false; }
     void estimate(uint64_t occurrence, double duration, unsigned originMs);
     void trackDescriptor(const yeney::TrackDescriptor &) override;
-    void sourceIdentity(uint64_t id, uint64_t token, const std::string &url, unsigned originMs, uint32_t gain = 0);
+    void sourceIdentity(uint64_t id, uint64_t token, const std::string &url, unsigned originMs, uint32_t gain = 0, const std::string &track = {});
     void nativeFlac(uint64_t, std::shared_ptr<SecondSource>);
     void nativeDepth16(uint64_t occurrence);
     void coreEvent(const std::string &, uint64_t, uint64_t) override;

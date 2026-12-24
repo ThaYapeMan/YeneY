@@ -280,6 +280,8 @@ bool Route::serve(const std::shared_ptr<State> &state, upnp::StreamRequest &r) {
             const char *second = packed ? "packed" : format != Format::Flac ? "wav" :
                 description.kind != PromiseKind::Exact ? "uncertain" : description.secondReason;
             wire->plain = !packed && format == Format::Flac && description.second;
+            // Only a published fixed wire can seek beyond stored PCM.
+            if (wire->plain) description.second->fixed = true;
             std::printf("yeney: queue second eligibility occurrence=%s reason=%s\n",
                         description.occurrence.c_str(), second);
             std::printf("yeney: queue row form occurrence=%s pack=%s reason=%s produced_ms=%lld packed_ms=%lld request=%s\n",

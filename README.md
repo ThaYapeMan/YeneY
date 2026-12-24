@@ -389,7 +389,10 @@ As of 16 December 2026
   For an independently converted FLAC track, a drag in the Sonos app can
   use a [second reader](docs/second-reader.md) to play ahead of the stored audio.
 - **A seek far ahead early in a track** can show 0:00 in the Sonos app for that
-  track.
+  track when LMS has to start a new row, for example with WAV rows, other
+  input formats or joined high-rate conversion.
+- **Editing a playing file** can affect a seek. See
+  [A file rewritten while it plays](docs/second-reader.md#a-file-rewritten-while-it-plays).
 - **A speaker on Sonos's own radio link** answers position questions slowly for
   about 5 s after a start, skip or seek; LMS can be 0.1–0.2 s behind in that time.
 - **Sync with other LMS players, and grouping from LMS,** are not there yet. Sonos

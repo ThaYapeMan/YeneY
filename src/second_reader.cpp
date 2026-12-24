@@ -172,9 +172,10 @@ bool SecondReader::start(uint64_t samples) {
     return false;
 }
 
-void SecondReader::read(char *pcm, size_t count) {
+// Both HTTP and the resumed writer need exactly the same filter history.
+void SecondReader::convert(Frame *output, size_t count) {
     auto &in = *input;
-    Frame block[1024], output[FlacLayout::blockSize];
+    Frame block[1024];
     size_t used = 0;
     while (used < count) {
         if (in.fir) {
@@ -200,11 +201,35 @@ void SecondReader::read(char *pcm, size_t count) {
             used += n;
         }
     }
+    for (size_t i = 0; i < count; ++i)
+        output[i] = yeney::processFrame(output[i], row.gain);
+}
+
+// Discard the overlap in the first block. The file count owns the end,
+// independently of how much of the restarted LMS stream has arrived.
+void SecondReader::complete(Item &item) {
+    const auto total = row.promisedFrames.value();
+    auto cursor = first * FlacLayout::blockSize;
+    if (cursor < total && !start(total)) throw std::runtime_error("native restart");
+    Frame output[FlacLayout::blockSize];
+    while (cursor < total && active()) {
+        auto n = std::min<uint64_t>(FlacLayout::blockSize, total - cursor);
+        convert(output, n);
+        auto skip = item.producedFrames() - cursor;
+        item.append(output + skip, n - skip, input->fir || (row.gain && row.gain != 65536));
+        cursor += n;
+    }
+    if (cursor == total) item.finish();
+}
+
+void SecondReader::read(char *pcm, size_t count) {
+    Frame output[FlacLayout::blockSize];
+    convert(output, count);
     // Same fixed gain as Player, then the store's 24-bit packing.
     PcmDither unused;
-    const bool processed = in.fir || (row.gain && row.gain != 65536);
+    const bool processed = input->fir || (row.gain && row.gain != 65536);
     for (size_t i = 0; i < count; ++i) {
-        const auto v = yeney::processFrame(output[i], row.gain);
+        const auto v = output[i];
         packSonosSample(pcm + 6*i, v.left, 3, processed, unused);
         packSonosSample(pcm + 6*i + 3, v.right, 3, processed, unused);
     }

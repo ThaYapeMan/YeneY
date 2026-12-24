@@ -17,10 +17,13 @@ class Download(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        # Observe when the next file is fetched, before serving its first byte.
+        if self.path == '/music/2/download':
+            self.server.successor = time.monotonic()
         body = self.server.bodies[int(self.path.split('/')[2])-1]
         seek = self.headers.get('TimeSeekRange.dlna.org')
         if seek:
-            frame = int(float(seek[4:-1])*96000)//4096
+            frame = int(float(seek[4:-1])*getattr(self.server, "rate", 96000))//4096
             if self.server.case == 'fallback':
                 frame = len(self.server.frames)-2
             body = body[self.server.frames[frame]:]
@@ -30,11 +33,19 @@ class Download(BaseHTTPRequestHandler):
         try:
             if not self.server.held.is_set():
                 self.server.held.set()
-                self.wfile.write(body[:2000000])
+                limit = getattr(self.server, "prefix", 2000000)  # Hold a rate-specific prefix.
+                self.wfile.write(body[:limit])
                 self.server.release.wait(15)
-                body = body[2000000:]
+                body = body[limit:]
             elif self.headers.get('TimeSeekRange.dlna.org'):
                 self.server.seeking.set()
+                # Stall just the file writer, leaving target requests free.
+                if self.server.case == "production" and float(seek[4:-1]) < 7:
+                    self.server.writing.set()
+                    self.server.release.wait(3)
+                # Next interrupts the writer before automatic successor credit.
+                if self.server.case == "next" and float(seek[4:-1]) < 5:
+                    self.server.release.wait(2)
                 if self.server.delay:
                     self.server.release.wait(self.server.delay)
             self.wfile.write(body)

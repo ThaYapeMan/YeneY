@@ -11,3 +11,8 @@ for mode in ('stream', 'queue'):
 # Signal while the request worker owns a second source download.
 from hires_move_test import run
 run("shutdown")
+
+# Signal while the restarted file writer is waiting for its own download.
+from hires_lms_move_test import run as move
+move(case='shutdown')
+print('PASS ordered shutdown during native production')

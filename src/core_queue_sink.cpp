@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "core_queue_sink.h"
+#include "second_reader.h"
+#include "flac_writer.h"
 #include "pcm_pack.h"
 #include "queue_declaration.h"
 #include <algorithm>
@@ -24,7 +26,33 @@ CoreQueueSink::~CoreQueueSink() {
         closing = true;
     }
     changed.notify_all();
+    retiring = true;
     worker.join();
+    writers.clear(); // Join downloads before releasing the store.
+}
+// A second move adopts the same writer. Never block queue admission on HTTP.
+void CoreQueueSink::resumeFile(std::shared_ptr<Item> item) {
+    for (auto it = writers.begin(); it != writers.end();) {
+        if (it->second.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+            it = writers.erase(it);
+        else ++it;
+    }
+    if (writers.count(item.get()) || item->finished()) return;
+    writers.emplace(item.get(), std::async(std::launch::async, [this, item] {
+        try {
+            const auto block = item->producedFrames() / FlacLayout::blockSize;
+            SecondReader reader(item->descriptor(), block, std::chrono::steady_clock::now(),
+                                [this] { return !retiring; });
+            reader.ending = "production";
+            reader.complete(*item);
+        } catch (const std::exception &e) {
+            item->cancel(e.what());
+            std::lock_guard<std::mutex> lock(mutex);
+            for (auto &entry : records)
+                if (entry.second.item == item) entry.second.fault = "native restart failed";
+        }
+        notifyProgress(); // The stream may have ended before the file.
+    }));
 }
 void CoreQueueSink::enqueue(std::function<void()> run, double seconds) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -256,7 +284,7 @@ void CoreQueueSink::estimate(uint64_t id, double duration, unsigned originMs) {
     auto &r = records[id];
     r.estimated = true;r.duration = duration;r.sourceOriginMs = originMs;
 }
-void CoreQueueSink::sourceIdentity(uint64_t id, uint64_t token, const std::string &url, unsigned originMs, uint32_t gain) {
+void CoreQueueSink::sourceIdentity(uint64_t id, uint64_t token, const std::string &url, unsigned originMs, uint32_t gain, const std::string &track) {
     // Identity belongs to this producer's queued admission. Publishing it
     // synchronously could let an older pending flush mark the new run flushed.
     enqueue([=] {
@@ -264,6 +292,7 @@ void CoreQueueSink::sourceIdentity(uint64_t id, uint64_t token, const std::strin
         auto &record = records[id];
         record.sourceToken = token;
         record.sourceUrl = url;
+        record.trackId = track;
         record.originMs = originMs;
         // A local suffix starts at its LMS source offset. Its fitted speaker
         // clock must include that offset before STAT subtracts it.
@@ -302,6 +331,26 @@ void CoreQueueSink::trackDescriptor(const yeney::TrackDescriptor &d) {
         // transition before a successor is requested. Unknown counts stay sealed.
         commit(d.occurrence, d);
     });
+}
+// Source token and output rate have already matched. The download stays
+// immutable for this play, including samples beyond the parked prefix.
+static bool nativeMove(const QueueRecord &candidate, const QueueRecord &next) {
+    const auto &row = candidate.item->descriptor();
+    return row.second && row.second->fixed && row.second->track == next.trackId &&
+        !next.source.transition && next.source.codec == 'f' &&
+        row.promisedFrames && uint64_t(next.originMs) * row.rate < *row.promisedFrames * 1000;
+}
+// Keep the landed frame for LMS even when the file owns all remaining PCM.
+static void bindPair(QueueRecord &r, const Item &item, uint64_t from, uint64_t start,
+                     unsigned origin, bool zero) {
+    r.pairedFrom = from;
+    r.actual = r.attachOffset = start;
+    if (zero) r.warmupFrames = r.seekPositionMs = 0;
+    r.warmupRemaining = r.warmupFrames;
+    r.verificationFrames = r.fileOwned ? 0 : zero ? std::min<uint64_t>(4096, item.producedFrames()) : 4096;
+    r.originMs = r.sourceOriginMs = origin;
+    r.promised = item.descriptor().promisedFrames;
+    r.publication = "paired";
 }
 void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) {
     // These are producer coordinates, never audible notifications.
@@ -380,7 +429,7 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
         }
         std::shared_ptr<Item> item;
         uint64_t pairedFrom = 0, pairedStart = 0;
-        bool pairedZero = false;
+        bool pairedZero = false, fileOwned = false;
         unsigned pairedOriginMs = 0;
         std::string seekReason = landed ? "prefix-unavailable" : "landed-frame-unknown";
         const char *pairingSkipped = estimated.estimated ? "estimated" :
@@ -418,8 +467,8 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
                 if (!frameZero) {
                     if (!landed) return reject("missing-coordinate");
                     if (*landed < candidate.wavOrigin) return reject("before-origin");
-                    if (candidate.item->producedFrames() < *landed - candidate.wavOrigin + warmup + 4096)
-                        return reject("short-prefix");
+                    if (candidate.item->producedFrames() < *landed - candidate.wavOrigin + warmup + 4096 &&
+                        !nativeMove(candidate, estimated)) return reject("short-prefix");
                 }
                 if (candidate.item->descriptor().kind != PromiseKind::Exact) return reject("declaration");
                 if (candidate.incomplete == "outside queue window") return reject("outside-window");
@@ -439,6 +488,9 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
                     if (candidate.item->finished() && candidate.item->producedFrames() != (*length - 44) / 6)
                         return reject("finished-length");
                     item = candidate.item;
+                    fileOwned = !item->finished() && (writers.count(item.get()) ||
+                        (!frameZero && nativeMove(candidate, estimated)));
+                    records[id].fileOwned = fileOwned;
                     pairedFrom = entry.first;
                     pairedZero = frameZero;
                     pairedStart = frameZero ? 0 : *landed - candidate.wavOrigin + warmup;
@@ -451,6 +503,7 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
                 for (const auto &entry : records)
                     if (pair(entry)) break;
         }
+        if (fileOwned) resumeFile(item);
         if (!item) item = store.create(descriptor);
         if (estimated.originMs) {
             std::lock_guard<std::mutex> lock(mutex);
@@ -458,17 +511,7 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
         }
         if (pairedFrom) {
             std::lock_guard<std::mutex> lock(mutex);
-            records[id].pairedFrom = pairedFrom;
-            records[id].actual = pairedStart;
-            records[id].attachOffset = pairedStart;
-            records[id].warmupRemaining = pairedZero ? 0 : warmup;
-            if (pairedZero) records[id].warmupFrames = 0;
-            records[id].verificationFrames = pairedZero ? std::min<uint64_t>(4096, item->producedFrames()) : 4096;
-            if (pairedZero) records[id].seekPositionMs = 0;
-            records[id].originMs = pairedOriginMs;
-            records[id].sourceOriginMs = pairedOriginMs;
-            records[id].promised = item->descriptor().promisedFrames;
-            records[id].publication = "paired";
+            bindPair(records[id], *item, pairedFrom, pairedStart, pairedOriginMs, pairedZero);
         }
         if (estimated.estimated) {
             std::lock_guard<std::mutex> lock(mutex);
@@ -569,14 +612,31 @@ size_t CoreQueueSink::write(const yeney::Frame *p, size_t n, bool processed) {
     changed.notify_all();
     return n;
 }
+// Count the restarted stream on its own timeline. Only the file can write.
+std::optional<QueueRecord> CoreQueueSink::storageTarget(size_t count) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!active || !records.count(active)) active = latestProducer.load();
+    if (!active) return {};
+    auto &record = records[active];
+    if (!record.fileOwned) return record;
+    // The attachment already includes the converter's leading frames.
+    const auto warmup = std::min<uint64_t>(record.warmupRemaining, count);
+    record.warmupRemaining -= warmup;
+    record.actual += count - warmup;
+    return {};
+}
+// Even on the first play the fixed native file can reach its count before
+// LMS ends its stream. The later boundary can safely repeat Item::finish.
+static void appendStored(const QueueRecord &r, const yeney::Frame *frames, size_t count,
+                         bool processed, uint64_t end) {
+    r.item->append(frames, count, processed);
+    const auto &source = r.item->descriptor().second;
+    if (source && source->fixed && r.promised == end) r.item->finish();
+}
 void CoreQueueSink::append(const std::vector<yeney::Frame> &input, bool processed) {
-    QueueRecord r;
-    {
-        std::lock_guard<std::mutex> lock(mutex);
-        if (!active || !records.count(active)) active = latestProducer.load();
-        if (!active) return; // No LMS producer owns this PCM.
-        r = records[active];
-    }
+    auto target = storageTarget(input.size());
+    if (!target) return;
+    auto &r = *target;
     const auto settling = std::min<uint64_t>(r.warmupRemaining, input.size());
     std::vector<yeney::Frame> settled;
     if (settling) {
@@ -675,7 +735,7 @@ void CoreQueueSink::append(const std::vector<yeney::Frame> &input, bool processe
         records.at(active).verificationPcm = std::move(r.verificationPcm);
     }
     if (n > skip)
-        r.item->append(pcm.data() + skip, n - skip, processed);
+        appendStored(r, pcm.data() + skip, n - skip, processed, cursor + n);
     if (n < pcm.size()) {
         // Promise wins; retain the residual at its original rate as a continuation.
         const auto token = std::to_string(active) + "-tail";
@@ -859,7 +919,8 @@ void CoreQueueSink::finish(const yeney::ItemBoundary &b) {
         for (const auto &item : segments) if (item) item->finish();
         return;
     }
-    if (r.item) {
+    // The restarted file writer seals at STREAMINFO length.
+    if (r.item && !r.fileOwned) {
         if (!r.fault.empty() && r.promised && r.item->producedFrames() != *r.promised)
             r.item->cancel(r.fault); // An unfulfillable promise is not a storage-worker failure.
         else

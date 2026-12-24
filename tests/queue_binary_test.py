@@ -162,6 +162,27 @@ class Device(Handler):
         self.path=PATHS[service]
         super().do_POST()
 
+# Keep the imitation's mutation checks on both native navigation paths.
+def native_reasons(owner, cmd, reasons):
+    if owner.native_flac:
+        reasons['playlist index 1'] = ('speaker-nav', 'lazy-pcm-get')
+        if hasattr(owner.native_flac, 'rewind') and cmd.startswith('time '):
+            reasons[cmd] = ('speaker-rewind',)
+
+
+def native_selection(owner, cmd):
+    # Rewinds restart the held track. Next selects the lazy successor.
+    if hasattr(owner.native_flac, 'rewind') and cmd.startswith('time '):
+        owner.native_flac.rewind(int(cmd.split()[1]))
+        return True
+    if owner.native_flac and cmd == 'playlist index 1':
+        owner.index = owner.cli_index = 1
+        owner.lms.strm('q')
+        owner.model.advance()
+        return True
+    return False
+
+
 class CLI(socketserver.ThreadingTCPServer):
     allow_reuse_address=True
     daemon_threads=True
@@ -195,9 +216,7 @@ class CLI(socketserver.ThreadingTCPServer):
                         self.wfile.write((mac+' '+answer+'\n').encode());self.wfile.flush();continue
                     if not cmd.startswith('status ') and not cmd.endswith('?'):
                         reasons={'stop':('speaker-stop','speaker-source-change','room-fault','group-member','track-fault-limit'),'pause 1':('speaker-pause',),'pause 0':('speaker-resume',)}
-                        if owner.native_flac:
-                            # Next can select the lazy successor while the first download is held.
-                            reasons['playlist index 1'] = ('speaker-nav', 'lazy-pcm-get')
+                        native_reasons(owner, cmd, reasons)
                         assert cmd in reasons,('unapproved LMS mutation',cmd)
                         text=(owner.base/'bridge.log').read_text()
                         assert any('LMS mutation reason='+r+' command='+cmd in text for r in reasons[cmd]),('mutation without speaker reason',cmd)
@@ -224,10 +243,7 @@ class CLI(socketserver.ThreadingTCPServer):
                     else: reply=''
                     self.wfile.write((quote(line,safe=': ')+(' '+reply if reply else '')+'\n').encode())
                     self.wfile.flush()
-                    if owner.native_flac and cmd == 'playlist index 1':
-                        owner.index = owner.cli_index = 1
-                        owner.lms.strm('q')
-                        owner.model.advance()
+                    if native_selection(owner, cmd):
                         continue
                     if cmd.startswith('playlist index '):
                         owner.cli_index=int(cmd.split()[-1])

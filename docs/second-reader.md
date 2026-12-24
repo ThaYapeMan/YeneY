@@ -23,8 +23,38 @@ A tail from the preceding track, a fade, a crossfade or conversion joined
 to another track can change the samples. Those rows keep waiting for the
 store. A fixed ReplayGain uses the same gain function in both readers.
 Packed files and WAV rows keep their existing readers. WAV, AIFF and Apple
-Lossless inputs need different ways to locate a sample. A move made in LMS
-still follows the LMS seek path.
+Lossless inputs need different ways to locate a sample.
+
+## Moving in LMS
+
+LMS stops its old stream and starts another near the target. For a plain
+fixed row, the bridge checks the source token, LMS track id, rate and
+that the position is inside the track. It can keep the row even when the
+stored audio ends before the target. The speaker gets one time seek.
+Its address and full duration stay the same. A drag back below the LMS
+offset sends LMS a time command. Its reply binds the clock to the same
+row without moving the speaker again.
+
+The new LMS stream is decoded and counted for timing. The bridge keeps
+the file it opened by track id as the source for the stored audio.
+When the old download stops, a writer restarts near the first missing
+sample, warms up the filter and skips the part of the block already
+stored. More moves share this writer. It finishes at the sample count
+from the original header. The store then packs the row as usual.
+The next track gets its normal turn once production and sealing finish.
+
+The log gives the occurrence, target, result and reason for a move.
+The tests hold back the original download, move once or three times and
+compare the entire fixed file and its packed copy with an uninterrupted
+run at four high rates. They also check the speaker and LMS clocks,
+the next start and shutdown during a download.
+
+## A file rewritten while it plays
+
+The bridge treats the file it started with as the same file until the
+track ends. If you save new tags or replace the file on disk while it
+plays and move within it, the track may play wrong audio once. Starting
+the track again puts it right.
 
 ## How the bytes match
 

@@ -421,6 +421,27 @@ class Room:
         check(any('queue second occurrence=' in line and re.search(r' blocks=[1-9]', line)
                   for _, line in log), 'no blocks served by a second reader')
 
+    def hires_lms(self, finish=False):
+        # The URI, elapsed time and duration must all describe the original row.
+        track = self.hires
+        check(track is not None, 'no high-rate FLAC')
+        duration = float(track['duration'])
+        target = int(duration) - (6 if finish else 20)
+        self.fresh([track, self.album[0]])
+        time.sleep(2)
+        uri = self.speaker('GetPositionInfo')['TrackURI']
+        start = time.time()
+        self.lms(f'time {target}')
+        sample = self.wait(lambda m, i, s, r, a, b: (m, i, s, r) == ('play', 0, 'PLAYING', 1)
+                           and target+1 <= b <= target+ms(start)/1000+1 and abs(a-b) <= 1, 5)
+        pos = self.speaker('GetPositionInfo')
+        check(uri and uri == pos['TrackURI'], 'changed row')
+        check(abs(seconds(pos['TrackDuration']) - duration) <= 1, 'changed length')
+        self.notes.append(f"id {track['id']} length {duration:g}s target {target}s "
+                          f"+1 in {ms(start)}ms LMS {sample[4]} speaker {sample[5]}")
+        if finish:
+            self.playing_after_move(start)
+
     def playing_after_move(self, start):
         while ms(start) < 11000:
             m, i, s, r, *_ = self.sample()
@@ -706,6 +727,8 @@ class Room:
         yield '22 prepared', self.prepared
         yield '23 high-rate drag', self.hires_move
         yield '24 high-rate end', self.hires_move, True
+        yield '25 high-rate LMS', self.hires_lms
+        yield '26 high-rate LMS end', self.hires_lms, True
         yield '18 clear', self.clear
 
     def case(self, name, fn, *args):

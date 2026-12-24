@@ -10,12 +10,62 @@
 #include <sys/stat.h>
 #include <unistd.h>
 using namespace queue_audio;
+// Feed the same short prefix at the storage boundary for each non-FLAC
+// decoder. A known landing alone never authorizes a file restart.
+static void shortPrefix(const Config &config, const std::string &extension, char codec) {
+    CoreQueueSink sink("Prefix", config, 1);
+    sink.windowRetention(2, 3);
+    std::vector<yeney::Frame> pcm(100);
+    for (unsigned id : {1u, 2u}) {
+        sink.sourceIdentity(id, 1, "file://fixture." + extension, id == 1 ? 0 : 500);
+        sink.coreEvent("strm", id, 0);
+        sink.trackDescriptor({id, 8000, id == 1 ? 8000u : 4000u, 0, 0, 0, codec});
+        sink.contentPosition(id == 1 ? 0 : 4000, true);
+        sink.trackBoundary(0, {8000, 24, 2, false}, false);
+        assert(sink.write(pcm.data(), pcm.size(), false) == pcm.size());
+        sink.waitIdle();
+        if (id == 1) {
+            sink.retainInterruptedOnNextFlush();
+            sink.flush();
+        }
+    }
+    const auto rows = sink.snapshot();
+    assert(!rows[1].pairedFrom && rows[0].item != rows[1].item);
+    assert(rows[1].seekReason == "prefix-unavailable");
+    assert(rows[1].item->producedFrames() == pcm.size());
+    std::cout << "PASS short prefix replaced " << extension << std::endl;
+}
+// A native writer seals at the header count with no LMS boundary.
+static void nativeEnd(const Config &config) {
+    CoreQueueSink sink("NativeEnd", config, 1);
+    auto source = std::make_shared<SecondSource>();
+    source->header.resize(42);
+    source->header[25] = 100;
+    source->fixed = true;
+    sink.coreEvent("strm", 1, 0);
+    sink.nativeFlac(1, source);
+    sink.trackDescriptor({1, 48000, 100, 0, 0});
+    sink.contentPosition(0, true);
+    sink.trackBoundary(0, {48000, 24, 2, false}, false);
+    std::vector<yeney::Frame> pcm(100);
+    assert(sink.write(pcm.data(), 99, false) == 99);
+    sink.waitIdle();
+    assert(!sink.queueItemSealed(1));
+    assert(sink.write(pcm.data()+99, 1, false) == 1);
+    sink.waitIdle();
+    assert(sink.queueItemSealed(1));
+    std::cout << "PASS native file sealed before stream boundary" << std::endl;
+}
 int main() {
     std::string pattern = testTempRoot()+"/yeney-queue-sink-XXXXXX";
     auto root = mkdtemp(pattern.data());
     assert(root);
     Config c;
     c.root = root;
+    shortPrefix(c, "mp3", 'm');
+    shortPrefix(c, "aac", 'a');
+    shortPrefix(c, "aiff", 'p');
+    nativeEnd(c);
     c.ramBytes = 6 * 64;
     {
         CoreQueueSink sink("Test", c, 1);

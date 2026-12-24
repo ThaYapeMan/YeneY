@@ -166,7 +166,7 @@ QueueRoom::Impl::Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
         // relay classification before decoding, including FIR lookahead.
         if (!remotePlaybackSource(track.id, track.remote, track.url))
             remote[id] = false;
-        queue.sourceIdentity(id, source->token, track.url, track.startOffsetMs, source->gain);
+        queue.sourceIdentity(id, source->token, track.url, track.startOffsetMs, source->gain, track.id); // Bind native restarts by LMS id.
         if (remotePlaybackSource(track.id, track.remote, track.url) && track.finiteRemote())
             queue.estimate(id, track.duration, track.startOffsetMs);
     };

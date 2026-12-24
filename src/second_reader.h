@@ -15,6 +15,7 @@ class SecondReader {
     unsigned lead = 0, asks = 0, concurrent;
     long long firstByte = -1, firstSent = -1;
     uint64_t sentBlocks = 0;
+    void convert(yeney::Frame *, size_t);
     long long elapsed() const;
 public:
     const char *ending = "closed";
@@ -24,6 +25,8 @@ public:
     bool alive() const { return active(); }
     bool start(uint64_t samples);
     void read(char *pcm, size_t frames);
+    // Resume the parked writer at an arbitrary output sample.
+    void complete(Item &item);
     void sent(uint64_t block);
 };
 }

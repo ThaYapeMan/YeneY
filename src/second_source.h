@@ -12,6 +12,7 @@ struct SecondSource {
     unsigned port = 9000;
     std::vector<uint8_t> header;
     bool joined = false;
+    std::atomic<bool> fixed{false}; // Set when the playing wire format is chosen.
     std::atomic<unsigned> live{0};
 
     unsigned rate() const {

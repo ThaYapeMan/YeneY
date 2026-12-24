@@ -243,6 +243,8 @@ void QueueRoom::Impl::seekRetainedRow(
     if (retained == items.end()) throw std::logic_error("seek target missing");
     logQueue("window seek lms_index=" + std::to_string(audible->index) +
         " position_ms=" + std::to_string(seekMs) +
+        " occurrence=" + std::to_string(producer->source.occurrence) +
+        (producer->fileOwned ? " result=kept reason=native-file" : " result=kept reason=stored") +
         " decision=in-item landed_frame=" + std::to_string(*producer->landedFrame) +
         " warmup=" + std::to_string(producer->warmupFrames) +
         " wav_origin=" + std::to_string(producer->wavOrigin) +
@@ -306,7 +308,8 @@ bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_a
             }
             logQueue("window seek lms_index=" + std::to_string(audible->index) +
                 " position_ms=" + std::to_string(seekMs) +
-                " decision=fallback reason=" + producer->seekReason + " lms_commands=0");
+                " occurrence=" + std::to_string(producer->source.occurrence) +
+                " result=replaced decision=fallback reason=" + producer->seekReason + " lms_commands=0");
         }
     }
     return true;
