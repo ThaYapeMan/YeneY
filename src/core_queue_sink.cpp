@@ -294,6 +294,7 @@ void CoreQueueSink::sourceIdentity(uint64_t id, uint64_t token, const std::strin
         record.sourceUrl = url;
         record.trackId = track;
         record.originMs = originMs;
+        record.requestedMs = originMs;
         // A local suffix starts at its LMS source offset. Its fitted speaker
         // clock must include that offset before STAT subtracts it.
         if (!record.estimated) record.sourceOriginMs = originMs;
@@ -350,7 +351,41 @@ static void bindPair(QueueRecord &r, const Item &item, uint64_t from, uint64_t s
     r.verificationFrames = r.fileOwned ? 0 : zero ? std::min<uint64_t>(4096, item.producedFrames()) : 4096;
     r.originMs = r.sourceOriginMs = origin;
     r.promised = item.descriptor().promisedFrames;
+    if (r.completeSeek) {
+        r.promised = item.producedFrames();
+        r.verificationFrames = std::min<uint64_t>(4096, *r.promised - start);
+        std::printf("yeney: queue seek measurement occurrence=%llu landed_frame=%s position_ms=%u item_frames=%llu stream_frames=%s remaining=%llu\n",
+            (unsigned long long)r.source.occurrence, r.landedFrame ? std::to_string(*r.landedFrame).c_str() : "unknown",
+            r.seekPositionMs, (unsigned long long)*r.promised,
+            r.source.sourceFrames ? std::to_string(*r.source.sourceFrames).c_str() : "unknown",
+            (unsigned long long)(*r.promised - start));
+    }
     r.publication = "paired";
+}
+// A fresh LMS transcode numbers its own FLAC frames from zero. That
+// coordinate is local to the suffix, unlike a seek in a native FLAC file.
+static bool localSuffix(const QueueRecord &r) {
+    if (!r.requestedMs || r.estimated || !r.sourceToken) return false;
+    auto ext = r.sourceUrl.substr(r.sourceUrl.find_last_of('.') + 1);
+    for (auto &c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+    return ext == "mp3" || ext == "aif" || ext == "aiff" || ext == "aac" ||
+        ((ext == "mp4" || ext == "m4a" || ext == "m4b") && r.source.codec != 'l');
+}
+
+// The playing file must be a single exact render from track zero. A
+// previous count-only move keeps this provenance across repeated seeks.
+static bool completeRow(const QueueRecord &row, const QueueRecord &next) {
+    if (!row.item || row.parent || row.estimated || row.originMs || row.wavOrigin ||
+        (row.requestedMs && !row.completeSeek) || row.source.codec == 'l' ||
+        row.prefixFrames || row.item->descriptor().mixed || !row.fault.empty() ||
+        // A queue flush retires the LMS producer, not its sealed file.
+        (!row.incomplete.empty() && row.incomplete != "flushed") || row.sourceToken != next.sourceToken ||
+        row.sourceUrl != next.sourceUrl || row.source.rate != next.source.rate ||
+        row.item->descriptor().kind != PromiseKind::Exact || row.item->evicted() ||
+        !row.item->finished()) return false;
+    const auto frames = row.item->producedFrames();
+    return row.item->descriptor().promisedFrames.value_or(frames) == frames &&
+        uint64_t(next.requestedMs) * next.source.rate < frames * 1000;
 }
 void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) {
     // These are producer coordinates, never audible notifications.
@@ -359,7 +394,8 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
     const auto warmup = nextWarmup;
     const auto producer = latestProducer.load();
     enqueue([=] {
-        uint64_t id;
+        uint64_t id, pairedFrom = 0;
+        std::shared_ptr<Item> item;
         {
             std::lock_guard<std::mutex> lock(mutex);
             if (descriptorOrder.empty()) {
@@ -378,7 +414,17 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
             records[id].landedFrame = landed;
             records[id].warmupFrames = warmup;
             records[id].wavOrigin = landed.value_or(0);
-            if (landed && !*landed && !records[id].estimated) {
+            auto &r = records[id];
+            const auto playing = records.find(audibleId ? audibleId : interruptedAudible);
+            if (localSuffix(r) && playing != records.end() && completeRow(playing->second, r)) {
+                // A restart never writes to the item. Keep the LMS offset
+                // separate from the unknown original-file frame.
+                item = playing->second.item;
+                pairedFrom = playing->first;
+                r.completeSeek = true;
+                if (r.source.codec == 'f') r.landedFrame.reset();
+                r.wavOrigin = 0;
+            } else if (landed && !*landed && !r.estimated) {
                 // Decoded source coordinates outrank the pre-start LMS clock.
                 // A genuine frame-zero production is a complete row, including
                 // when no retained candidate exists to pair it with.
@@ -427,15 +473,19 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
             descriptor.promisedFrames = declaredRemoteFrames(remaining, f.rate);
             descriptor.kind = PromiseKind::UpperBound;
         }
-        std::shared_ptr<Item> item;
-        uint64_t pairedFrom = 0, pairedStart = 0;
+        uint64_t pairedStart = 0;
         bool pairedZero = false, fileOwned = false;
         unsigned pairedOriginMs = 0;
         std::string seekReason = landed ? "prefix-unavailable" : "landed-frame-unknown";
         const char *pairingSkipped = estimated.estimated ? "estimated" :
             !estimated.sourceToken ? "missing-source-token" :
             (estimated.originMs && !landed && !estimated.source.sourceFrames) ? "missing-coordinate" : nullptr;
-        if (!pairingSkipped) {
+        if (estimated.completeSeek) {
+            // The time-derived cursor is for comparison and counting only.
+            pairedStart = estimated.landedFrame.value_or(uint64_t(estimated.requestedMs) * f.rate / 1000);
+            pairedStart = std::min(pairedStart + warmup, item->producedFrames());
+            pairingSkipped = nullptr;
+        } else if (!pairingSkipped) {
             std::lock_guard<std::mutex> lock(mutex);
             const auto audible = records.find(audibleId ? audibleId : interruptedAudible);
             auto pair = [&](const auto &entry) {
@@ -563,7 +613,7 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
             records[id].item = item;
             records[id].pairingSkipped = pairingSkipped;
             std::printf("yeney: queue production occurrence=%llu content_frame=%s wav_origin=%llu\n",
-                (unsigned long long)id, landed ? std::to_string(*landed).c_str() : "unknown",
+                (unsigned long long)id, records[id].landedFrame ? std::to_string(*records[id].landedFrame).c_str() : "unknown",
                 (unsigned long long)records[id].wavOrigin);
         }
         freshRender = false;
@@ -618,7 +668,9 @@ std::optional<QueueRecord> CoreQueueSink::storageTarget(size_t count) {
     if (!active || !records.count(active)) active = latestProducer.load();
     if (!active) return {};
     auto &record = records[active];
-    if (!record.fileOwned) return record;
+    // Once measured, even a longer-than-expected suffix is just counted.
+    if (!record.fileOwned && !(record.completeSeek &&
+        record.actual - record.attachOffset >= record.verificationFrames)) return record;
     // The attachment already includes the converter's leading frames.
     const auto warmup = std::min<uint64_t>(record.warmupRemaining, count);
     record.warmupRemaining -= warmup;
@@ -696,6 +748,21 @@ void CoreQueueSink::append(const std::vector<yeney::Frame> &input, bool processe
             packSonosSample(expected.data() + i * 6, pcm[i].left, 3, processed, unused);
             packSonosSample(expected.data() + i * 6 + 3, pcm[i].right, 3, processed, unused);
         }
+        if (r.completeSeek) {
+            // Compare at the best available coordinate without ever joining PCM.
+            const auto diff = std::mismatch(stored.begin(), stored.end(), expected.begin());
+            const bool equal = got == stored.size() && diff.first == stored.end();
+            const auto checked = cursor + count - r.attachOffset;
+            if (!equal || checked == r.verificationFrames)
+                std::printf("yeney: queue seek comparison occurrence=%llu %s\n", (unsigned long long)active,
+                    got != stored.size() ? "unreadable" : equal ? "equal" :
+                    ("first_differing_frame=" + std::to_string(cursor + (diff.first - stored.begin()) / 6)).c_str());
+            std::lock_guard<std::mutex> lock(mutex);
+            auto &record = records.at(active);
+            if (!equal) record.verificationFrames = checked;
+            record.actual += pcm.size();
+            return;
+        }
         r.verificationPcm.insert(r.verificationPcm.end(), pcm.begin(), pcm.begin() + n);
         if (got != stored.size() || stored != expected) {
             const auto mismatch = std::mismatch(stored.begin(), stored.end(), expected.begin());
@@ -703,7 +770,8 @@ void CoreQueueSink::append(const std::vector<yeney::Frame> &input, bool processe
             uint32_t retainedGain;
             { std::lock_guard<std::mutex> lock(mutex); retainedGain = records.at(r.pairedFrom).gain; }
             const auto landedText = r.landedFrame ? std::to_string(*r.landedFrame) : "unknown";
-            std::printf("yeney: queue window seek occurrence=%llu decision=fallback reason=%s first_differing_frame=%llu landed_frame=%s wav_origin=%llu retained_gain=%u producer_gain=%u\n",
+            // The window logs the final decision once, with its target.
+            std::printf("yeney: queue seek comparison occurrence=%llu decision=fallback reason=%s first_differing_frame=%llu landed_frame=%s wav_origin=%llu retained_gain=%u producer_gain=%u\n",
                 (unsigned long long)active, reason,
                 (unsigned long long)(cursor + (got != stored.size() ? got : size_t(mismatch.first - stored.begin())) / 6),
                 landedText.c_str(), (unsigned long long)r.wavOrigin,
@@ -919,8 +987,17 @@ void CoreQueueSink::finish(const yeney::ItemBoundary &b) {
         for (const auto &item : segments) if (item) item->finish();
         return;
     }
-    // The restarted file writer seals at STREAMINFO length.
-    if (r.item && !r.fileOwned) {
+    if (r.completeSeek) {
+        // A very short suffix may run out before the measurement window.
+        if (r.actual - r.attachOffset < r.verificationFrames)
+            std::printf("yeney: queue seek comparison occurrence=%llu equal frames=%llu\n",
+                (unsigned long long)b.occurrence, (unsigned long long)(r.actual - r.attachOffset));
+        // The speaker ends the row. The restarted stream can end on either side.
+        std::printf("yeney: queue seek counted occurrence=%llu decoded=%llu remaining=%llu\n",
+            (unsigned long long)b.occurrence, (unsigned long long)(r.actual - r.attachOffset),
+            (unsigned long long)(*r.promised - r.attachOffset));
+    } else if (r.item && !r.fileOwned) {
+        // The restarted file writer seals at STREAMINFO length.
         if (!r.fault.empty() && r.promised && r.item->producedFrames() != *r.promised)
             r.item->cancel(r.fault); // An unfulfillable promise is not a storage-worker failure.
         else
@@ -1100,7 +1177,7 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
     }
     frame = std::min(frame, r.promised.value_or(produced));
     speakerItemFrame = frame;
-    const auto producerFrame = r.pairedFrom && r.seekPositionMs && r.landedFrame ?
+    const auto producerFrame = r.pairedFrom && r.seekPositionMs && (r.landedFrame || r.completeSeek) ?
         (frame > r.attachOffset - r.warmupFrames ? frame - (r.attachOffset - r.warmupFrames) : 0) : frame;
     audibleFrame = std::max(audibleFrame, std::min(r.first + producerFrame, submitted));
     if (frame >= r.prefixFrames) {

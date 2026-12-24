@@ -449,6 +449,10 @@ if nav_media or fullq_codec == 'alac':
         for source in ('alc', 'alcx', 'mp4'):
             for output in ('flc', 'pcm', 'mp3', 'aac'):
                 prefs.write(f'  - {source}-{output}-*-*\n')
+# Add the generated seek fixture before the LMS scan and codec selection.
+if os.environ.get('YENEY_FULL_ROW'):
+    from full_row_test import prepare
+    prepare(base, os.environ['YENEY_FULL_ROW'])
 lms=bridge=tap=sonos=remote=proxy=None
 identity_only=os.environ.get('YENEY_REAL_LMS_IDENTITY_ONLY')=='1'
 name_only=os.environ.get('YENEY_REAL_LMS_NAME_ONLY')=='1'

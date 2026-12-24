@@ -243,7 +243,7 @@ void QueueRoom::Impl::seekRetainedRow(
     if (retained == items.end()) throw std::logic_error("seek target missing");
     logQueue("window seek lms_index=" + std::to_string(audible->index) +
         " position_ms=" + std::to_string(seekMs) +
-        " decision=in-item landed_frame=" + std::to_string(*producer->landedFrame) +
+        " decision=in-item landed_frame=" + (producer->landedFrame ? std::to_string(*producer->landedFrame) : "unknown") +
         " warmup=" + std::to_string(producer->warmupFrames) +
         " wav_origin=" + std::to_string(producer->wavOrigin) +
         " attach_offset=" + std::to_string(producer->attachOffset) +
@@ -285,6 +285,18 @@ bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_a
             return r.source.occurrence == navigationItem->stream;
         });
         auto &target = entries[navigationToken];
+        // Stream-relative zero can erase the seek clock on a rejected
+        // transcode. Keep the original request in the decision log.
+        if (producer != records.end() && !producer->seekPositionMs && producer->requestedMs &&
+            !producer->pairedFrom && !producer->estimated) {
+            const auto rejected = producer->pairingRejections.find(target.empty() ? 0 : target.front().stream);
+            const std::string reason = !producer->seekReason.empty() ? producer->seekReason :
+                rejected != producer->pairingRejections.end() ? rejected->second : "unpaired";
+            logQueue("window seek lms_index=" + std::to_string(audible->index) +
+                " position_ms=" + std::to_string(producer->requestedMs) +
+                " decision=fallback reason=" + reason +
+                " occurrence=" + std::to_string(producer->source.occurrence) + " result=replaced lms_commands=0");
+        }
         if (producer != records.end() && producer->seekPositionMs) {
             const auto selection = rowOwner.selectionAt(audible->index);
             const bool rewind = rewindEcho;
@@ -1308,7 +1320,7 @@ void QueueRoom::Impl::advanceSelections() {
                    record.incomplete.empty() && record.fault.empty();
         });
         if (producer != records.end() && (!producer->item ||
-            (producer->pairedFrom && producer->actual - producer->attachOffset < producer->verificationFrames))) {
+            producer->awaitingProof())) {
             rowOwner.deferSelection(index);
             return;
         }

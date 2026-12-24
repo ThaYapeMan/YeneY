@@ -103,7 +103,7 @@ public:
             return Production::Faulted;
         }
         if (!record.item || !record.incomplete.empty() ||
-            (record.pairedFrom && record.actual - record.attachOffset < record.verificationFrames))
+            record.awaitingProof())
             return Production::Pending;
         return record.productionComplete ? Production::Complete : Production::Writing;
     }
@@ -140,8 +140,7 @@ public:
                 });
             if (declaring == records.end() ||
                 (declaring->incomplete.empty() && declaring->fault.empty() &&
-                 (!declaring->item || (declaring->pairedFrom &&
-                  declaring->actual - declaring->attachOffset < declaring->verificationFrames))))
+                 (!declaring->item || declaring->awaitingProof())))
                 return false;
             entry = admissions.erase(entry);
         }
@@ -369,7 +368,9 @@ public:
     }
 
     static std::optional<uint64_t> seekWithin(const Entry &row, const QueueRecord &producer, uint64_t seekMs) {
-        if (!producer.pairedFrom || !producer.landedFrame || row.item != producer.item || seekMs < row.originMs)
+        // A complete seek uses LMS time and does not splice producer PCM.
+        if (!producer.pairedFrom || (!producer.landedFrame && !producer.completeSeek) ||
+            row.item != producer.item || seekMs < row.originMs)
             return std::nullopt;
         return seekMs - row.originMs;
     }

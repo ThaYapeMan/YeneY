@@ -26,6 +26,13 @@ struct QueueRecord {
     std::map<uint64_t, const char *> pairingRejections;
     const char *pairingSkipped = nullptr;
     std::string sourceUrl, trackId;
+    // A complete local row owns its audio. The restarted stream only supplies time.
+    bool completeSeek = false;
+    unsigned requestedMs = 0;
+    // Only a producer which could append PCM must wait for verification.
+    bool awaitingProof() const {
+        return pairedFrom && !completeSeek && actual - attachOffset < verificationFrames;
+    }
     bool fileOwned = false; // LMS supplies time only after a native restart.
     unsigned originMs = 0, seekPositionMs = 0;
     uint64_t parent = 0, segmentOffset = 0;

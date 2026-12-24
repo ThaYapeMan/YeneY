@@ -1,0 +1,112 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+"""A complete row outlives the producer that LMS restarts on a seek."""
+import hashlib
+import os
+import subprocess
+import sys
+import time
+
+from exact_position.fixture import wait_fast, with_fixture
+from queue_sonos_fake import request
+from repeat_real_lms import writes
+from served_queue_audio import RowHeader
+from timing_room_real_lms import query_clock
+
+# The default MP4 muxer puts mdat first (LMS mp4x). Fast start gives mp4.
+formats = {
+    'flac': ('0.flac', []),
+    'mp3': ('full.mp3', ['-b:a', '192k']),
+    'aiff': ('full.aif', ['-c:a', 'pcm_s24be']),
+    'mp4': ('fast.m4a', ['-c:a', 'aac', '-movflags', '+faststart']),
+    'mp4x': ('full.m4a', ['-c:a', 'aac']),
+}
+
+
+def prepare(base, kind):
+    name, options = formats[kind]
+    if options:
+        subprocess.run(['ffmpeg', '-v', 'error', '-i', str(base/'input-0.wav'), *options,
+                        '-metadata', 'title=Title & 0', '-metadata', 'album=Album & fixture',
+                        str(base/'library'/name)], check=True)
+    if kind == 'aiff':
+        # Exercise LMS's FLAC conversion, including a new STREAMINFO on seek.
+        with (base/'prefs/server.prefs').open('a') as prefs:
+            prefs.write('disabledformats:\n  - aif-pcm-*-*\n  - aif-aif-*-*\n')
+
+
+def file_digest(uri):
+    # The imitation has no TrackDuration field. Read the actual media header.
+    conn, response = request(uri)
+    try:
+        assert response.status == 200
+        header = RowHeader.read(response)
+        assert header.samples == header.rate * 24
+        return hashlib.sha256(header.wire + response.read()).hexdigest()
+    finally:
+        response.close()
+        conn.close()
+
+
+def run(c):
+    kind = os.environ['YENEY_FULL_ROW']
+    s = c['sonos']
+    s.realtime = True
+    cli = lambda text: c['cli'](text, c['mac'])
+    name = formats[kind][0]
+    first = next(t['id'] for t in c['tracks'] if t['url'].endswith('/' + name))
+    cli('playlist repeat 0')
+    cli('playlistcontrol cmd:load track_id:' + first + ',' + c['ids'][2])
+    wait_fast(lambda: len(c['items']()) == 2 and s.transport_state == 'PLAYING', 'playing', 12)
+    uri = s.position['TrackURI']
+    log = c['base']/'bridge.log'
+    wait_fast(lambda: 'row complete occurrence=1 ' in log.read_text(), 'sealed first row', 8)
+    before = file_digest(uri)
+    time.sleep(1)
+    mark = len(s.requests)
+    start = time.monotonic()
+    cli('time 12')
+    time.sleep(max(0, start + 2 - time.monotonic()))
+    _, lms, speaker, held = query_clock(c)
+    actions = writes(s, mark)
+    duration = c['items']()[0]['resource']['duration']
+    print(kind, 'LMS_ms', round(lms), 'speaker_ms', round(speaker), 'RelTime', s.position['RelTime'],
+          'TrackDuration', duration, 'writes', actions, flush=True)
+    assert duration == '0:00:24' and s.position['RelTime'] == '00:00:13'
+    assert actions == ['Seek'] and s.position['TrackURI'] == uri
+    seek = s.actions('Seek')[-1][1]
+    assert seek['Unit'] == 'REL_TIME' and seek['Target'].endswith(':00:12')
+    assert not held and 13000 <= speaker < 15000 and abs(lms - speaker) <= 30
+    assert file_digest(uri) == before
+    assert s.position.milliseconds() < 21000
+    lines = log.read_text().splitlines()
+    decisions = [line for line in lines if 'queue window seek ' in line]
+    assert len(decisions) == 1 and 'result=kept' in decisions[0] and 'position_ms=12000' in decisions[0]
+    if kind != 'flac':
+        assert sum('queue seek comparison ' in line for line in lines) == 1
+    # Prefetch a real successor prefix, then let the playing clock reach EOF.
+    time.sleep(max(0, 21 - s.position.milliseconds()/1000))
+    s.prefetch_row(2)
+    count = len(c['packets']('STMs'))
+    time.sleep(max(0, 24 - s.position.milliseconds()/1000))
+    assert s.transport_state == 'PLAYING' and s.position['Track'] == '1'
+    assert len(c['packets']('STMs')) == count
+    s.local_api.buffering_seconds = 0
+    s.finish_row()
+    time.sleep(2)
+    _, lms, speaker, held = query_clock(c)
+    starts = len(c['packets']('STMs')) - count
+    print(kind, 'next LMS_ms', round(lms), 'speaker_ms', round(speaker), 'starts', starts, flush=True)
+    assert starts == 1 and not held and abs(lms - speaker) <= 30
+    assert cli('playlist index ?')[-1] == '1' and s.position['Track'] == '2'
+    assert writes(s, mark) == ['Seek'] and not s.errors
+    for line in log.read_text().splitlines():
+        if 'queue seek ' in line or 'queue window seek ' in line:
+            print(line)
+    print('PASS complete row', kind, flush=True)
+
+
+if __name__ == '__main__':
+    os.environ.update(YENEY_FULL_ROW=sys.argv[1], YENEY_FAKE_WEBSOCKET='1',
+                      YENEY_POSITION_SOURCE='websocket')
+    # Read both copies without pacing a second download past the boundary.
+    with_fixture(run, bridge_environment={'YENEY_QUEUE_PACING': 'off'})

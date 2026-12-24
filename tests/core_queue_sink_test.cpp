@@ -56,12 +56,45 @@ static void nativeEnd(const Config &config) {
     assert(sink.queueItemSealed(1));
     std::cout << "PASS native file sealed before stream boundary" << std::endl;
 }
-int main() {
+// An LMS transcode of an AIFF suffix starts a new FLAC timeline. While
+// the original item is unfinished its length check must still reject it.
+static void unfinishedSeek(const Config &config) {
+    CoreQueueSink sink("Unfinished", config, 1);
+    sink.windowRetention(2, 3);
+    std::vector<yeney::Frame> pcm(6000);
+    for (unsigned id : {1u, 2u}) {
+        sink.sourceIdentity(id, 1, "file://fixture.aiff", id == 1 ? 0 : 500);
+        sink.coreEvent("strm", id, 0);
+        sink.trackDescriptor({id, 8000, id == 1 ? 8000u : 4000u, 0, 0, 0, 'f'});
+        sink.contentPosition(0, true);
+        sink.trackBoundary(0, {8000, 24, 2, false}, false);
+        sink.waitIdle();
+        if (id == 1) {
+            assert(sink.write(pcm.data(), pcm.size(), false) == pcm.size());
+            sink.waitIdle();
+            sink.audibleFrom(1, 0);
+            sink.retainInterruptedOnNextFlush();
+            sink.flush();
+        }
+    }
+    const auto rows = sink.snapshot();
+    assert(!rows[0].item->finished() && !rows[1].pairedFrom && rows[0].item != rows[1].item);
+    assert(std::string(rows[1].pairingRejections.at(1)) == "source-frames");
+    puts("PASS unfinished AIFF rejects suffix despite a stored seek point");
+}
+
+int main(int argc, char **argv) {
     std::string pattern = testTempRoot()+"/yeney-queue-sink-XXXXXX";
     auto root = mkdtemp(pattern.data());
     assert(root);
     Config c;
     c.root = root;
+    if (argc == 2 && std::string(argv[1]) == "--unfinished-seek") {
+        unfinishedSeek(c);
+        shortPrefix(c, "mp3", 'm');
+        shortPrefix(c, "m4a", 'f');
+        return 0;
+    }
     shortPrefix(c, "mp3", 'm');
     shortPrefix(c, "aac", 'a');
     shortPrefix(c, "aiff", 'p');
