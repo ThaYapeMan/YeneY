@@ -21,9 +21,11 @@ def previous_audio(c, partial, mark, log, row, fetch):
     wait(lambda: any(i['metadata']['title'] == 'Title & 0' and i['uri'] != partial and
                      i['uri'] == sonos.position['TrackURI'] for i in items()),
          8, 'fresh frame-zero target replaces seek partial')
-    body = fetch(row(0))
-    wait(lambda: 'kind=previous' in log()[mark:], deadline-time.monotonic(), 'Back committed')
-    return body
+    # A paced GET can outlast the deadline even when Back commits immediately.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        body = pool.submit(fetch, row(0))
+        wait(lambda: 'kind=previous' in log()[mark:], deadline-time.monotonic(), 'Back committed')
+        return body.result()
 
 
 def run(c):
