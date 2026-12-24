@@ -13,6 +13,19 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+def previous_audio(c, partial, mark, log, row, fetch):
+    wait, items, sonos = c['wait'], c['items'], c['sonos']
+    # A WAV response can finish before the speaker event is committed.
+    # Require both within the existing eight-second navigation deadline.
+    deadline = time.monotonic() + 8
+    wait(lambda: any(i['metadata']['title'] == 'Title & 0' and i['uri'] != partial and
+                     i['uri'] == sonos.position['TrackURI'] for i in items()),
+         8, 'fresh frame-zero target replaces seek partial')
+    body = fetch(row(0))
+    wait(lambda: 'kind=previous' in log()[mark:], deadline-time.monotonic(), 'Back committed')
+    return body
+
+
 def run(c):
     cli, mac, wait, items, select, sonos, proxy, base, ids = (
         c[k] for k in ('cli', 'mac', 'wait', 'items', 'select_item', 'sonos',
@@ -257,7 +270,7 @@ def run(c):
         wait(lambda: not items(), 10, 'explicit stop release')
         return
     if case.startswith('S') and case != 'SOAK' or case == 'D1':
-        if case in ('S2', 'S3'):
+        if case in ('S2', 'S3', 'S3-fixed'):  # Both wire formats start with the same prefix.
             fetch(row(0), True)
             wait(c['tap'].http_gate.held.is_set, 5, 'natural producer held')
             time.sleep(.5)
@@ -712,9 +725,7 @@ def run(c):
             if case == 'B1':
                 assert sonos.position['TrackURI'] != partial, 'speaker switched to retained seek partial before re-production'
         wait(lambda: int(cli('playlist index ?', mac)[-1]) == 0, 8, 'speaker Back to partial')
-        wait(lambda: any(i['metadata']['title'] == 'Title & 0' and i['uri'] != partial and i['uri'] == sonos.position['TrackURI'] for i in items()),
-             8, 'fresh frame-zero target replaces seek partial')
-        body = fetch(row(0))
+        body = previous_audio(c, partial, mark, log, row, fetch)
         assert body == reference, 'fresh frame-zero WAV differs from natural production'
         commands = [r['request'] for r in proxy.records[before:]
                     if ' playlist index ' in r['request'] and not r['request'].endswith(' ?')]

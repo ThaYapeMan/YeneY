@@ -84,4 +84,6 @@ if __name__ == '__main__':
         run(case=case)
         print('PASS', case, flush=True)
     for rate in (44100, 48000):
+        # Regular rates keep the same clock, including before storage catches up.
         run(rate, 3, 12, True)
+        run(rate, 1, 12)

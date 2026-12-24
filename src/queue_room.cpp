@@ -254,7 +254,12 @@ void QueueRoom::refusePlayback(bool member) {
 bool QueueRoom::queueActive() const { return impl->paths.isRelay(); }
 bool QueueRoom::joinConvertedTracks() const { return impl->convertedJoin.exact; }
 int QueueRoom::streamMetadataIndex() const { return impl->metadataIndex; }
-bool QueueRoom::deferStart() { return impl->selectionDeferred; }
+bool QueueRoom::deferStart() {
+    // The room can finish selection between observeCommand and this callback.
+    // In that case takeQueueStart still owns the start. Starting it here too
+    // would flush the retained file during a rapid second seek.
+    return impl->selectionDeferred || impl->paths.startReady();
+}
 std::unique_ptr<yeney::Decoder> QueueRoom::decoder(const yeney::DecoderConfig &config) {
     queue_audio::PlaylistEntry source;
     std::string host;

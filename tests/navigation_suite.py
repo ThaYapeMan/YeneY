@@ -45,7 +45,8 @@ soak = args.soak
 if soak and (args.source or args.part):
     parser.error('targeted selectors cannot be used with soak')
 cases = [('SOAK', str(seed)) for seed in (1729, 271828, 8675309)] if soak else [
-    (case, '') for case in ('S1', 'S2', 'S3', 'S4', 'S4b', 'S4c', 'S4d', 'S5', 'A1', 'A2', 'A3', 'B1', 'B2', 'F1', 'F2', 'F3')]
+    # Exercise the early move both on the fallback wire and on fixed FLAC.
+    (case, '') for case in ('S1', 'S2', 'S3', 'S3-fixed', 'S4', 'S4b', 'S4c', 'S4d', 'S5', 'A1', 'A2', 'A3', 'B1', 'B2', 'F1', 'F2', 'F3')]
 matrix = [(case, seed, 'converted-flac-mixed' if soak and seed == '271828' else '') for case, seed in cases]
 base_count = len(matrix)
 if not soak:

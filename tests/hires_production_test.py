@@ -59,6 +59,9 @@ def exercise(bridge, model, moves):
         assert server.writing.wait(1)
         assert 'row complete occurrence=1 ' not in (bridge.base/'bridge.log').read_text()
         time.sleep(.15)
+    # Each received start must open exactly one connection, including when
+    # the room finishes selecting before the player checks for deferral.
+    assert len(bridge.packets('STMc')) == 1 + len(moves)
     server.release.set()
     return copies(bridge, uri)
 

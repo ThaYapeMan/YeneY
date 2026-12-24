@@ -52,6 +52,8 @@ public:
         relayPath = nextRelay;
         return true;
     }
+    // A selected request is still deferred until the player takes it.
+    bool startReady() const { return ready; }
     bool takeQueueStart() override {
         if (ready.exchange(false)) {
             relayPath = nextRelay;
