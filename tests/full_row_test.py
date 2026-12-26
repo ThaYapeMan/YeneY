@@ -15,6 +15,14 @@ from timing_room_real_lms import query_clock
 # The default MP4 muxer puts mdat first (LMS mp4x). Fast start gives mp4.
 formats = {
     'flac': ('0.flac', []),
+    # Exercise both converted streams and PCM with no landed frame.
+    'vorbis': ('full.ogg', ['-c:a', 'libvorbis']),
+    'opus': ('full.opus', ['-c:a', 'libopus']),
+    'wav': ('full.wav', ['-c:a', 'pcm_s16le']),
+    'oggflac': ('full.ogf', ['-c:a', 'flac', '-f', 'ogg']),
+    # Use a whole number of AAC frames so ADTS needs no trailing padding.
+    'aac': ('full.aac', ['-ar', '48000', '-c:a', 'aac']),
+    'wavpack': ('full.wv', ['-c:a', 'wavpack']),
     'mp3': ('full.mp3', ['-b:a', '192k']),
     'aiff': ('full.aif', ['-c:a', 'pcm_s24be']),
     'mp4': ('fast.m4a', ['-c:a', 'aac', '-movflags', '+faststart']),
@@ -40,7 +48,7 @@ def file_digest(uri):
     try:
         assert response.status == 200
         header = RowHeader.read(response)
-        assert header.samples == header.rate * 24
+        assert header.samples == header.rate * 24, (header.samples, header.rate)
         return hashlib.sha256(header.wire + response.read()).hexdigest()
     finally:
         response.close()

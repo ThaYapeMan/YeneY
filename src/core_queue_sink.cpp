@@ -362,14 +362,16 @@ static void bindPair(QueueRecord &r, const Item &item, uint64_t from, uint64_t s
     }
     r.publication = "paired";
 }
-// A fresh LMS transcode numbers its own FLAC frames from zero. That
-// coordinate is local to the suffix, unlike a seek in a native FLAC file.
-static bool localSuffix(const QueueRecord &r) {
-    if (!r.requestedMs || r.estimated || !r.sourceToken) return false;
-    auto ext = r.sourceUrl.substr(r.sourceUrl.find_last_of('.') + 1);
-    for (auto &c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    return ext == "mp3" || ext == "aif" || ext == "aiff" || ext == "aac" ||
-        ((ext == "mp4" || ext == "m4a" || ext == "m4b") && r.source.codec != 'l');
+// A native FLAC header belongs to the file, even on a seek into its
+// first block. A converted stream can instead restart its own clock at zero.
+static bool localSuffix(const QueueRecord &row, const QueueRecord &next) {
+    if (!next.requestedMs || next.estimated || !next.sourceToken || next.second) return false;
+    if (next.source.codec == 'f' && (row.second || row.item->descriptor().second)) return false;
+    // Keep an actual file landing on the verified pairing path. A full
+    // frame-zero replay must also pair normally despite stale LMS time.
+    if (next.landedFrame && *next.landedFrame) return false;
+    return !next.landedFrame || !next.source.sourceFrames ||
+        *next.source.sourceFrames != row.item->producedFrames();
 }
 
 // The playing file must be a single exact render from track zero. A
@@ -416,13 +418,12 @@ void CoreQueueSink::trackBoundary(uint64_t frame, const yeney::Format &f, bool) 
             records[id].wavOrigin = landed.value_or(0);
             auto &r = records[id];
             const auto playing = records.find(audibleId ? audibleId : interruptedAudible);
-            if (localSuffix(r) && playing != records.end() && completeRow(playing->second, r)) {
-                // A restart never writes to the item. Keep the LMS offset
-                // separate from the unknown original-file frame.
+            if (playing != records.end() && completeRow(playing->second, r) && localSuffix(playing->second, r)) {
+                // A suffix zero cannot identify a sample in the retained file.
                 item = playing->second.item;
                 pairedFrom = playing->first;
                 r.completeSeek = true;
-                if (r.source.codec == 'f') r.landedFrame.reset();
+                r.landedFrame.reset();
                 r.wavOrigin = 0;
             } else if (landed && !*landed && !r.estimated) {
                 // Decoded source coordinates outrank the pre-start LMS clock.
