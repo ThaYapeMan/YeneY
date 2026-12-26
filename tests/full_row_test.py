@@ -25,6 +25,8 @@ formats = {
     # Use a whole number of AAC frames so ADTS needs no trailing padding.
     'aac': ('full.aac', ['-ar', '48000', '-c:a', 'aac']),
     'wavpack': ('full.wv', ['-c:a', 'wavpack']),
+    # Leave a two-second gap for the promised tail.
+    'short-mp3': ('short.mp3', ['-af', 'atrim=end_sample=969696', '-b:a', '192k']),
     'mp3': ('full.mp3', ['-b:a', '192k']),
     'aiff': ('full.aif', ['-c:a', 'pcm_s24be']),
     'mp4': ('fast.m4a', ['-c:a', 'aac', '-movflags', '+faststart']),
@@ -38,10 +40,48 @@ def prepare(base, kind):
         subprocess.run(['ffmpeg', '-v', 'error', '-i', str(base/'input-0.wav'), *options,
                         '-metadata', 'title=Title & 0', '-metadata', 'album=Album & fixture',
                         str(base/'library'/name)], check=True)
+    if kind == 'short-mp3':
+        overstate(base/'library'/name)
     if kind == 'aiff':
         # Exercise LMS's FLAC conversion, including a new STREAMINFO on seek.
         with (base/'prefs/server.prefs').open('a') as prefs:
             prefs.write('disabledformats:\n  - aif-pcm-*-*\n  - aif-aif-*-*\n')
+
+
+def overstate(path):
+    # The source is shorter by 77 whole MPEG frames. Keep the packets
+    # intact and restore only the original 24-second length promise.
+    data = bytearray(path.read_bytes())
+    mark = max(data.find(b'Info'), data.find(b'Xing'))
+    assert mark >= 0 and data[mark + 7] & 1
+    count = int.from_bytes(data[mark + 8:mark + 12], 'big')
+    data[mark + 8:mark + 12] = (count + 77).to_bytes(4, 'big')
+    path.write_bytes(data)
+
+
+def short_mp3(c):
+    # The speaker can fetch the same immutable bytes before and during
+    # the padded tail. Only the natural successor may change the address.
+    s = c['sonos']
+    uri = start_rows(c)
+    log = c['base']/'bridge.log'
+    wait_fast(lambda: 'row complete occurrence=1 ' in log.read_text(), 'padded first row', 10)
+    mark = len(s.requests)
+    digest = file_digest(uri)
+    time.sleep(max(0, 22.2 - s.position.milliseconds()/1000))
+    assert s.position['TrackURI'] == uri and s.transport_state == 'PLAYING'
+    assert file_digest(uri) == digest
+    natural_change(c)
+    text = log.read_text()
+    lines = [line for line in text.splitlines() if 'Xing short ' in line]
+    assert len(lines) == 1, lines
+    counts = dict(word.split('=') for word in lines[0].split() if '=' in word)
+    assert int(counts['promised']) == 24 * 44100
+    assert int(counts['actual']) + int(counts['silence']) == 24 * 44100
+    assert int(counts['silence']) > 44100
+    assert 'stream error:' not in text and 'relay fault=' not in text
+    assert not s.actions('Stop') and not writes(s, mark)
+    print('PASS immutable short MP3 into successor', lines[0], flush=True)
 
 
 def file_digest(uri):
@@ -217,7 +257,9 @@ if __name__ == '__main__':
     os.environ.update(YENEY_FULL_ROW=sys.argv[1], YENEY_FAKE_WEBSOCKET='1',
                       YENEY_POSITION_SOURCE='websocket')
     # Mixed rows need WAV output. Native FLAC fallback uses hires-controls.
-    if sys.argv[2:] == ['replaced']:
+    if sys.argv[1] == 'short-mp3':
+        with_fixture(short_mp3, bridge_environment={'YENEY_QUEUE_PACING': 'off'})
+    elif sys.argv[2:] == ['replaced']:
         with_fixture(replaced, bridge_environment={'YENEY_QUEUE_FORMAT': 'wav'})
     elif sys.argv[2:] == ['controls']:
         with_fixture(controls)
