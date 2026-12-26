@@ -9,7 +9,7 @@ import time
 from seek_decisions import assert_moves
 from exact_position.fixture import wait_fast, with_fixture
 from queue_sonos_fake import request
-from repeat_real_lms import writes
+from repeat_real_lms import boundary, writes
 from served_queue_audio import RowHeader
 from timing_room_real_lms import query_clock
 
@@ -17,7 +17,8 @@ from timing_room_real_lms import query_clock
 formats = {
     'flac': ('0.flac', []),
     # Exercise both converted streams and PCM with no landed frame.
-    'vorbis': ('full.ogg', ['-c:a', 'libvorbis']),
+    # LMS needs an audio page before the fractional seek point.
+    'vorbis': ('full.ogg', ['-c:a', 'libvorbis', '-page_duration', '200000']),
     'opus': ('full.opus', ['-c:a', 'libopus']),
     'wav': ('full.wav', ['-c:a', 'pcm_s16le']),
     'oggflac': ('full.ogf', ['-c:a', 'flac', '-f', 'ogg']),
@@ -87,6 +88,90 @@ def replaced(c):
     print('PASS replaced row', os.environ['YENEY_FULL_ROW'], flush=True)
 
 
+def natural_change(c):
+    s = c['sonos']
+    mark = len(s.requests)
+    cli = lambda text: c['cli'](text, c['mac'])
+    # Prefetch a real successor prefix, then let the playing clock reach EOF.
+    time.sleep(max(0, 21 - s.position.milliseconds()/1000))
+    s.prefetch_row(2)
+    count = len(c['packets']('STMs'))
+    time.sleep(max(0, 24 - s.position.milliseconds()/1000))
+    assert s.transport_state == 'PLAYING' and s.position['Track'] == '1'
+    assert len(c['packets']('STMs')) == count
+    s.local_api.buffering_seconds = 0
+    s.finish_row()
+    time.sleep(2)
+    _, lms, speaker, held = query_clock(c)
+    starts = len(c['packets']('STMs')) - count
+    print(os.environ['YENEY_FULL_ROW'], 'next LMS_ms', round(lms), 'speaker_ms', round(speaker), 'starts', starts, flush=True)
+    assert starts == 1 and not held and abs(lms - speaker) <= 30
+    assert cli('playlist index ?')[-1] == '1' and s.position['Track'] == '2'
+    assert not writes(s, mark) and not s.errors
+
+
+def control_move(c, uri, target):
+    # Include the command round trip in the two-second observation.
+    s = c['sonos']
+    mark = len(s.requests)
+    start = time.monotonic()
+    c['cli']('time ' + str(target), c['mac'])
+    time.sleep(max(0, start + 2 - time.monotonic()))
+    _, lms, speaker, held = query_clock(c)
+    actions = writes(s, mark)
+    print('move', target, round(lms), round(speaker), actions, flush=True)
+    assert actions == ['Seek'] and s.position['TrackURI'] == uri
+    assert s.actions('Seek')[-1][1]['Unit'] == 'REL_TIME'
+    assert not held and abs(lms - speaker) <= 30
+    assert int(target) * 1000 <= speaker < int(target) * 1000 + 3000
+
+
+def transport(c):
+    # Exercise selection in both directions after resuming the moved row.
+    s = c['sonos']
+    cli = lambda text: c['cli'](text, c['mac'])
+    cli('pause 1')
+    wait_fast(lambda: s.transport_state == 'PAUSED_PLAYBACK', 'pause')
+    time.sleep(.8)
+    cli('pause 0')
+    wait_fast(lambda: s.transport_state == 'PLAYING', 'resume')
+    time.sleep(1)
+    for step, row in [('+1', '2'), ('-1', '1')]:
+        count = len(c['packets']('STMs'))
+        mark = len(s.requests)
+        cli('playlist index ' + step)
+        wait_fast(lambda: s.position['Track'] == row, 'navigation ' + step, 8)
+        time.sleep(1)
+        assert cli('playlist index ?')[-1] == str(int(row) - 1)
+        assert len(c['packets']('STMs')) == count + 1
+        assert writes(s, mark) == ['Seek'], writes(s, mark)
+
+
+def controls(c):
+    # Keep one address across repeated producer changes, including a
+    # fractional rewind and an uninterrupted final stretch to the next row.
+    s = c['sonos']
+    uri = start_rows(c)
+    log = c['base']/'bridge.log'
+    wait_fast(lambda: 'row complete occurrence=1 ' in log.read_text(), 'complete', 10)
+    time.sleep(.8)
+    targets = (12, 17, 5, .6, 20, 8)
+    for target in targets:
+        control_move(c, uri, target)
+    transport(c)
+    for repeat, mode, row in [(1, 'REPEAT_ONE', 1), (2, 'REPEAT_ALL', 2)]:
+        c['cli']('playlist repeat ' + str(repeat), c['mac'])
+        wait_fast(lambda: s.play_mode == mode, mode, 5)
+        control_move(c, uri, 15)
+        time.sleep(2)
+        boundary(c, row)
+    boundary(c, 1)
+    control_move(c, uri, 20)
+    natural_change(c)
+    assert_moves(c['base'], [(target, 'kept') for target in (*targets, 15, 15, 20)])
+    print('PASS controls', os.environ['YENEY_FULL_ROW'], flush=True)
+
+
 def run(c):
     # Check the immutable audio across a move and through the next start.
     kind = os.environ['YENEY_FULL_ROW']
@@ -116,22 +201,8 @@ def run(c):
     lines = log.read_text().splitlines()
     if kind != 'flac':
         assert sum('queue seek comparison ' in line for line in lines) == 1
-    # Prefetch a real successor prefix, then let the playing clock reach EOF.
-    time.sleep(max(0, 21 - s.position.milliseconds()/1000))
-    s.prefetch_row(2)
-    count = len(c['packets']('STMs'))
-    time.sleep(max(0, 24 - s.position.milliseconds()/1000))
-    assert s.transport_state == 'PLAYING' and s.position['Track'] == '1'
-    assert len(c['packets']('STMs')) == count
-    s.local_api.buffering_seconds = 0
-    s.finish_row()
-    time.sleep(2)
-    _, lms, speaker, held = query_clock(c)
-    starts = len(c['packets']('STMs')) - count
-    print(kind, 'next LMS_ms', round(lms), 'speaker_ms', round(speaker), 'starts', starts, flush=True)
-    assert starts == 1 and not held and abs(lms - speaker) <= 30
-    assert cli('playlist index ?')[-1] == '1' and s.position['Track'] == '2'
-    assert writes(s, mark) == ['Seek'] and not s.errors
+    natural_change(c)
+    assert writes(s, mark) == ['Seek']
     # Include any later reconciliation up to the natural row change.
     assert_moves(c['base'], [(12, 'kept')])
     for line in log.read_text().splitlines():
@@ -146,6 +217,8 @@ if __name__ == '__main__':
     # Mixed rows need WAV output. Native FLAC fallback uses hires-controls.
     if sys.argv[2:] == ['replaced']:
         with_fixture(replaced, bridge_environment={'YENEY_QUEUE_FORMAT': 'wav'})
+    elif sys.argv[2:] == ['controls']:
+        with_fixture(controls)
     else:
         # Read both copies without pacing a second download past the boundary.
         with_fixture(run, bridge_environment={'YENEY_QUEUE_PACING': 'off'})
