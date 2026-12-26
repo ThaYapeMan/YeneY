@@ -513,7 +513,8 @@ class Room:
         states = sorted({x[2] for x in samples})
         self.notes.append(f'{states} {m}/{i} row {r} {a:.2f}/{b:g}s starts={starts} writes={actions}')
         if mode:
-            target = index if mode == 1 else 0
+            # Repeat all advances from an interior row before wrapping.
+            target = index if mode == 1 else (index + 1) % len(self.album)
             check(states == ['PLAYING'] and (m,i,r) == ('play',target,target+1), 'repeat row or transport')
             check(0 <= a < 6 and 0 <= b < 6 and abs(a-b) < 1.5, 'repeat clock')
             check(starts == 1, 'repeat start count')
@@ -550,6 +551,12 @@ class Room:
             self.load_fresh(None, 0)
             self.repeat_edge(last, 0, 1)
             self.repeat_edge(last, 1, 0, original)
+            # Prepare a normal successor first. Then move under repeat one
+            # and change to all while the duplicate is ready.
+            self.fresh()
+            self.lms('playlist repeat 1')
+            self.wait_mode('REPEAT_ONE')
+            self.repeat_edge(0, 1, 2)
             return
         self.fresh(repeat=1 if case == 'one' else 2)
         if case == 'off':

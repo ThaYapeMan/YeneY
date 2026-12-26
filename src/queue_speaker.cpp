@@ -734,6 +734,33 @@ bool QueueRoom::Impl::confirmRemotePause(const std::optional<int64_t> &pauseTime
     return true;
 }
 
+// A speaker change without an upcoming LMS producer needs one selection (I1).
+bool QueueRoom::Impl::awaitObservedRow(const TransportReading &reading, const AudibleRows &rows) {
+    const auto &items = rowOwner.layout();
+    if (current && rows.it != items.end() && rows.it->stream != current && reading.transport == "PLAYING") {
+        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
+        const auto identity = rowOwner.sourceToken(owner);
+        const auto slot = !identity ? std::optional<queue_audio::QueueWindow::Slot>{} : window.find(*identity);
+        const auto previousOwner = rows.previousItem == items.end() ? 0 :
+            rows.previousItem->owner ? rows.previousItem->owner : rows.previousItem->stream;
+        const auto previousIndex = rowOwner.sourceIndex(previousOwner);
+        // Repeat one can leave the adjacent URI backed by a producer from
+        // before the last flush. Its audio is reusable but its clock is not.
+        const bool naturalBoundary = rows.previousItem != items.end() && rows.previousItem->item &&
+            previousIndex && slot && (slot->index == *previousIndex + 1 ||
+                (repeatMode == "REPEAT_ALL" && rows.finalItem && rows.it == items.begin() && rows.it->stream > current)) &&
+            rows.previousItem->frames <= (lastElapsed + 3) * rows.previousItem->item->descriptor().rate;
+        shadow.row(reading.uri, unsigned(rows.it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
+        if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
+        if (naturalBoundary && rows.it->stream < current) {
+            arbitrateSelection(slot->token, "speaker-nav");
+            // Wait for the selected clock before signalling an audible start.
+            return rowOwner.selectionAt(slot->index).has_value();
+        }
+    }
+    return false;
+}
+
 // Check ownership, sample the clock and transport, then identify the audible
 // row. Resolve movement and end evidence before reporting playback or pause.
 void QueueRoom::Impl::observe() {
@@ -766,20 +793,7 @@ void QueueRoom::Impl::observe() {
     rows.it = std::find_if(items.begin(), items.end(), [&](const auto &i) { return i.uri == reading.uri; });
     if (!acceptTransport(reading)) return;
     locateAudibleRow(reading, rows);
-    if (current && rows.it != items.end() && rows.it->stream != current && reading.transport == "PLAYING") {
-        const auto owner = rows.it->owner ? rows.it->owner : rows.it->stream;
-        const auto identity = rowOwner.sourceToken(owner);
-        const auto slot = !identity ? std::optional<queue_audio::QueueWindow::Slot>{} : window.find(*identity);
-        const auto previousOwner = rows.previousItem == items.end() ? 0 :
-            rows.previousItem->owner ? rows.previousItem->owner : rows.previousItem->stream;
-        const auto previousIndex = rowOwner.sourceIndex(previousOwner);
-        const bool naturalBoundary = rows.previousItem != items.end() && rows.previousItem->item &&
-            previousIndex && slot && (slot->index == *previousIndex + 1 ||
-                (repeatMode == "REPEAT_ALL" && rows.finalItem && rows.it == items.begin() && rows.it->stream > current)) &&
-            rows.previousItem->frames <= (lastElapsed + 3) * rows.previousItem->item->descriptor().rate;
-        shadow.row(reading.uri, unsigned(rows.it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
-        if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
-    }
+    if (awaitObservedRow(reading, rows)) return;
     shadow.row(reading.uri, rows.it == items.end() ? 0 : unsigned(rows.it - items.begin()) + 1);
     if (!inspectRow(rows)) return;
     SeekReading seek;

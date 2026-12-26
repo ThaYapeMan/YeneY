@@ -9337,6 +9337,48 @@
       "time_judging": true
     },
     {
+      "name": "repeat-change-move",
+      "label": "repeat-change-move",
+      "target": "main",
+      "command": "python3 tests/repeat_change_test.py move",
+      "environment": {},
+      "prerequisites": {"full": "test-run"},
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 35,
+      "reason": "Check the prepared clock after switching away from repeat one.",
+      "modes": ["full"],
+      "time_judging": true
+    },
+    {
+      "name": "repeat-change-plain",
+      "label": "repeat-change-plain",
+      "target": "main",
+      "command": "python3 tests/repeat_change_test.py plain",
+      "environment": {},
+      "prerequisites": {"full": "test-run"},
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 35,
+      "reason": "Check the prepared clock after switching away from repeat one.",
+      "modes": ["full"],
+      "time_judging": true
+    },
+    {
+      "name": "repeat-change-off",
+      "label": "repeat-change-off",
+      "target": "main",
+      "command": "python3 tests/repeat_change_test.py off",
+      "environment": {},
+      "prerequisites": {"full": "test-run"},
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 35,
+      "reason": "Check the prepared clock after switching away from repeat one.",
+      "modes": ["full"],
+      "time_judging": true
+    },
+    {
       "name": "full-row-unfinished",
       "label": "full-row-unfinished",
       "target": "main",
@@ -9725,6 +9767,9 @@
       "full-row-controls-wavpack",
       "full-row-controls-aac",
       "full-row-controls-oggflac",
+      "repeat-change-move",
+      "repeat-change-plain",
+      "repeat-change-off",
       "full-row-unfinished",
       "exact-position-fractional-header",
       "exact-position-partial"
