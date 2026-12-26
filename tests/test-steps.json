@@ -9085,8 +9085,8 @@
       "time_judging": true
     },
     {
-      "name": "full-row-replaced-mp4x replaced",
-      "label": "full-row-replaced-mp4x replaced",
+      "name": "full-row-replaced-mp4x",
+      "label": "full-row-replaced-mp4x",
       "target": "main",
       "command": "python3 tests/full_row_test.py mp4x replaced",
       "environment": {},
@@ -9239,8 +9239,8 @@
       "time_judging": true
     },
     {
-      "name": "full-row-controls-mp4x controls",
-      "label": "full-row-controls-mp4x controls",
+      "name": "full-row-controls-mp4x",
+      "label": "full-row-controls-mp4x",
       "target": "main",
       "command": "python3 tests/full_row_test.py mp4x controls",
       "environment": {},
