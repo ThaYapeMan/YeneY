@@ -254,10 +254,13 @@ struct QueueRoom::Impl {
     void findEditAnchor(WindowTarget &nav, WindowPlan &plan);
     bool selectAudibleSlot(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot);
     void finishWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_audio::PlaylistSnapshot &snapshot);
+    // A window can be reconciled repeatedly for one LMS producer.
+    uint64_t loggedSeek = 0;
+    void logWindowSeek(size_t index, const queue_audio::QueueRecord &producer,
+                       uint64_t seekMs, const std::string &rejection);
     void seekRetainedRow(
         WindowTarget &nav,
         std::vector<Entry> &target,
-        const queue_audio::QueueRecord *producer,
         const std::optional<uint64_t> &rendererMs,
         uint64_t seekMs,
         bool rewind);

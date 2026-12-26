@@ -5,6 +5,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
+from seek_decisions import assert_moves
 from hires_move_test import Download, frame_offsets
 from queue_binary_test import Binary, HTTP
 from queue_sonos_fake import FiniteDeviceAudio
@@ -31,6 +32,8 @@ def check_move(bridge, model, delay, target, control):
     lms_time(bridge, target)
     time.sleep(2)
     elapsed = bridge.elapsed()
+    # Check after STAT so the assertion cannot shift the sample.
+    assert_moves(bridge.base, [(target, 'kept')])
     rate = model.row.header.rate
     with model.audio_lock:
         moves = [args['Target'] for _, args, *_ in speaker.actions('Seek')[seeks:]

@@ -2,6 +2,7 @@
 """Navigation after an LMS move while file conversion is unfinished."""
 import time
 
+from seek_decisions import assert_moves
 from hires_lms_move_test import lms_time, run
 from queue_binary_test import Device
 from sonos_app import App
@@ -49,7 +50,8 @@ def exercise(bridge, model, case):
         lms_time(bridge, 20 if case == 'end' else 12)
         if case in ('joined', 'wav'):
             bridge.until(lambda: bridge.items() and bridge.items()[0]['uri'] != uri, 6)
-            assert 'result=replaced' in (bridge.base/'bridge.log').read_text()
+            # Joined and WAV fallbacks still own exactly one decision.
+            assert_moves(bridge.base, [(12, 'replaced')])
             return
         if case == 'shutdown':
             assert server.seeking.wait(2)
@@ -76,6 +78,11 @@ def exercise(bridge, model, case):
             bridge.until(lambda: len(bridge.packets('STMs')) == 3, 3)
             assert len(bridge.packets('STMs')) == 3
             assert not speaker.actions('Next')
+    # A drag below the offset causes one LMS echo, with no second speaker seek.
+    moves = [] if case == 'unmoved' else [(20 if case == 'end' else 12, 'kept')]
+    if case == 'drags':
+        moves.append((3, 'kept'))
+    assert_moves(bridge.base, moves)
     assert not speaker.errors, speaker.errors
 
 

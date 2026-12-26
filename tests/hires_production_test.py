@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from http.server import ThreadingHTTPServer
 
+from seek_decisions import assert_moves
 from hires_lms_move_test import Binary, Download, FiniteDeviceAudio, frame_offsets, lms_time
 from queue_binary_test import request
 
@@ -63,7 +64,10 @@ def exercise(bridge, model, moves):
     # the room finishes selecting before the player checks for deferral.
     assert len(bridge.packets('STMc')) == 1 + len(moves)
     server.release.set()
-    return copies(bridge, uri)
+    # Count after sealing to include repeated reconciliation during production.
+    result = copies(bridge, uri)
+    assert_moves(bridge.base, [(target, 'kept') for target in moves])
+    return result
 
 
 def run(rate, moves):

@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 
+from seek_decisions import assert_moves
 from exact_position.fixture import wait_fast, with_fixture
 from queue_sonos_fake import request
 from repeat_real_lms import writes
@@ -55,7 +56,8 @@ def file_digest(uri):
         conn.close()
 
 
-def run(c):
+def start_rows(c):
+    # Both scenarios need the same generated track and a real successor.
     kind = os.environ['YENEY_FULL_ROW']
     s = c['sonos']
     s.realtime = True
@@ -65,7 +67,32 @@ def run(c):
     cli('playlist repeat 0')
     cli('playlistcontrol cmd:load track_id:' + first + ',' + c['ids'][2])
     wait_fast(lambda: len(c['items']()) == 2 and s.transport_state == 'PLAYING', 'playing', 12)
-    uri = s.position['TrackURI']
+    return s.position['TrackURI']
+
+
+def replaced(c):
+    # A mixed row cannot satisfy the plain-file promise. Reconcile long
+    # enough to catch a repeated fallback while its successor is prepared.
+    cli = lambda text: c['cli'](text, c['mac'])
+    cli('playerpref transitionType 1')
+    cli('playerpref transitionDuration 2')
+    uri = start_rows(c)
+    log = c['base']/'bridge.log'
+    wait_fast(lambda: 'row complete occurrence=1 ' in log.read_text(), 'sealed mixed row', 8)
+    time.sleep(.8)
+    cli('time 12')
+    time.sleep(2)
+    assert c['sonos'].position['TrackURI'] != uri
+    assert_moves(c['base'], [(12, 'replaced')])
+    print('PASS replaced row', os.environ['YENEY_FULL_ROW'], flush=True)
+
+
+def run(c):
+    # Check the immutable audio across a move and through the next start.
+    kind = os.environ['YENEY_FULL_ROW']
+    s = c['sonos']
+    cli = lambda text: c['cli'](text, c['mac'])
+    uri = start_rows(c)
     log = c['base']/'bridge.log'
     wait_fast(lambda: 'row complete occurrence=1 ' in log.read_text(), 'sealed first row', 8)
     before = file_digest(uri)
@@ -87,8 +114,6 @@ def run(c):
     assert file_digest(uri) == before
     assert s.position.milliseconds() < 21000
     lines = log.read_text().splitlines()
-    decisions = [line for line in lines if 'queue window seek ' in line]
-    assert len(decisions) == 1 and 'result=kept' in decisions[0] and 'position_ms=12000' in decisions[0]
     if kind != 'flac':
         assert sum('queue seek comparison ' in line for line in lines) == 1
     # Prefetch a real successor prefix, then let the playing clock reach EOF.
@@ -107,6 +132,8 @@ def run(c):
     assert starts == 1 and not held and abs(lms - speaker) <= 30
     assert cli('playlist index ?')[-1] == '1' and s.position['Track'] == '2'
     assert writes(s, mark) == ['Seek'] and not s.errors
+    # Include any later reconciliation up to the natural row change.
+    assert_moves(c['base'], [(12, 'kept')])
     for line in log.read_text().splitlines():
         if 'queue seek ' in line or 'queue window seek ' in line:
             print(line)
@@ -116,5 +143,9 @@ def run(c):
 if __name__ == '__main__':
     os.environ.update(YENEY_FULL_ROW=sys.argv[1], YENEY_FAKE_WEBSOCKET='1',
                       YENEY_POSITION_SOURCE='websocket')
-    # Read both copies without pacing a second download past the boundary.
-    with_fixture(run, bridge_environment={'YENEY_QUEUE_PACING': 'off'})
+    # Mixed rows need WAV output. Native FLAC fallback uses hires-controls.
+    if sys.argv[2:] == ['replaced']:
+        with_fixture(replaced, bridge_environment={'YENEY_QUEUE_FORMAT': 'wav'})
+    else:
+        # Read both copies without pacing a second download past the boundary.
+        with_fixture(run, bridge_environment={'YENEY_QUEUE_PACING': 'off'})

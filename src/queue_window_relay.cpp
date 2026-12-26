@@ -225,32 +225,44 @@ void QueueRoom::Impl::finishWindowSeek(WindowTarget &nav, WindowPlan &plan, queu
     publish();
 }
 
+// Reconciliation can revisit a rejected target. Only a new producer
+// represents another move, even when the requested time is unchanged.
+void QueueRoom::Impl::logWindowSeek(size_t index, const queue_audio::QueueRecord &producer,
+                                    uint64_t seekMs, const std::string &rejection) {
+    const auto occurrence = producer.source.occurrence;
+    if (loggedSeek == occurrence) return;
+    loggedSeek = occurrence;
+    std::string decision;
+    if (rejection.empty()) {
+        decision = " decision=in-item landed_frame=" +
+            (producer.landedFrame ? std::to_string(*producer.landedFrame) : "unknown") +
+            " warmup=" + std::to_string(producer.warmupFrames) +
+            " wav_origin=" + std::to_string(producer.wavOrigin) +
+            " attach_offset=" + std::to_string(producer.attachOffset) +
+            " produced_frames=" + std::to_string(producer.item->producedFrames()) +
+            (producer.fileOwned ? " result=kept reason=native-file" : " result=kept reason=stored");
+    } else {
+        decision = " decision=fallback reason=" + rejection + " result=replaced";
+    }
+    logQueue("window seek lms_index=" + std::to_string(index) +
+        " position_ms=" + std::to_string(seekMs) + decision +
+        " occurrence=" + std::to_string(occurrence) + " lms_commands=0");
+}
+
 // Rebind the retained row and seek only if the controller still owns the move (I4, I5).
 void QueueRoom::Impl::seekRetainedRow(
     WindowTarget &nav,
     std::vector<Entry> &target,
-    const queue_audio::QueueRecord *producer,
     const std::optional<uint64_t> &rendererMs,
     uint64_t seekMs,
     bool rewind) {
     const auto &items = rowOwner.layout();
     auto &navigationToken = nav.navigationToken;
     auto &navigationItem = nav.navigationItem;
-    auto &audible = nav.audible;
     auto retained = std::find_if(items.begin(), items.end(), [&](const auto &e) {
         return e.uri == target.front().uri;
     });
     if (retained == items.end()) throw std::logic_error("seek target missing");
-    logQueue("window seek lms_index=" + std::to_string(audible->index) +
-        " position_ms=" + std::to_string(seekMs) +
-        " decision=in-item landed_frame=" + (producer->landedFrame ? std::to_string(*producer->landedFrame) : "unknown") +
-        " warmup=" + std::to_string(producer->warmupFrames) +
-        " wav_origin=" + std::to_string(producer->wavOrigin) +
-        " attach_offset=" + std::to_string(producer->attachOffset) +
-        " produced_frames=" + std::to_string(producer->item->producedFrames()) +
-        " occurrence=" + std::to_string(producer->source.occurrence) +
-        (producer->fileOwned ? " result=kept reason=native-file" : " result=kept reason=stored") +
-        " lms_commands=0");
     rowOwner.rebindClock(size_t(retained - items.begin()), navigationItem->stream);
     current = retained->stream;
     if (navigationItem->uri != retained->uri) owned.erase(navigationItem->uri);
@@ -292,10 +304,7 @@ bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_a
             const auto rejected = producer->pairingRejections.find(target.empty() ? 0 : target.front().stream);
             const std::string reason = !producer->seekReason.empty() ? producer->seekReason :
                 rejected != producer->pairingRejections.end() ? rejected->second : "unpaired";
-            logQueue("window seek lms_index=" + std::to_string(audible->index) +
-                " position_ms=" + std::to_string(producer->requestedMs) +
-                " decision=fallback reason=" + reason +
-                " occurrence=" + std::to_string(producer->source.occurrence) + " result=replaced lms_commands=0");
+            logWindowSeek(audible->index, *producer, producer->requestedMs, reason);
         }
         if (producer != records.end() && producer->seekPositionMs) {
             const auto selection = rowOwner.selectionAt(audible->index);
@@ -315,14 +324,13 @@ bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_a
             const auto seekMs = exactRendererMs ? *exact : statusSeekMs;
             const auto rendererMs = exactRendererMs ? exactRendererMs : statusRendererMs;
             if (rendererMs) {
-                seekRetainedRow(nav, target, &*producer, rendererMs, seekMs, rewind);
+                logWindowSeek(audible->index, *producer, seekMs, {});
+                seekRetainedRow(nav, target, rendererMs, seekMs, rewind);
                 finishWindowSeek(nav, plan, snapshot);
                 return false;
             }
-            logQueue("window seek lms_index=" + std::to_string(audible->index) +
-                " position_ms=" + std::to_string(seekMs) +
-                " decision=fallback reason=" + producer->seekReason +
-                " occurrence=" + std::to_string(producer->source.occurrence) + " result=replaced lms_commands=0");
+            logWindowSeek(audible->index, *producer, seekMs,
+                          producer->seekReason.empty() ? "outside-retained-row" : producer->seekReason);
         }
     }
     return true;
