@@ -18,7 +18,7 @@ formats = {
     'flac': ('0.flac', []),
     # Exercise both converted streams and PCM with no landed frame.
     # LMS needs an audio page before the fractional seek point.
-    'vorbis': ('full.ogg', ['-c:a', 'libvorbis', '-page_duration', '200000']),
+    'vorbis': ('full.ogg', ['-c:a', 'libvorbis', '-page_duration', '400000']),
     'opus': ('full.opus', ['-c:a', 'libopus']),
     'wav': ('full.wav', ['-c:a', 'pcm_s16le']),
     'oggflac': ('full.ogf', ['-c:a', 'flac', '-f', 'ogg']),
@@ -163,7 +163,9 @@ def controls(c):
         c['cli']('playlist repeat ' + str(repeat), c['mac'])
         wait_fast(lambda: s.play_mode == mode, mode, 5)
         control_move(c, uri, 15)
-        time.sleep(2)
+        # Reach the prefetch point on the moving clock so the fake does not
+        # inject a second forward seek just before testing the repeat.
+        time.sleep(max(0, 21 - s.position.milliseconds()/1000))
         boundary(c, row)
     boundary(c, 1)
     control_move(c, uri, 20)
