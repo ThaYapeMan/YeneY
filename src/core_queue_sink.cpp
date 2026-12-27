@@ -1147,7 +1147,8 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
     if (!speakerClock || it == records.end() || !it->second.item)
         return;
     auto &r = it->second;
-    const auto previousElapsed = speakerElapsed;
+    // Publish the confirmed position and end any outage under the same lock.
+    pendingRead = std::chrono::steady_clock::time_point{};
     // A confirmed start still needs actual source PCM, not silence-only output.
     const auto produced = r.item->producedFrames();
     if (!produced && r.parent && r.productionComplete &&
@@ -1212,8 +1213,6 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
         speakerElapsed =
             uint32_t(std::min<uint64_t>(UINT32_MAX, (audibleFrame - old.first) * 1000 / old.source.rate));
     }
-    if (speakerElapsed != previousElapsed || changed || speakerState != state)
-        speakerElapsedAt = std::chrono::steady_clock::now();
     if (audibleSource && speakerState != state) {
         speakerState = state;
         speakerStates.push_back({audibleSource, state});
@@ -1259,13 +1258,16 @@ std::optional<uint32_t> CoreQueueSink::audibleElapsedMs(uint64_t occurrence) con
     return coarseSpeakerElapsed();
 }
 std::optional<uint32_t> CoreQueueSink::coarseSpeakerElapsed() const {
-    if (!extrapolateSpeaker || speakerState != yeney::PlaybackState::Playing ||
-        !speakerElapsed || speakerElapsedAt == std::chrono::steady_clock::time_point{})
+    // Count only whole seconds of unanswered time. The age of the last
+    // change includes earlier, successful polls and would double-count them.
+    const auto pending = pendingRead.load();
+    if (pending == std::chrono::steady_clock::time_point{} ||
+        speakerState != yeney::PlaybackState::Playing || !speakerElapsed)
         return speakerElapsed;
     const auto record = records.find(audibleId);
     if (record == records.end() || !record->second.source.rate) return speakerElapsed;
-    auto elapsed = uint64_t(std::chrono::duration_cast<std::chrono::milliseconds>(
-        std::chrono::steady_clock::now() - speakerElapsedAt).count());
+    auto elapsed = uint64_t(std::chrono::duration_cast<std::chrono::seconds>(
+        std::chrono::steady_clock::now() - pending).count()) * 1000;
     if (record->second.promised) {
         const auto remaining = *record->second.promised - std::min(*record->second.promised, speakerItemFrame);
         elapsed = std::min(elapsed, remaining * 1000 / record->second.source.rate);

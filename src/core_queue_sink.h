@@ -90,8 +90,7 @@ class CoreQueueSink : public yeney::Sink {
     std::optional<yeney::PlaybackState> speakerState;
     std::optional<uint32_t> speakerElapsed;
     uint64_t recoveredClockOccurrence = 0;
-    std::chrono::steady_clock::time_point speakerElapsedAt{};
-    std::atomic_bool extrapolateSpeaker{false};
+    std::atomic<std::chrono::steady_clock::time_point> pendingRead{};
     std::optional<uint32_t> coarseSpeakerElapsed() const;
     std::function<std::optional<uint32_t>()> preciseElapsed;
     uint64_t preciseOccurrence = 0;
@@ -174,7 +173,18 @@ public:
     void rebindRecoveredClock(uint64_t from, uint64_t to);
     void speakerPosition(uint64_t occurrence, uint64_t renderedFrame, yeney::PlaybackState, bool recovered = false);
     void positionClock(uint64_t occurrence, std::function<std::optional<uint32_t>()> clock);
-    void extrapolateSpeakerClock(bool enabled) { extrapolateSpeaker = enabled; }
+    // Retries must not restart the outage clock.
+    void extrapolateSpeakerClock(bool enabled) {
+        using Clock = std::chrono::steady_clock;
+        if (!enabled) pendingRead = Clock::time_point{};
+        else if (pendingRead.load() == Clock::time_point{}) pendingRead = Clock::now();
+    }
+    void speakerReadAnswered() {
+        // After a missed poll, wait for an actual position before resynchronizing.
+        using Clock = std::chrono::steady_clock;
+        if (Clock::now() - pendingRead.load() < std::chrono::milliseconds(500))
+            pendingRead = Clock::time_point{};
+    }
     std::optional<uint32_t> relativeElapsedMs(uint64_t occurrence, uint32_t coarseOrigin) const;
     bool speakerDriven() const override;
     std::optional<yeney::EncodedSpool> encodedSpool(uint64_t) override;

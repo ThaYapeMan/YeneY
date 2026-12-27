@@ -9393,6 +9393,20 @@
       "time_judging": true
     },
     {
+      "name": "coarse-read",
+      "label": "coarse-read",
+      "target": "main",
+      "command": "python3 tests/coarse_read_test.py",
+      "environment": {"YENEY_LMS_VOLUME": "off"},
+      "prerequisites": {"full": "test-run"},
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 45,
+      "reason": "Hold normal speaker replies during playback and after a seek to catch clock jumps.",
+      "modes": ["full"],
+      "time_judging": true
+    },
+    {
       "name": "full-row-short-xing",
       "label": "full-row-short-xing",
       "target": "main",
@@ -9799,6 +9813,7 @@
       "repeat-change-plain",
       "repeat-change-off",
       "full-row-short-mp3",
+      "coarse-read",
       "full-row-short-xing",
       "full-row-unfinished",
       "exact-position-fractional-header",

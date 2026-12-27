@@ -39,7 +39,8 @@ void QueueRoom::Impl::waitForSpeakerRead(const upnp::QueueReadUnanswered &error)
 void QueueRoom::Impl::speakerAnswered() {
     const auto now = Clock::now();
     speakerActivity()();
-    queue.extrapolateSpeakerClock(false);
+    // A transport reply alone cannot correct an extrapolated position.
+    queue.speakerReadAnswered();
     if (!unansweredReads) return;
     const auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(now - firstUnanswered).count();
     logQueue("speaker answering silent_ms=" + std::to_string(duration) + " unanswered=" + std::to_string(unansweredReads));
