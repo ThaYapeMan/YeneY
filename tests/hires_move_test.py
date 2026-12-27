@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Hold the original download while the app moves beyond the stored prefix."""
 import os
+from pathlib import Path
+import shutil
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -53,6 +55,46 @@ class Download(BaseHTTPRequestHandler):
             pass
 
 
+class LateAudio(FiniteDeviceAudio):
+    def transitioning(self):
+        # A single sample consumed here exposed the old shifted comparison.
+        self.stamp -= 1 / self.row.header.rate
+        super().transitioning()
+
+
+def compare_pcm(bridge, case, received, stored, sample, offset):
+    # The temporary fixture disappears at shutdown. Preserve both sides and
+    # the original source so an independent decode can identify the bad one.
+    if received == stored:
+        return
+    root = Path(__file__).resolve().parents[1] / '.test-cache' / 'timing-04'
+    folder = root / f'difference-{case}-{time.time_ns()}'
+    folder.mkdir(parents=True)
+    (folder / 'received').write_bytes(received)
+    (folder / 'stored').write_bytes(stored)
+    shutil.copyfile(bridge.base / '0.flac', folder / 'source.flac')
+    common = min(len(received), len(stored))
+    first = next((i for i in range(common) if received[i] != stored[i]), common)
+    detail = (f'received={len(received)} stored={len(stored)} first={first} '
+              f'block={sample // 256} sample={sample} wire={offset}')
+    lines = (bridge.base / 'bridge.log').read_text().splitlines()
+    (folder / 'details').write_text(detail + '\n' + '\n'.join(
+        line for line in lines if 'queue second' in line))
+    raise AssertionError(f'{detail} evidence={folder}')
+
+
+def check_move_block(bridge, case, uri, header, first, received):
+    # Use the same decoded block coordinates after the original row completes.
+    offset, sample = header.frame_range(first)
+    client, response = request(uri, byte_range=f'bytes={offset}-')
+    try:
+        reference = RowReader(response, header, sample)
+        compare_pcm(bridge, case, received, reference.read_pcm(len(received)), sample, offset)
+    finally:
+        response.close()
+        client.close()
+
+
 def run(case="move"):
     os.environ["YENEY_QUEUE_FORMAT"] = "flac-fixed"
     os.environ["YENEY_QUEUE_PACING"] = "on" if case in ("controls", "catchup") else "off"
@@ -72,7 +114,8 @@ def run(case="move"):
         try:
             bridge = Binary(rates=(96000, 96000), native_flac=server)
             speaker = bridge.sonos
-            model = FiniteDeviceAudio(speaker, progressive=True, prefetch=False)
+            audio = LateAudio if case == "late" else FiniteDeviceAudio
+            model = audio(speaker, progressive=True, prefetch=False)
             speaker.device_audio = model
             speaker.hires_moves = True
             model.start()
@@ -170,11 +213,11 @@ def run(case="move"):
             start = time.monotonic()
             with model.audio_lock:
                 app.drag(18)
-                assert model.row.buffer
-                assert model.row.header.samples == 24*48000
+                # The remaining buffer can already be shorter than the block.
+                header = model.row.header
+                first, received = model.move_block
+                assert received and header.samples == 24*48000
                 assert speaker.position["RelTime"] == "00:00:18"
-                first = model.row.start
-                received = bytes(model.row.buffer)
             elapsed = time.monotonic()-start
             if case in ("move", "stored"):
                 time.sleep(max(0, start+2-time.monotonic()))
@@ -184,15 +227,7 @@ def run(case="move"):
                 assert bridge.items()[0]['uri'] == uri and len(speaker.edit_events) == edits
             timer.join()
             bridge.until(lambda: bridge.packets("STMd"), 6)
-            # Read the same block through the original, now complete row.
-            offset, sample = model.row.header.frame_range(first)
-            client, response = request(uri, byte_range=f'bytes={offset}-')
-            try:
-                reference = RowReader(response, model.row.header, sample)
-                assert received == reference.read_pcm(len(received))
-            finally:
-                response.close()
-                client.close()
+            check_move_block(bridge, case, uri, header, first, received)
             if case == "fallback":
                 assert "asks=4" in log() and "end=store-fallback" in log()
                 assert elapsed >= 1

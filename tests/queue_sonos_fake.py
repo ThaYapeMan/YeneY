@@ -713,6 +713,9 @@ class FiniteDeviceAudio:
         retry.start()
         try:
             self.open_current(offset, resync=bool(offset))
+            # transitioning() ticks even under the reentrant audio lock.
+            # Save the entire decoded block before that tick consumes its prefix.
+            self.move_block = self.row.start, bytes(self.row.buffer)
             self.frame = self.row.start
         finally:
             retry.cancel()
