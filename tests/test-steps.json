@@ -9393,6 +9393,20 @@
       "time_judging": true
     },
     {
+      "name": "full-row-short-xing",
+      "label": "full-row-short-xing",
+      "target": "main",
+      "command": "python3 tests/full_row_test.py short-xing",
+      "environment": {},
+      "prerequisites": {"full": "test-run"},
+      "phase": "quiet",
+      "run_alone": true,
+      "seconds": 45,
+      "reason": "Verify a short MP3 retains its promised length and advances naturally.",
+      "modes": ["full"],
+      "time_judging": true
+    },
+    {
       "name": "full-row-unfinished",
       "label": "full-row-unfinished",
       "target": "main",
@@ -9785,6 +9799,7 @@
       "repeat-change-plain",
       "repeat-change-off",
       "full-row-short-mp3",
+      "full-row-short-xing",
       "full-row-unfinished",
       "exact-position-fractional-header",
       "exact-position-partial"

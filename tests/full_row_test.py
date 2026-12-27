@@ -26,6 +26,8 @@ formats = {
     'aac': ('full.aac', ['-ar', '48000', '-c:a', 'aac']),
     'wavpack': ('full.wv', ['-c:a', 'wavpack']),
     # Leave a two-second gap for the promised tail.
+    # A valid trim range need not come from a recognized encoder.
+    'short-xing': ('xing.mp3', ['-af', 'atrim=end_sample=969696', '-b:a', '192k']),
     'short-mp3': ('short.mp3', ['-af', 'atrim=end_sample=969696', '-b:a', '192k']),
     'mp3': ('full.mp3', ['-b:a', '192k']),
     'aiff': ('full.aif', ['-c:a', 'pcm_s24be']),
@@ -40,15 +42,15 @@ def prepare(base, kind):
         subprocess.run(['ffmpeg', '-v', 'error', '-i', str(base/'input-0.wav'), *options,
                         '-metadata', 'title=Title & 0', '-metadata', 'album=Album & fixture',
                         str(base/'library'/name)], check=True)
-    if kind == 'short-mp3':
-        overstate(base/'library'/name)
+    if kind in ('short-mp3', 'short-xing'):
+        overstate(base/'library'/name, kind)
     if kind == 'aiff':
         # Exercise LMS's FLAC conversion, including a new STREAMINFO on seek.
         with (base/'prefs/server.prefs').open('a') as prefs:
             prefs.write('disabledformats:\n  - aif-pcm-*-*\n  - aif-aif-*-*\n')
 
 
-def overstate(path):
+def overstate(path, kind):
     # The source is shorter by 77 whole MPEG frames. Keep the packets
     # intact and restore only the original 24-second length promise.
     data = bytearray(path.read_bytes())
@@ -56,6 +58,10 @@ def overstate(path):
     assert mark >= 0 and data[mark + 7] & 1
     count = int.from_bytes(data[mark + 8:mark + 12], 'big')
     data[mark + 8:mark + 12] = (count + 77).to_bytes(4, 'big')
+    if kind == 'short-xing':
+        # Leave every trim field intact but remove the seek-origin proof.
+        encoder = data.index(b'Lavc', mark)
+        data[encoder:encoder+4] = b'Test'
     path.write_bytes(data)
 
 
@@ -257,7 +263,7 @@ if __name__ == '__main__':
     os.environ.update(YENEY_FULL_ROW=sys.argv[1], YENEY_FAKE_WEBSOCKET='1',
                       YENEY_POSITION_SOURCE='websocket')
     # Mixed rows need WAV output. Native FLAC fallback uses hires-controls.
-    if sys.argv[1] == 'short-mp3':
+    if sys.argv[1] in ('short-mp3', 'short-xing'):
         with_fixture(short_mp3, bridge_environment={'YENEY_QUEUE_PACING': 'off'})
     elif sys.argv[2:] == ['replaced']:
         with_fixture(replaced, bridge_environment={'YENEY_QUEUE_FORMAT': 'wav'})
