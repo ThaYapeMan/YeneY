@@ -1307,10 +1307,10 @@ bool CoreQueueSink::holdElapsedZero() const {
 std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, uint32_t coarseOrigin) const {
     std::lock_guard<std::mutex> lock(mutex);
     if (occurrence != audibleSource) return {};
-    if (occurrence == heldStart) return 0;
     const auto fitted = preciseElapsed && occurrence == preciseOccurrence ? preciseElapsed() : std::nullopt;
     const auto value = fitted ? fitted : coarseSpeakerElapsed();
-
+    // An unanswered identity read cannot hold back a running fit or outage estimate.
+    if (occurrence == heldStart && value == speakerElapsed) return 0;
     // A timer can run between speakerPosition and positionClock. The fitted
     // source still owns this origin while its callback is being replaced.
     const bool refreshing = !preciseElapsed && occurrence == preciseOccurrence;

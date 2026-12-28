@@ -59,6 +59,9 @@ static void bufferedStart(const Config &config) {
         sink.positionClock(1, [] { return 4u; });
         assert(sink.holdElapsedZero() && sink.relativeElapsedMs(1, 0) == 0);
     }
+    // The fitted clock can start while the next identity read is unanswered.
+    sink.positionClock(1, [] { return 50u; });
+    assert(sink.relativeElapsedMs(1, 0) == 50);
     sink.speakerPosition(1, 400, playing);
     assert(!sink.holdElapsedZero() && sink.relativeElapsedMs(1, 0) == 50);
     assert(!sink.takeAudibleStart(first));
