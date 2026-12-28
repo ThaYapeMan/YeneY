@@ -76,6 +76,8 @@ public:
     }
     bool decodeAhead() const override { return relayPath; }
     bool speakerDriven() const override { return relayPath; }
+    // A confirmed buffering start must carry zero through every timer tick.
+    bool holdElapsedZero() const override { return relayPath && relay.holdElapsedZero(); }
     void contentPosition(uint64_t frame, bool known) override { contentPosition(frame, known, 0); }
     void contentPosition(uint64_t frame, bool known, uint64_t warmup) override {
         bridge::consumptionContent().set(frame, known);

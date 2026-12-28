@@ -549,10 +549,6 @@ struct QueueRoom::Impl::PlaybackUpdate {
 // Map the resolved transport to a playback state and end coordinate (I5).
 bool QueueRoom::Impl::choosePlayback(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek, const EndEvidence &end, PlaybackUpdate &update) {
     const auto &items = rowOwner.layout();
-    // A held coordinate would start LMS interpolation and reset it every
-    // 50 ms. Wait for playback before announcing a new audible occurrence.
-    if (clock.precise && speakerTransitioning(clock.precise->state) &&
-        (current != rows.it->stream || state == "STOPPED")) return false;
     update.playback = clock.precise && speakerTransitioning(clock.precise->state) ? (state == "PAUSED" ? yeney::PlaybackState::Paused : yeney::PlaybackState::Playing)
                           : reading.transport == "PLAYING"           ? yeney::PlaybackState::Playing
                           : reading.transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused
@@ -624,7 +620,7 @@ std::optional<int64_t> QueueRoom::Impl::remotePauseTime(const AudibleRows &rows,
     return pauseTime;
 }
 
-// Stop once at the mirror limit or publish the owned clock to the core (I5).
+// Confirm the selected row even while its clock is held for buffering (I5).
 bool QueueRoom::Impl::reportPlayback(const ClockReading &clock, const AudibleRows &rows, const EndEvidence &end, const PlaybackUpdate &update) {
     const bool naturalEnd = end.naturalEnd;
     if (naturalEnd && rows.limitStop) {
@@ -635,9 +631,9 @@ bool QueueRoom::Impl::reportPlayback(const ClockReading &clock, const AudibleRow
         if (!observationPending()) speakerCommand("stop", "playlist-limit");
         return false;
     }
-    queue.speakerPosition(current, naturalEnd ? end.realEnd :
-                          update.elapsedMs * rows.it->item->descriptor().rate / 1000, update.playback,
-                          std::exchange(recoveredSpeakerPosition, false));
+    const auto frame = naturalEnd ? end.realEnd : update.elapsedMs * update.rate / 1000;
+    queue.speakerPosition(current, frame, update.playback, std::exchange(recoveredSpeakerPosition, false),
+                          clock.precise && (!speakerPlaying(clock.precise->state) || !update.elapsedMs));
     if (clock.precise && !naturalEnd) {
         const auto owner = queue.audibleOccurrence();
         const auto baseline = queue.audibleElapsedMs(owner);

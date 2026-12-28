@@ -94,6 +94,8 @@ class CoreQueueSink : public yeney::Sink {
     std::optional<uint32_t> coarseSpeakerElapsed() const;
     std::function<std::optional<uint32_t>()> preciseElapsed;
     uint64_t preciseOccurrence = 0;
+    // A buffering row already owns its start, but LMS must not extrapolate yet.
+    uint64_t heldStart = 0;
     uint64_t interruptedAudible = 0;
     uint64_t describedLast = 0, active = 0, audibleId = 0, audibleFrame = 0, submitted = 0;
     uint64_t continuationSerial = UINT64_MAX / 2, producingSegment = 0;
@@ -175,7 +177,9 @@ public:
     bool takeQueueRefetch() override { return refetchRequested.exchange(false); }
     void reanchorSpeaker(uint64_t occurrence, uint32_t sourceOriginMs, uint32_t seekPositionMs);
     void rebindRecoveredClock(uint64_t from, uint64_t to);
-    void speakerPosition(uint64_t occurrence, uint64_t renderedFrame, yeney::PlaybackState, bool recovered = false);
+    void speakerPosition(uint64_t occurrence, uint64_t renderedFrame, yeney::PlaybackState, bool recovered = false,
+                         bool buffering = false);
+    bool holdElapsedZero() const override;
     void positionClock(uint64_t occurrence, std::function<std::optional<uint32_t>()> clock);
     // Retries must not restart the outage clock.
     void extrapolateSpeakerClock(bool enabled) {

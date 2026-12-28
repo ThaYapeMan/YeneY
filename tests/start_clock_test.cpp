@@ -39,9 +39,35 @@ static void startClock(const Config &config) {
     assert(sink.relativeElapsedMs(1, origin) == 282);
 }
 
+// A confirmed row may buffer across many ticks. Announce it once and let
+// the core distinguish its held zero from a running gapless start.
+static void bufferedStart(const Config &config) {
+    CoreQueueSink sink("BufferedStart", config, 1);
+    sink.useSpeakerClock();
+    sink.coreEvent("strm", 1, 0);
+    sink.trackDescriptor({1, 8000, 48000, 0, 0});
+    sink.trackBoundary(0, {8000, 24, 2, false}, false);
+    std::vector<yeney::Frame> pcm(1000, {256, -256});
+    assert(sink.write(pcm.data(), pcm.size(), false) == pcm.size());
+    sink.waitIdle();
+    const auto playing = yeney::PlaybackState::Playing;
+    yeney::AudibleStart first;
+    sink.speakerPosition(1, 0, playing, false, true);
+    assert(sink.takeAudibleStart(first));
+    for (unsigned tick = 0; tick < 3; ++tick) {
+        sink.speakerPosition(1, 32, playing, false, true);
+        sink.positionClock(1, [] { return 4u; });
+        assert(sink.holdElapsedZero() && sink.relativeElapsedMs(1, 0) == 0);
+    }
+    sink.speakerPosition(1, 400, playing);
+    assert(!sink.holdElapsedZero() && sink.relativeElapsedMs(1, 0) == 50);
+    assert(!sink.takeAudibleStart(first));
+}
+
 int main() {
     std::string pattern = testTempRoot() + "/start-clock-XXXXXX";
     Config config;
     config.root = mkdtemp(pattern.data());
     startClock(config);
+    bufferedStart(config);
 }

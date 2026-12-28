@@ -1227,7 +1227,7 @@ void CoreQueueSink::scheduleSpeakerWork(uint64_t id, bool changed, bool estimate
     });
 }
 
-void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered) {
+void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered, bool buffering) {
     std::unique_lock<std::mutex> lock(mutex);
     preciseElapsed = {};
     const auto it = records.find(id);
@@ -1251,7 +1251,11 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
         speakerState.reset();
         prefixPending = true;
     }
+    const auto previous = audibleSource;
     updateSpeakerElapsed(id, r, frame, produced, recovered);
+    // Keep an existing mid-track coordinate across a rebuffer. Only a
+    // newly audible source can start a zero hold, including a seek restart.
+    heldStart = buffering && (previous != audibleSource || heldStart == audibleSource) ? audibleSource : 0;
     if (audibleSource && speakerState != state) {
         speakerState = state;
         speakerStates.push_back({audibleSource, state});
@@ -1294,11 +1298,17 @@ std::optional<uint32_t> CoreQueueSink::coarseSpeakerElapsed() const {
     }
     return uint32_t(std::min<uint64_t>(UINT32_MAX, *speakerElapsed + elapsed));
 }
+// Only the relative clock is held. Renderer coordinates still drive pairing.
+bool CoreQueueSink::holdElapsedZero() const {
+    std::lock_guard<std::mutex> lock(mutex);
+    return heldStart && heldStart == audibleSource;
+}
+
 std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, uint32_t coarseOrigin) const {
     std::lock_guard<std::mutex> lock(mutex);
     if (occurrence != audibleSource) return {};
-    std::optional<uint32_t> fitted;
-    if (preciseElapsed && occurrence == preciseOccurrence) fitted = preciseElapsed();
+    if (occurrence == heldStart) return 0;
+    const auto fitted = preciseElapsed && occurrence == preciseOccurrence ? preciseElapsed() : std::nullopt;
     const auto value = fitted ? fitted : coarseSpeakerElapsed();
 
     // A timer can run between speakerPosition and positionClock. The fitted
