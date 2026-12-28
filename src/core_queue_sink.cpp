@@ -1158,6 +1158,27 @@ bool CoreQueueSink::handleSilentItem(uint64_t id, const QueueRecord &r, uint64_t
     return produced <= r.prefixFrames;
 }
 
+// Keep the previous source audible until the speaker has crossed the prefix.
+void CoreQueueSink::beginAudibleSource(uint64_t id, QueueRecord &r, bool recovered) {
+    prefixPending = false;
+    r.audible = now();
+    const auto source = r.parent ? r.parent : id < UINT64_MAX / 2 ? id : UINT64_MAX - id;
+    if (source != audibleSource) {
+        if (audibleSource && records[audibleSource].end < 0)
+            records[audibleSource].end = now();
+        speakerElapsed = 0;
+    }
+    audibleSource = source;
+    if (recovered) recoveredClockOccurrence = source;
+    if (!r.parent && id < UINT64_MAX / 2)
+        audibleSignals.push_back({id, r.first + r.prefixFrames, true});
+    else if (r.parent && cachedReanchor) {
+        const auto &parent = records.at(r.parent);
+        audibleSignals.push_back({r.parent, parent.first + parent.prefixFrames, true});
+    }
+    cachedReanchor = false;
+}
+
 void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered) {
     std::unique_lock<std::mutex> lock(mutex);
     preciseElapsed = {};
@@ -1189,23 +1210,7 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
     audibleFrame = std::max(audibleFrame, std::min(r.first + producerFrame, submitted));
     if (frame >= r.prefixFrames) {
         if (prefixPending) {
-            prefixPending = false;
-            r.audible = now();
-            const auto source = r.parent ? r.parent : id < UINT64_MAX / 2 ? id : UINT64_MAX - id;
-            if (source != audibleSource) {
-                if (audibleSource && records[audibleSource].end < 0)
-                    records[audibleSource].end = now();
-                speakerElapsed = 0;
-            }
-            audibleSource = source;
-            if (recovered) recoveredClockOccurrence = source;
-            if (!r.parent && id < UINT64_MAX / 2)
-                audibleSignals.push_back({id, r.first + r.prefixFrames, true});
-            else if (r.parent && cachedReanchor) {
-                const auto &parent = records.at(r.parent);
-                audibleSignals.push_back({r.parent, parent.first + parent.prefixFrames, true});
-            }
-            cachedReanchor = false;
+            beginAudibleSource(id, r, recovered);
         }
         const auto sourceFrames =
             r.estimated ? r.segmentOffset + frame :
