@@ -1140,17 +1140,8 @@ bool CoreQueueSink::speakerDriven() const {
     std::lock_guard<std::mutex> lock(mutex);
     return speakerClock;
 }
-void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered) {
-    std::unique_lock<std::mutex> lock(mutex);
-    preciseElapsed = {};
-    const auto it = records.find(id);
-    if (!speakerClock || it == records.end() || !it->second.item)
-        return;
-    auto &r = it->second;
-    // Publish the confirmed position and end any outage under the same lock.
-    pendingRead = std::chrono::steady_clock::time_point{};
-    // A confirmed start still needs actual source PCM, not silence-only output.
-    const auto produced = r.item->producedFrames();
+// A silent final segment still closes the parent at its actual frame count.
+bool CoreQueueSink::handleSilentItem(uint64_t id, const QueueRecord &r, uint64_t produced, yeney::PlaybackState state) {
     if (!produced && r.parent && r.productionComplete &&
         state==yeney::PlaybackState::Stopped && audibleSource==r.parent) {
         uint64_t total=0;
@@ -1162,9 +1153,23 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
         if(speakerState!=state)speakerStates.push_back({r.parent,state});
         speakerState=state;paused=true;
         notifyProgress();
-        return;
+        return true;
     }
-    if (produced <= r.prefixFrames)
+    return produced <= r.prefixFrames;
+}
+
+void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered) {
+    std::unique_lock<std::mutex> lock(mutex);
+    preciseElapsed = {};
+    const auto it = records.find(id);
+    if (!speakerClock || it == records.end() || !it->second.item)
+        return;
+    auto &r = it->second;
+    // Publish the confirmed position and end any outage under the same lock.
+    pendingRead = std::chrono::steady_clock::time_point{};
+    // A confirmed start still needs actual source PCM, not silence-only output.
+    const auto produced = r.item->producedFrames();
+    if (handleSilentItem(id, r, produced, state))
         return;
     const bool changed = audibleId != id;
     const bool completedContinuation = state == yeney::PlaybackState::Stopped && r.parent &&

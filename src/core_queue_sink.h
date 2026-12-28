@@ -119,6 +119,7 @@ class CoreQueueSink : public yeney::Sink {
     void appendEstimated(const std::vector<yeney::Frame> &, bool);
     void protectItems();
     void commit(uint64_t previous, const yeney::TrackDescriptor &next);
+    bool handleSilentItem(uint64_t id, const QueueRecord &r, uint64_t produced, yeney::PlaybackState state);
     void finish(const yeney::ItemBoundary &);
 
 public:
