@@ -192,6 +192,8 @@ struct QueueRoom::Impl {
     bool cachedMediaUri = false;
     std::chrono::steady_clock::time_point nextIdentityPoll{};
     std::optional<SpeakerPositionSample> previousPrecisePosition;
+    // Event delivery time is unknown until a timed reply replaces the event.
+    bool awaitingClockReply = false;
     struct RendererSeekPosition { uint64_t targetMs; double issued; };
     std::optional<RendererSeekPosition> rendererSeekPosition;
     // Verification can finish before playback reaches a fractional seek.

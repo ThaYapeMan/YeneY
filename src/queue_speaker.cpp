@@ -666,7 +666,13 @@ void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReadi
         logQueue("fractional seek occurrence=" + std::to_string(current) +
                  " position_ms=" + std::to_string(seek.reportedMs));
     }
-    if (crossed || clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
+    // A delayed playing event seeds both LMS and the exported clock at
+    // receipt. Refresh both once the first timed fit replaces that seed.
+    const bool playing = clock.precise && speakerPlaying(clock.precise->state);
+    const bool confirmed = playing && awaitingClockReply && !clock.precise->event;
+    awaitingClockReply = playing && clock.precise->event;
+    if (confirmed && current == update.previous && state == update.old) publish();
+    if (confirmed || crossed || clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
         requestStatus();
     if (current != update.previous || state != update.old) {
         publish();
