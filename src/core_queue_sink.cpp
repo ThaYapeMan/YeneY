@@ -1179,6 +1179,30 @@ void CoreQueueSink::beginAudibleSource(uint64_t id, QueueRecord &r, bool recover
     cachedReanchor = false;
 }
 
+// The prefix belongs to the old source even when the speaker has switched items.
+void CoreQueueSink::updateSpeakerElapsed(uint64_t id, QueueRecord &r, uint64_t frame, uint64_t produced, bool recovered) {
+    frame = std::min(frame, r.promised.value_or(produced));
+    speakerItemFrame = frame;
+    const auto producerFrame = r.pairedFrom && r.seekPositionMs && (r.landedFrame || r.completeSeek) ?
+        (frame > r.attachOffset - r.warmupFrames ? frame - (r.attachOffset - r.warmupFrames) : 0) : frame;
+    audibleFrame = std::max(audibleFrame, std::min(r.first + producerFrame, submitted));
+    if (frame >= r.prefixFrames) {
+        if (prefixPending) {
+            beginAudibleSource(id, r, recovered);
+        }
+        const auto sourceFrames =
+            r.estimated ? r.segmentOffset + frame :
+            id < UINT64_MAX / 2 ? frame - r.prefixFrames : audibleFrame - records.at(audibleSource).first;
+        const auto elapsed = uint32_t(
+            std::min<uint64_t>(UINT32_MAX, uint64_t(r.estimated ? 0 : r.sourceOriginMs) + sourceFrames * 1000 / r.source.rate));
+        speakerElapsed = elapsed;
+    } else if (audibleSource) {
+        const auto &old = records.at(audibleSource);
+        speakerElapsed =
+            uint32_t(std::min<uint64_t>(UINT32_MAX, (audibleFrame - old.first) * 1000 / old.source.rate));
+    }
+}
+
 void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered) {
     std::unique_lock<std::mutex> lock(mutex);
     preciseElapsed = {};
@@ -1203,26 +1227,7 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
         speakerState.reset();
         prefixPending = true;
     }
-    frame = std::min(frame, r.promised.value_or(produced));
-    speakerItemFrame = frame;
-    const auto producerFrame = r.pairedFrom && r.seekPositionMs && (r.landedFrame || r.completeSeek) ?
-        (frame > r.attachOffset - r.warmupFrames ? frame - (r.attachOffset - r.warmupFrames) : 0) : frame;
-    audibleFrame = std::max(audibleFrame, std::min(r.first + producerFrame, submitted));
-    if (frame >= r.prefixFrames) {
-        if (prefixPending) {
-            beginAudibleSource(id, r, recovered);
-        }
-        const auto sourceFrames =
-            r.estimated ? r.segmentOffset + frame :
-            id < UINT64_MAX / 2 ? frame - r.prefixFrames : audibleFrame - records.at(audibleSource).first;
-        const auto elapsed = uint32_t(
-            std::min<uint64_t>(UINT32_MAX, uint64_t(r.estimated ? 0 : r.sourceOriginMs) + sourceFrames * 1000 / r.source.rate));
-        speakerElapsed = elapsed;
-    } else if (audibleSource) {
-        const auto &old = records.at(audibleSource);
-        speakerElapsed =
-            uint32_t(std::min<uint64_t>(UINT32_MAX, (audibleFrame - old.first) * 1000 / old.source.rate));
-    }
+    updateSpeakerElapsed(id, r, frame, produced, recovered);
     if (audibleSource && speakerState != state) {
         speakerState = state;
         speakerStates.push_back({audibleSource, state});

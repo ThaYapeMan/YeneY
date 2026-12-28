@@ -121,6 +121,7 @@ class CoreQueueSink : public yeney::Sink {
     void commit(uint64_t previous, const yeney::TrackDescriptor &next);
     bool handleSilentItem(uint64_t id, const QueueRecord &r, uint64_t produced, yeney::PlaybackState state);
     void beginAudibleSource(uint64_t id, QueueRecord &r, bool recovered);
+    void updateSpeakerElapsed(uint64_t id, QueueRecord &r, uint64_t frame, uint64_t produced, bool recovered);
     void finish(const yeney::ItemBoundary &);
 
 public:
