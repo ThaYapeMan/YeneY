@@ -1301,11 +1301,13 @@ std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, ui
     if (preciseElapsed && occurrence == preciseOccurrence) fitted = preciseElapsed();
     const auto value = fitted ? fitted : coarseSpeakerElapsed();
 
-    // LMS keeps the seek offset while speakerPosition clears the fitted clock
-    // for a new baseline. Fitted and recovered clocks also keep a zero origin.
+    // A timer can run between speakerPosition and positionClock. The fitted
+    // source still owns this origin while its callback is being replaced.
+    const bool refreshing = !preciseElapsed && occurrence == preciseOccurrence;
     auto origin = coarseOrigin;
     const auto record = records.find(occurrence);
-    if (record != records.end() && (record->second.seekPositionMs || fitted || occurrence == recoveredClockOccurrence))
+    if (record != records.end() && (record->second.seekPositionMs || fitted || refreshing ||
+                                   occurrence == recoveredClockOccurrence))
         origin = record->second.seekPositionMs;
     return value ? std::optional<uint32_t>(*value >= origin ? *value - origin : 0) : std::nullopt;
 }

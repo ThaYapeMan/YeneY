@@ -549,6 +549,10 @@ struct QueueRoom::Impl::PlaybackUpdate {
 // Map the resolved transport to a playback state and end coordinate (I5).
 bool QueueRoom::Impl::choosePlayback(const ClockReading &clock, const TransportReading &reading, const AudibleRows &rows, const SeekReading &seek, const EndEvidence &end, PlaybackUpdate &update) {
     const auto &items = rowOwner.layout();
+    // A held coordinate would start LMS interpolation and reset it every
+    // 50 ms. Wait for playback before announcing a new audible occurrence.
+    if (clock.precise && speakerTransitioning(clock.precise->state) &&
+        (current != rows.it->stream || state == "STOPPED")) return false;
     update.playback = clock.precise && speakerTransitioning(clock.precise->state) ? (state == "PAUSED" ? yeney::PlaybackState::Paused : yeney::PlaybackState::Playing)
                           : reading.transport == "PLAYING"           ? yeney::PlaybackState::Playing
                           : reading.transport == "PAUSED_PLAYBACK" ? yeney::PlaybackState::Paused

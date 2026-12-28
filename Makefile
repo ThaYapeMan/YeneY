@@ -54,6 +54,10 @@ $(CORE_LIB): core-library
 build/core_sonos.o: build/%.o: src/%.cpp
 	g++ -std=c++17 -g -O3 -Wall -Wextra -Ithird_party/yeney-core $(BRIDGE_INCLUDES) $(DEPFLAGS) -c -o $@ $<
 
+# Give the timer a deterministic turn without delaying production playback.
+build/start-clock-bridge: $(filter-out build/queue_speaker.o,$(OBJS)) tests/start_clock_speaker.cpp src/queue_speaker.cpp build/libqueuecontroller.a build/libqueueitems.a $(CORE_LIB)
+	g++ $(BRIDGE_INCLUDES) -std=c++17 -O2 -g -o $@ tests/start_clock_speaker.cpp $(filter %.o %.a,$^) -lFLAC++ -lFLAC -lssl -lcrypto -lpthread
+
 yeney: $(OBJS) build/libqueuecontroller.a build/libqueueitems.a $(CORE_LIB)
 	g++ -g -o $@ $^ \
 		-lFLAC++ -lFLAC -lssl -lcrypto \
@@ -186,6 +190,8 @@ build/core_queue_sink.o: src/core_queue_sink.cpp
 	g++ -std=c++17 -g -O2 -Wall -Wextra $(BRIDGE_INCLUDES) $(DEPFLAGS) -c -o $@ $<
 build/queue-declaration-test: tests/queue_declaration_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB) src/upnp/queue_metadata.cpp build/upnp/xml.o
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -Itests -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
+build/start-clock-test: tests/start_clock_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB)
+	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 build/core-queue-sink-test: tests/core_queue_sink_test.cpp build/core_queue_sink.o build/libqueueitems.a $(CORE_LIB)
 	$(call compile-program,g++,-std=c++17 -g -O2 -Wall -Wextra -o $@ $(filter %.cpp %.o %.a,$^) -lFLAC -lcrypto -pthread)
 
@@ -377,7 +383,7 @@ TEST_PROGRAMS = queue-native-decoder-test encoder-test resume-state-test streame
     timing-probe-http-test timing-probe-field-test timing-probe-settings-test timing-contract-test \
     timing-tap-test lms-position-test cold-position-test field-cold-test \
     oct11-acquisition-test oct12-boundary-test queue-row-order-test queue-item-store-test \
-    queue-declaration-test core-queue-sink-test queue-flac-writer-test queue-flac-http-test second-reader-test \
+    queue-declaration-test start-clock-test start-clock-bridge core-queue-sink-test queue-flac-writer-test queue-flac-http-test second-reader-test \
     queue-route-test queue-metadata-test queue-actions-test queue-ownership-test \
     playback-mode-test queue-position-test stream-metrics-test stream-pacing-test \
     encoded-backpressure-test stream-pacing-encoder-test stream-metrics-lifetime-test xml-sanitize-test \

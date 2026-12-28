@@ -25,6 +25,8 @@
       "queue-route-test",
       "queue-item-store-test",
       "queue-row-order-test",
+      "start-clock-test",
+      "start-clock-bridge",
       "core-queue-sink-test",
       "timing-tap-test",
       "timing-contract-test",
@@ -88,6 +90,8 @@
       "queue-item-store-test",
       "queue-row-order-test",
       "queue-declaration-test",
+      "start-clock-test",
+      "start-clock-bridge",
       "core-queue-sink-test",
       "yeney-queue-dryrun",
       "queue-route-test",
@@ -3466,6 +3470,74 @@
         "cores": 12,
         "commit": "64c56731f407978e91cb0e8a65d1221d3a139daa"
       }
+    },
+    {
+      "name": "start-clock",
+      "target": "main",
+      "command": "./build/start-clock-test",
+      "environment": {
+        "YENEY_DEBUG": "",
+        "YENEY_LMS_VOLUME": "off",
+        "YENEY_VOLUME_MAX": "100",
+        "YENEY_LMS_ICON": "",
+        "YENEY_STREAM_PACING": "wall",
+        "YENEY_PLAYBACK_MODE": "stream",
+        "YENEY_START_LEAD_MS": "0",
+        "YENEY_TIMING_PROBE": "0",
+        "YENEY_TIMING_RAW": "0",
+        "YENEY_TIMING_PRIOR": "1",
+        "YENEY_TIMING_PUBLISH": "0",
+        "YENEY_TIMING_LOCKED_EVERY_S": "5",
+        "YENEY_AUDIBLE_OFFSET_MS": "0",
+        "YENEY_TIMING_STALE_S": "60"
+      },
+      "prerequisites": {
+        "full": "test-run",
+        "fast": "test-fast-run"
+      },
+      "phase": "quiet",
+      "reason": "Force a status read during clock replacement.",
+      "seconds": 0.05,
+      "modes": [
+        "full",
+        "fast"
+      ],
+      "label": "start-clock",
+      "time_judging": true
+    },
+    {
+      "name": "start-clock-lms",
+      "target": "main",
+      "command": "python3 tests/start_clock_lms.py",
+      "environment": {
+        "YENEY_DEBUG": "",
+        "YENEY_LMS_VOLUME": "off",
+        "YENEY_VOLUME_MAX": "100",
+        "YENEY_LMS_ICON": "",
+        "YENEY_STREAM_PACING": "wall",
+        "YENEY_PLAYBACK_MODE": "stream",
+        "YENEY_START_LEAD_MS": "0",
+        "YENEY_TIMING_PROBE": "0",
+        "YENEY_TIMING_RAW": "0",
+        "YENEY_TIMING_PRIOR": "1",
+        "YENEY_TIMING_PUBLISH": "0",
+        "YENEY_TIMING_LOCKED_EVERY_S": "5",
+        "YENEY_AUDIBLE_OFFSET_MS": "0",
+        "YENEY_TIMING_STALE_S": "60"
+      },
+      "prerequisites": {
+        "full": "test-run",
+        "fast": "test-fast-run"
+      },
+      "phase": "quiet",
+      "reason": "Force a status read during clock replacement.",
+      "seconds": 16,
+      "modes": [
+        "full",
+        "fast"
+      ],
+      "label": "start-clock-lms",
+      "time_judging": true
     },
     {
       "name": "t0067",
@@ -9579,6 +9651,8 @@
       "t0064",
       "t0065",
       "t0066",
+      "start-clock",
+      "start-clock-lms",
       "t0067",
       "t0068",
       "t0069",
@@ -9884,6 +9958,8 @@
       "t0062",
       "t0065",
       "t0066",
+      "start-clock",
+      "start-clock-lms",
       "t0067",
       "t0068",
       "t0069",
