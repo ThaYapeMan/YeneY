@@ -1203,6 +1203,30 @@ void CoreQueueSink::updateSpeakerElapsed(uint64_t id, QueueRecord &r, uint64_t f
     }
 }
 
+// Storage work may reacquire the position lock, so schedule it after unlocking.
+void CoreQueueSink::scheduleSpeakerWork(uint64_t id, bool changed, bool estimatedEpisode) {
+    if (changed || estimatedEpisode) enqueue([this, changed, id] {
+        bool deadline=false;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            const auto &playing=records.at(id);
+            const auto parent=playing.parent?playing.parent:id;
+            deadline=playing.estimated && !playing.parent && playing.promised && !records.at(parent).finalFrame &&
+                playing.incomplete.empty() && audibleId==id && audibleSource==parent && speakerElapsed &&
+                double(*playing.promised)/playing.source.rate-double(*speakerElapsed)/1000<=10;
+        }
+        if(deadline)publishEstimated(continuationAfter(id));
+        std::vector<uint64_t> pending;
+        {
+            std::lock_guard<std::mutex> lock(mutex);
+            for(const auto &p:records)
+                if(p.second.parent && !p.second.promised && p.second.item && p.second.incomplete.empty())pending.push_back(p.first);
+        }
+        for(auto id:pending)publishEstimated(id);
+        if(changed)protectItems();
+    });
+}
+
 void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::PlaybackState state, bool recovered) {
     std::unique_lock<std::mutex> lock(mutex);
     preciseElapsed = {};
@@ -1236,26 +1260,7 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
     const bool estimatedEpisode = r.estimated;
     lock.unlock();
     notifyProgress();
-    if (changed || estimatedEpisode) enqueue([this, changed, id] {
-        bool deadline=false;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            const auto &playing=records.at(id);
-            const auto parent=playing.parent?playing.parent:id;
-            deadline=playing.estimated && !playing.parent && playing.promised && !records.at(parent).finalFrame &&
-                playing.incomplete.empty() && audibleId==id && audibleSource==parent && speakerElapsed &&
-                double(*playing.promised)/playing.source.rate-double(*speakerElapsed)/1000<=10;
-        }
-        if(deadline)publishEstimated(continuationAfter(id));
-        std::vector<uint64_t> pending;
-        {
-            std::lock_guard<std::mutex> lock(mutex);
-            for(const auto &p:records)
-                if(p.second.parent && !p.second.promised && p.second.item && p.second.incomplete.empty())pending.push_back(p.first);
-        }
-        for(auto id:pending)publishEstimated(id);
-        if(changed)protectItems();
-    });
+    scheduleSpeakerWork(id, changed, estimatedEpisode);
 }
 bool CoreQueueSink::takeAudibleState(yeney::AudibleState &state) {
     std::lock_guard<std::mutex> lock(mutex);
