@@ -60,6 +60,7 @@
     ],
     "test-run": [
       "second-reader-test",
+      "reader-proof-test",
       "queue-native-decoder-test",
       "timing-probe-field-test",
       "timing-probe-settings-test",
@@ -6240,6 +6241,32 @@
       }
     },
     {
+      "name": "reader-proof-correct",
+      "label": "reader-proof-correct",
+      "target": "main",
+      "command": "python3 tests/reader_proof_test.py correct",
+      "environment": {"YENEY_LMS_VOLUME": "off"},
+      "prerequisites": {"full": "test-run"},
+      "phase": "parallel",
+      "reason": "Verify the reader comparison result for correct data.",
+      "seconds": 1,
+      "modes": ["full"],
+      "time_judging": false
+    },
+    {
+      "name": "reader-proof-corrupt",
+      "label": "reader-proof-corrupt",
+      "target": "main",
+      "command": "python3 tests/reader_proof_test.py corrupt",
+      "environment": {"YENEY_LMS_VOLUME": "off"},
+      "prerequisites": {"full": "test-run"},
+      "phase": "parallel",
+      "reason": "Verify the reader comparison result for corrupt data.",
+      "seconds": 1,
+      "modes": ["full"],
+      "time_judging": false
+    },
+    {
       "name": "second-reader",
       "label": "second-reader",
       "target": "main",
@@ -9846,6 +9873,8 @@
       "t0130",
       "t0131",
       "t0132",
+      "reader-proof-correct",
+      "reader-proof-corrupt",
       "second-reader",
       "hires-move",
       "hires-lms-move",

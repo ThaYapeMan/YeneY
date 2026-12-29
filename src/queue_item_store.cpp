@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "queue_item_store.h"
 #include "pcm_pack.h"
+#include "reader_proof.h"
 #include "wav_writer.h"
 #include <FLAC/stream_decoder.h>
 #include <FLAC/stream_encoder.h>
@@ -186,6 +187,8 @@ struct ItemState {
         return std::chrono::duration_cast<std::chrono::milliseconds>(
             std::chrono::steady_clock::now() - created).count();
     }
+    // Pending checks must not extend an abandoned row's lifetime.
+    std::vector<std::shared_ptr<ReaderProof>> pending;
     std::deque<RamChunk> ram;
     std::vector<HistoryChunk> history;
     ItemState(Descriptor d, uint64_t id) : descriptor(std::move(d)), serial(id) {}
@@ -204,6 +207,38 @@ struct StoreState {
     std::deque<std::pair<std::weak_ptr<ItemState>, unsigned>> remakes;
     std::list<std::weak_ptr<PackedSlot>> packedSlots;
     std::shared_ptr<std::atomic<uint64_t>> packedBytes = std::make_shared<std::atomic<uint64_t>>(0);
+    // A single lazy worker keeps history decompression off both production paths.
+    std::thread verifier;
+    std::deque<std::pair<std::weak_ptr<ItemState>, std::shared_ptr<ReaderProof>>> checks;
+    void verifyRows(const std::shared_ptr<StoreState> &owner) {
+        std::unique_lock<std::mutex> lock(mutex);
+        while (!stopped) {
+            changed.wait(lock, [&] { return stopped || !checks.empty(); });
+            if (stopped) break;
+            auto job = std::move(checks.front());
+            checks.pop_front();
+            const auto row = job.first.lock();
+            if (!row || row->fault) continue;
+            lock.unlock();
+            try {
+                Reader reader(owner, row, job.second->pcmOffset());
+                reader.diagnostic = true;
+                job.second->compare(reader);
+            } catch (const std::exception &) {
+                // Storage may disappear while checking. The destructor reports unknown.
+            }
+            lock.lock();
+        }
+    }
+    void schedule(const std::shared_ptr<ItemState> &row) noexcept {
+        try {
+            for (auto &proof : row->pending) checks.emplace_back(row, std::move(proof));
+        } catch (const std::bad_alloc &) {
+            // Diagnostics must not fail the audio writer under memory pressure.
+        }
+        row->pending.clear();
+        changed.notify_all();
+    }
     int lockFd = -1;
     ~StoreState() {
         if (lockFd >= 0)
@@ -247,6 +282,7 @@ struct StoreState {
     }
     void fail(ItemState &item, std::exception_ptr fault) {
         item.fault = std::move(fault);
+        item.pending.clear();
         for (const auto &chunk : item.ram)
             ram -= chunk.bytes.capacity();
         item.ram.clear();
@@ -483,6 +519,7 @@ Store::~Store() {
         state->packJobs.clear();
         state->changed.notify_all();
     }
+    if (state->verifier.joinable()) state->verifier.join();
     if (packer.joinable()) packer.join();
     std::lock_guard<std::mutex> lock(state->mutex);
     if (state->lockFd >= 0) {
@@ -722,6 +759,20 @@ void Item::append(const yeney::Frame *frames, size_t count, bool processed) {
     }
     store->changed.notify_all();
 }
+// Completion and HTTP close can occur in either order.
+void Item::verify(std::shared_ptr<ReaderProof> proof) const noexcept {
+    try {
+        std::lock_guard<std::mutex> lock(store->mutex);
+        if (store->stopped || state->fault || state->interrupted) return;
+        if (!store->verifier.joinable())
+            store->verifier = std::thread([owner=store] { owner->verifyRows(owner); });
+        state->pending.push_back(std::move(proof));
+        if (state->finished) store->schedule(state);
+    } catch (const std::exception &) {
+        // Failure to start a diagnostic leaves the result unknown.
+    }
+}
+
 void Item::finish() {
     std::lock_guard<std::mutex> writer(store->producer);
     std::unique_lock<std::mutex> lock(store->mutex);
@@ -736,6 +787,7 @@ void Item::finish() {
             store->spill(*state, lock);
         state->finished = true;
         state->producedMs = state->elapsedMs();
+        if (!state->pending.empty()) store->schedule(state);
         std::printf("yeney: queue row complete occurrence=%s frames=%llu produced_ms=%lld\n",
                     state->descriptor.occurrence.c_str(), static_cast<unsigned long long>(state->produced),
                     static_cast<long long>(state->producedMs));
@@ -766,6 +818,7 @@ void Item::interrupt() {
     store->check(*state);
     if (state->finished) return;
     while (!state->ram.empty()) store->spill(*state, lock);
+    state->pending.clear();
     state->interrupted = true;
     state->finished = true;
     store->changed.notify_all();
@@ -839,7 +892,6 @@ size_t Reader::read(char *output, size_t capacity, std::chrono::milliseconds tim
                                 FILE *file = fopen(h.path.c_str(), "rb");
                                 if (!file)
                                     throw std::runtime_error("history FLAC open failed");
-                                const auto first = h.first;
                                 const auto frames = h.frames;
                                 lock.unlock();
                                 try {
@@ -850,9 +902,8 @@ size_t Reader::read(char *output, size_t capacity, std::chrono::milliseconds tim
                                 }
                                 lock.lock();
                                 store->check(*state);
-                                decodedFirst = first;
                             } catch (...) {
-                                store->fail(*state, std::current_exception());
+                                if (!diagnostic) store->fail(*state, std::current_exception());
                                 throw;
                             }
                             decodedFirst = h.first;

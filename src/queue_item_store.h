@@ -53,6 +53,7 @@ struct Config {
 };
 struct StoreState;
 struct ItemState;
+class ReaderProof;
 class Reader;
 // The URL can retain this slot after quota admission drops its file.
 // A response retains the file separately, so it cannot be reclaimed mid-read.
@@ -102,6 +103,7 @@ public:
     // Hold already admitted audio for one HTTP response. Automatic quota
     // eviction still applies to other history; explicit cancellation wins.
     static std::shared_ptr<Item> retainAudio(const std::shared_ptr<Item> &);
+    void verify(std::shared_ptr<ReaderProof>) const noexcept;
     void append(const yeney::Frame *, size_t count, bool processed);
     void finish(); // Exact requires count; UpperBound permits short EOF; pending seals
     void interrupt(); // Retain produced audio; unavailable suffix still fails.
@@ -112,6 +114,8 @@ public:
 };
 class Reader {
     friend class Item;
+    friend struct StoreState;
+    bool diagnostic = false;
     std::shared_ptr<StoreState> store;
     std::shared_ptr<ItemState> state;
     uint64_t offset;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 #include "wav_writer.h"
 #include "second_reader.h"
+#include "reader_proof.h"
 #include "flac_writer.h"
 #include "consumption_diagnostic.h"
 #include "queue_item_store.h"
@@ -153,6 +154,7 @@ class FlacReader {
     Reader pcm;
     const Item &item;
     std::unique_ptr<SecondReader> second;
+    std::shared_ptr<ReaderProof> proof;
     uint64_t sending = UINT64_MAX;
     std::array<char, FlacLayout::headerSize> header;
     std::array<char, FlacLayout::blockSize * 6> input;
@@ -181,14 +183,28 @@ public:
         if (item.descriptor().second &&
             item.producedFrames() < frameIndex * FlacLayout::blockSize + layout.frameSamples(frameIndex))
             second = std::make_unique<SecondReader>(item.descriptor(), frameIndex, began, std::move(active));
+        if (second) {
+            try {
+                proof = std::make_shared<ReaderProof>(item.descriptor().occurrence, layout, frameIndex, offset);
+            } catch (const std::exception &) {
+                // A failed diagnostic must never change which decoder serves the row.
+            }
+        }
     }
     bool independent() const { return bool(second); }
-    void sent() {
-        if (second && sending != UINT64_MAX) second->sent(sending);
+    // A response can begin mid-frame or end before the last read was sent.
+    void sent(const char *data, size_t count) {
+        if (!second || sending == UINT64_MAX) return;
+        second->sent(sending);
+        if (proof) {
+            try { proof->sent(sending, data, count); }
+            catch (const std::exception &) { proof.reset(); }
+        }
     }
     void finish(const char *reason) {
         if (second) second->ending = reason;
         second.reset();
+        if (proof) item.verify(std::move(proof));
     }
 
     size_t read(char *target, size_t limit, std::chrono::milliseconds wait) {
@@ -435,13 +451,12 @@ bool serveRow(upnp::StreamRequest &request, const std::shared_ptr<Item> &publish
                 continue;
             }
             if (!n) { diagnostic.ending = "early-EOF"; break; }
-            if (paced && !budget.take(n, diagnostic.paceWait, active))
-                break;
+            if (paced && !budget.take(n, diagnostic.paceWait, active)) break;
             if (!send(bytes, n)) {
                 diagnostic.ending = errno == EAGAIN || errno == EWOULDBLOCK || errno == ETIMEDOUT ? "timeout" : "speaker-closed";
                 break;
             }
-            if (flacReader) flacReader->sent();
+            if (flacReader) flacReader->sent(bytes, n);
             diagnostic.served += n;
             left -= n;
             deadline = std::chrono::steady_clock::now() + wait;
