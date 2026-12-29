@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 """Decode gateway actions independently into the imitation AVTransport."""
-from queue_sonos_fake import Coordinator, Handler
+from queue_sonos_fake import Coordinator, Handler, Controller
 from sonos_app import App
 
 
@@ -30,7 +30,7 @@ def test_buttons():
         app = App(send)
         app.press('next')
         assert speaker.position['Track'] == '2'
-        app.press('previous')
+        app.press('previous', elapsed=1.8)
         assert speaker.position['Track'] == '1'
         app.press('pause')
         assert speaker.transport_state == 'PAUSED_PLAYBACK'
@@ -44,10 +44,46 @@ def test_buttons():
             assert speaker.play_mode == mode
         app.press('stop')
         assert speaker.transport_state == 'STOPPED'
-        assert sent == ['Next', 'Previous', 'Pause', 'Play', 'SeekTrack 7', 'SeekTime 0:02:05',
+        assert sent == ['Next', 'Previous', 'Pause', 'Play', 'SeekTrack 7', 'Play', 'SeekTime 0:02:05',
                         'SetPlayMode REPEAT_ALL', 'SetPlayMode SHUFFLE_NOREPEAT', 'Stop']
     finally:
         speaker.close()
+
+
+def test_capture():
+    # Check exact wire arguments independently of bridge reaction.
+    s = Coordinator()
+    try:
+        s.items = [dict(uri=str(i)) for i in range(4)]
+        s.uri = 'x-rincon-queue:RINCON_TEST#0'
+        s.crossfade = False
+        controller = Controller(s)
+        app = App(controller.send, controller.call)
+        app.tap(2)
+        seek, play = controller.calls[-2:]
+        assert seek[1] == 'Seek' and seek[2]['Unit'] == 'TRACK_NR'
+        assert play[0]-seek[0] >= .05 and play[2]['Speed'] == '1'
+        app.press('previous', elapsed=9)
+        assert controller.calls[-1][2]['Target'] == '00:00:00'
+        app.press('previous', restart=False)
+        assert s.position['Track'] == '1'
+        for mode in ('REPEAT_ALL', 'REPEAT_ONE', 'NORMAL'):
+            app.repeat()
+            assert s.play_mode == mode
+        for enabled in (True, False):
+            app.shuffle(enabled)
+            assert s.play_mode == ('SHUFFLE_NOREPEAT' if enabled else 'NORMAL')
+            app.mute(enabled)
+            app.crossfade(enabled)
+            assert s.muted == s.crossfade == enabled
+        app.volume([10, 12, 14])
+        assert [x[2]['DesiredVolume'] for x in controller.calls[-3:]] == ['10', '12', '14']
+        revision = s.update
+        assert app.move(4, 2)['UpdateID'] == revision+1
+        assert app.remove(3)['TotalMatches'] == 3
+        assert app.clear()['TotalMatches'] == 0 and s.update == revision+3
+    finally:
+        s.close()
 
 
 def test_library_hours():
@@ -64,5 +100,6 @@ def test_library_hours():
 
 
 if __name__ == '__main__':
+    test_capture()
     test_library_hours()
     test_buttons()

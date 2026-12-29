@@ -40,10 +40,10 @@ case intervals with bridge journals, and the table. Remove them after review.
   navigation, no CLI selection, no sampled stop and agreement on the next row.
   Polling cannot establish acoustic continuity. Repeat and live speaker mode
   changes have no agreed success condition and are observations.
-* The app adapter uses AVTransport equivalents. The October queue probe
-  fixtures show Next changing row and a late Previous restarting the same
-  row. Use Previous for back and a zero time seek for the restart effect.
-  The observations do not identify the private app protocol.
+* The [Windows app captures](sonos-app-commands.md) guide cases 06
+  (early Previous), 07 (double-click), 27 (late Previous) and 28 (paused drag).
+  Case 28 records the paused LMS query separately from the position sent
+  to LMS because the query can stay frozen until resume.
 
 ## Standalone real LMS attempts
 
@@ -52,3 +52,11 @@ case intervals with bridge journals, and the table. Remove them after review.
 keeps its text evidence in a unique sibling `failed/<attempt>` directory,
 outside both rotation passes. The default cache is `~/.cache/yeney-test`.
 After making the report, delete the reviewed attempt directories manually.
+
+### Captured controls
+
+Previous restarts the current row at or after a **supposed 3 second boundary**.
+The captures bracket it at 1.8 and 9 seconds. Tests can force either choice.
+Double-click sends the track seek and then Play 50 ms later. A paused drag
+sends only the time seek. Queue edits, mute, volume and crossfade are local
+imitation actions and are refused on the real-room interface.

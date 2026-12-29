@@ -703,6 +703,32 @@ class Room:
         self.notes.append(f'{ms(start)}ms rows={count} mode={self.mode()}')
         check(self.lms('playlist tracks ?')[-1] == '0' and count == '0', 'queue remains')
 
+    def late_previous(self):
+        # Use the measured late range so a restart cannot be mistaken for navigation.
+        self.fresh()
+        self.wait(lambda m, i, s, r, a, b: b >= 9 and a >= 9, 14)
+        start = time.time()
+        self.app.press('previous')
+        self.wait(lambda m, i, s, r, a, b: i == 0 and r == 1 and 0 <= a < 2 and 0 <= b < 2)
+        self.playing(0)
+        check(not any('command=playlist index ' in line for _, line in self.logs(start)), 'index change')
+
+    def paused_drag(self):
+        # Observe both the frozen LMS query and the actual report before Play.
+        self.fresh()
+        time.sleep(3)
+        self.app.press('pause')
+        self.wait(lambda m, i, s, *_: m == 'pause' and s == 'PAUSED_PLAYBACK')
+        start = time.time()
+        self.app.drag(12)
+        sample = self.wait(lambda m, i, s, r, a, b: m == 'pause' and s == 'PAUSED_PLAYBACK' and b == 12)
+        self.notes.append(f'paused LMS {sample[4]}s')
+        time.sleep(1)
+        check(any('STMt ' in line and 'elapsed_ms=12000' in line for _, line in self.logs(start)),
+              'missing paused position')
+        self.app.press('play')
+        self.wait(lambda m, i, s, r, a, b: m == 'play' and s == 'PLAYING' and 12 <= a < 15 and 12 <= b < 15)
+
     def cases(self):
         yield '01 album', self.start_album
         yield '02 natural', self.ending
@@ -711,6 +737,9 @@ class Room:
         yield '04 seek', self.seek
         yield '05 pause', self.pause
         yield '05 early', self.pause, False, True
+        # Buttons exercises early Previous, rows exercises double-click.
+        yield '27 late Previous', self.late_previous
+        yield '28 paused drag', self.paused_drag
         yield '06 buttons', self.navigate, 'buttons'
         yield '06 pause', self.pause, True
         yield '07 rows', self.navigate, 'tap'

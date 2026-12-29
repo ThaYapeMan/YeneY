@@ -418,6 +418,7 @@ is the quick check. Units are metric (SI) only. Everything else is in
 [Developer notes](docs/developer-notes.md): the Sonos local interface and its
 sources, the test runner, the source layout and technical notes by subject. See
 also [How YeneY works](docs/how-it-works.md),
+[captured Sonos app commands](docs/sonos-app-commands.md),
 [the UPnP layer](docs/upnp-layer.md) and
 [docs/DEVICE-VERIFICATION.md](docs/DEVICE-VERIFICATION.md).
 

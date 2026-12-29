@@ -141,6 +141,125 @@
   },
   "steps": [
     {
+      "name": "captured-app-late",
+      "label": "captured-app-late",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py late",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "captured-app-early",
+      "label": "captured-app-early",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py early",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "captured-app-row",
+      "label": "captured-app-row",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py row",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "captured-app-paused",
+      "label": "captured-app-paused",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py paused",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "captured-app-edits",
+      "label": "captured-app-edits",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py edits",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "captured-app-mute",
+      "label": "captured-app-mute",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py mute",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "captured-app-clear",
+      "label": "captured-app-clear",
+      "target": "main",
+      "command": "python3 tests/captured_app_test.py clear",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
       "name": "real-room-app",
       "target": "main",
       "command": "python3 tests/sonos_app_test.py",
@@ -9545,6 +9664,13 @@
   ],
   "orders": {
     "full": [
+      "captured-app-late",
+      "captured-app-early",
+      "captured-app-row",
+      "captured-app-paused",
+      "captured-app-edits",
+      "captured-app-mute",
+      "captured-app-clear",
       "real-room-app",
       "yeney-generated-artwork",
       "queue-body-pacing",

@@ -845,3 +845,100 @@ class FiniteDeviceAudio:
             else:
                 s.transport_state='STOPPED'
                 if self.connection:self.response.close();self.connection.close();self.connection=None
+
+
+class Controller:
+    """Keep simulated phone writes separate from the bridge's SOAP history."""
+
+    def __init__(self, speaker):
+        self.speaker = speaker
+        self.handler = object.__new__(Handler)
+        self.handler.server = speaker
+        self.calls = []
+
+    # Decode the same transport vocabulary the gateway accepts.
+    def send(self, line):
+        action, _, value = line.partition(' ')
+        if action == 'Play':
+            return self.call(action, dict(Speed='1'))
+        if action in ('SeekTrack', 'SeekTime'):
+            unit = 'TRACK_NR' if action == 'SeekTrack' else 'REL_TIME'
+            return self.call('Seek', dict(Unit=unit, Target=value))
+        return self.call(action, dict(NewPlayMode=value) if value else {})
+
+    def call(self, action, args):
+        s = self.speaker
+        with s.lock:
+            if action != 'Browse':
+                args = dict(InstanceID='0', **args)
+            self.calls.append((time.monotonic(), action, args))
+            result = self.apply(action, args)
+        # Supposed event granularity where the capture only shows resulting state.
+        if action in ('SetMute', 'SetVolume'):
+            self.render_event(action[3:], args['Desired'+action[3:]])
+        elif action == 'SetPlayMode':
+            s.notify_transport(dict(CurrentPlayMode=s.play_mode))
+        elif action == 'SetCrossfadeMode':
+            s.notify_transport(dict(CurrentCrossfadeMode=int(s.crossfade)))
+        elif not action.startswith('Get') and action != 'Browse':
+            s.notify_transport()
+        return result
+
+    def apply(self, action, args):
+        s = self.speaker
+        if action == 'Browse':
+            assert args['ObjectID'] == 'Q:0'
+            return dict(Result=didl(s.items[:100]), NumberReturned=min(len(s.items), 100),
+                        TotalMatches=len(s.items), UpdateID=s.update)
+        if action in ('SetMute', 'SetVolume'):
+            assert args['Channel'] == 'Master'
+            mute = action == 'SetMute'
+            value = int(args['Desired'+action[3:]])
+            assert 0 <= value <= (1 if mute else 100)
+            setattr(s, 'muted' if mute else 'volume', value)
+            return {}
+        if action in ('ReorderTracksInQueue', 'RemoveTrackRangeFromQueue', 'RemoveAllTracksFromQueue'):
+            return self.edit(action, args)
+        result, fault = self.handler.action('AVTransport', action, args)
+        assert not fault, (action, fault)
+        return result
+
+    def edit(self, action, args):
+        # Supposed one revision per edit. Keep the playing URI across renumbering.
+        s = self.speaker
+        if action == 'RemoveAllTracksFromQueue':
+            s.items.clear()
+            s.transport_state = 'STOPPED'
+            s.playing = False
+        else:
+            assert args['NumberOfTracks'] == '1'
+            start = int(args['StartingIndex'])-1
+            if action == 'ReorderTracksInQueue':
+                assert int(args['UpdateID']) == s.update
+                before = int(args['InsertBefore'])-1
+                s.items.insert(before-int(start < before), s.items.pop(start))
+            else:
+                assert args['UpdateID'] == '0'
+                s.items.pop(start)
+        s.update += 1
+        s.renumber_current()
+        return dict(NewUpdateID=s.update, NewQueueLength=len(s.items))
+
+    def render_event(self, tag, value):
+        # Supposed Master-channel LastChange, matching the subscription used by the binary.
+        callback = getattr(self.speaker, 'volume_callback', '')
+        if not callback:
+            return
+        u = urlsplit(callback)
+        inner = f'<Event><InstanceID val="0"><{tag} channel="Master" val="{value}"/></InstanceID></Event>'
+        body = ('<e:propertyset xmlns:e="urn:schemas-upnp-org:event-1-0"><e:property>'
+                '<LastChange>'+escape(inner)+'</LastChange></e:property></e:propertyset>')
+        c = http.client.HTTPConnection(u.netloc, timeout=3)
+        try:
+            c.request('NOTIFY', u.path, body, headers={'NT':'upnp:event', 'NTS':'upnp:propchange',
+                      'SID':'uuid:binary', 'SEQ':str(len(self.calls))})
+            reply = c.getresponse()
+            reply.read()
+            assert reply.status == 200
+        finally:
+            c.close()
