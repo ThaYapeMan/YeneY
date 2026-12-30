@@ -1,6 +1,6 @@
 """Real, temporary LMS plus real yeney and loopback Sonos. Never owner endpoints.
 
-The LMS distribution is downloaded, not vendored. GPL server/reference code is
+The LMS distribution must already be cached. GPL server/reference code is
 never incorporated into the bridge. Every spawned process is reaped on failure.
 """
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
@@ -15,7 +15,6 @@ import socketserver
 import struct
 import subprocess
 import sys
-import tarfile
 import tempfile
 tempfile.tempdir = (os.environ.get('TMPDIR') or '/var/tmp')
 import threading
@@ -41,7 +40,6 @@ exact_position_scenario = globals().get('exact_position_scenario')
 setup_exact_position = globals().get('setup_exact_position')
 bridge_environment = globals().get('bridge_environment', {})
 direct_slimproto = globals().get('direct_slimproto', False)
-URL='https://downloads.lms-community.org/LyrionMusicServer_v9.1.1/lyrionmusicserver-9.1.1.tgz'
 
 class Tap:
     def __init__(self):
@@ -242,37 +240,18 @@ def install():
     if (LMS_HOME/'slimserver.pl').is_file():
         print('REAL LMS cache reused: '+str(LMS_HOME),flush=True)
         return
-    LMS_HOME.mkdir(parents=True,exist_ok=True)
-    archive=LMS_HOME/'distribution.tgz'
-    with urlopen(URL,timeout=60) as source,archive.open('wb') as out:
-        while chunk:=source.read(1024*1024):out.write(chunk)
-    with tarfile.open(archive) as tar:
-        prefix=tar.getmembers()[0].name.split('/')[0]+'/'
-        for member in tar.getmembers():
-            if not member.name.startswith(prefix):continue
-            member.name=member.name[len(prefix):]
-            if member.name:tar.extract(member,LMS_HOME,filter='data')
+    # Missing inputs must never turn a local check into a network install.
+    raise SystemExit(f"Missing cached LMS file: {LMS_HOME/'slimserver.pl'}")
 
-def perl_environment(base):
+def perl_environment():
     prefix=Path(os.environ.get('YENEY_REAL_LMS_PERL5',CACHE/'real-lms-perl5'))
     env=dict(os.environ,PERL5LIB=str(prefix/'lib/perl5')+':'+os.environ.get('PERL5LIB',''),PERL_MM_USE_DEFAULT='1')
     probe=['perl','-MIO::Socket::SSL','-MNet::SSLeay','-e','print "Perl SSL $IO::Socket::SSL::VERSION / $Net::SSLeay::VERSION\\n"']
-    if subprocess.run(probe,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode:
-        build=base/'perl-build';build.mkdir()
-        urls=('https://cpan.metacpan.org/authors/id/C/CH/CHRISN/Net-SSLeay-1.96.tar.gz',
-              'https://cpan.metacpan.org/authors/id/S/SU/SULLR/IO-Socket-SSL-2.099.tar.gz')
-        with (base/'perl-install.log').open('w') as log:
-            for index,url in enumerate(urls):
-                archive=build/f'{index}.tgz'
-                with urlopen(url,timeout=60) as source,archive.open('wb') as out:
-                    while chunk:=source.read(1024*1024):out.write(chunk)
-                with tarfile.open(archive) as tar:
-                    root=build/tar.getmembers()[0].name.split('/')[0]
-                    tar.extractall(build,filter='data')
-                for command in (['perl','Makefile.PL','INSTALL_BASE='+str(prefix)],['make','-j4'],['make','install']):
-                    print('$ '+' '.join(command),file=log,flush=True)
-                    subprocess.run(command,cwd=root,env=env,stdin=subprocess.DEVNULL,stdout=log,stderr=subprocess.STDOUT,check=True)
-    result=subprocess.run(probe,env=env,capture_output=True,text=True,check=True)
+    # Keep Perl's diagnostic so a missing transitive dependency is named too.
+    result=subprocess.run(probe,env=env,capture_output=True,text=True)
+    if result.returncode:
+        raise SystemExit(f"Cannot load IO/Socket/SSL.pm and Net/SSLeay.pm from {prefix} "
+                         f"or system Perl: {result.stderr.strip()}")
     print('REAL LMS private dependency: '+result.stdout.strip(),flush=True)
     return env
 
@@ -282,7 +261,7 @@ print('REAL LMS transcript directory: '+str(base),flush=True)
 install()
 if setup_exact_position:
     setup_exact_position(base)
-perl_env=perl_environment(base)
+perl_env=perl_environment()
 for name in ('library','prefs/plugin','cache','log','playlists'): (base/name).mkdir(parents=True,exist_ok=True)
 study_pacing = os.environ.get('YENEY_QUEUE_PACING_STUDY')
 mixed_rows = os.environ.get('YENEY_QUEUE_MIXED_REAL_LMS') == '1'

@@ -30,3 +30,35 @@ The bridge sent a 12000 ms STAT after a paused drag to 12 seconds. LMS 9.1.1
 continued to return about 3 seconds to the time query until Play. The
 captured-app-paused step checks the packet delivered to LMS and the resumed
 clock. The paused CLI discrepancy is still open.
+
+## Timing and navigation findings from repeated tests
+
+The following observations use bridge 42275a4 and core ed8742d. Counts
+refer to twenty attempts in each condition. The underlying causes remain
+open where the event history cannot distinguish a test race from a product
+fault.
+
+* **Disconnect diagnostic**. Three isolated reach-websocket-journal attempts
+  logged timeout after 16,618 bytes and zero backpressure retries when the
+  client closed. The journal must distinguish peer closure from timeout.
+  In src/wav_writer.cpp, serveRow classifies a failed send by errno, even
+  when the peer check ended the loop before a send. A stale EAGAIN is a
+  possible cause. All twenty loaded attempts passed.
+* **Early stop**. In one isolated playlist-end attempt the bridge sent STMu
+  after an early stop at five seconds in the second row. Only a natural end
+  should drain the playlist. The test received the explicit stop too.
+* **Pressure navigation**. In t0003 an isolated move timed out at Q4 after
+  index four paired and a lazy GET selected evicted index three. A loaded
+  run missed Q4 pairing. Three more loaded runs exceeded the album or audible
+  latency requirement. One loaded t0001 run missed the renderer target.
+  The selected row must remain the requested row and pair before the deadline.
+* **Navigation soak**. Two loaded t0007 runs timed out settling controller
+  navigation at seed 271828. Another missed a seek at seed 1729. No isolated
+  attempt failed. The original deadlines apply when run alone.
+* **Core rebuffering**. One isolated t0149 run timed out waiting for STMr
+  in queue_underrun_test.py after the held source resumed. One loaded run
+  observed STMo in fake_lms.py during a buffered start or manual change.
+  Neither event sequence satisfies the core's existing assertions.
+* **Source release**. One loaded t0053 run received STMn for a short 96 kHz
+  ALAC source but the queue did not return to the original rows within the
+  deadline. The log shows removal, a source-short fault and Stop.

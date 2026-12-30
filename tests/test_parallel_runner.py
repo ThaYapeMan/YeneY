@@ -25,6 +25,33 @@ class RunnerTests(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
+    def test_admission_includes_previous_work(self):
+        # A partial history cannot replace a full admission interval.
+        spec = importlib.util.spec_from_file_location('runner', RUNNER)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        samples = runner.deque([(69.9, 0), (70.1, 200)])
+        with patch.object(time, 'monotonic', return_value=100), patch.object(
+                runner.CANCEL, 'wait', return_value=False) as wait:
+            self.assertEqual(runner.observation(samples), (69.9, 0))
+            wait.assert_not_called()
+            samples.popleft()
+            self.assertEqual(runner.observation(samples)[0], 100)
+            wait.assert_called_once_with(30)
+
+    def test_busy_window_requires_new_admission(self):
+        # Exactly 15 percent must fail even when no competing test is visible.
+        spec = importlib.util.spec_from_file_location('runner', RUNNER)
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        with patch.object(time, 'monotonic', return_value=100), patch.object(
+                runner, 'capacity', return_value={'cores': 1}), patch.object(
+                runner, 'competing_tests', return_value=[]), patch.object(
+                runner, 'cpu_usage', side_effect=[4500000, 4499999]), patch.object(
+                runner.CANCEL, 'wait', return_value=False) as wait:
+            runner.quiet(self.base, samples=runner.deque([(70, 0)]))
+            wait.assert_called_once_with(1)
+
     def invocation(self, commands, jobs=2, plan=None):
         steps = [dict(name=f'dummy-{n}', command=cmd, phase='parallel', environment={}, prerequisites=[])
                  for n, cmd in enumerate(commands)]

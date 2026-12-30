@@ -390,3 +390,22 @@ Builds read the release from `VERSION` and both revisions from Git. In LMS,
 the player type is `yeney`. Its firmware field includes the speaker's shortened
 version when available, for example
 `0.9.0-<bridge revision> (core <core revision>; Sonos 86.10)`.
+
+### Offline fixtures and quiet admission
+
+Preinstall LMS 9.1.1 with `slimserver.pl` in
+`$YENEY_REAL_LMS_HOME` (default `$YENEY_TEST_CACHE/real-lms-9.1.1`).
+Perl needs IO::Socket::SSL and Net::SSLeay on its search path or in
+`lib/perl5` under `$YENEY_REAL_LMS_PERL5` (default
+`$YENEY_TEST_CACHE/real-lms-perl5`). A missing input fails locally so
+a test run cannot install dependencies from the network.
+
+The first two admission checks still wait for fresh 30 second samples.
+For later standalone checks a rolling cgroup sample includes the previous
+test's work. The runner charges at least 30 seconds of usage to a 30 second
+budget, checks competing processes and repeats conversion fitness.
+TOOLING-01 measured pressure, soak and source-release failures under load.
+Those checks, playlist end and the journal and third edit reply checks
+run alone. Nine controls checks passed 20 isolated and 20 loaded trials
+each and return to lanes. MP3 and AIFF stay isolated because of earlier
+failures. Lane estimates use measured wall times to reduce idle tails.

@@ -862,6 +862,7 @@
       "prerequisites": {
         "full": "full-queue-pressure-soak"
       },
+      "run_alone": true,
       "phase": "quiet",
       "reason": "Five complete lane sets passed this step on the first lane attempt after the auxiliary-input disconnect fix. The controlled SEEK-03 replay confirms index 7 at the former failure point.",
       "seconds": 416.19897989201127,
@@ -939,6 +940,7 @@
       "prerequisites": {
         "full": "full-queue-pressure"
       },
+      "run_alone": true,
       "phase": "quiet",
       "reason": "Live audio clock, latency, WebSocket cadence, timing profiles or soak model.",
       "seconds": 219.63352056697477,
@@ -980,7 +982,7 @@
       },
       "phase": "quiet",
       "reason": "Live audio clock, latency, WebSocket cadence, timing profiles or soak model.",
-      "seconds": 68.60022415901767,
+      "seconds": 25,
       "modes": [
         "full"
       ],
@@ -1118,6 +1120,7 @@
         "full": "navigation-soak"
       },
       "phase": "quiet",
+      "seconds": 71,
       "reason": "Live audio clock, latency, WebSocket cadence, timing profiles or soak model.",
       "modes": ["full"],
       "label": "rows-return",
@@ -1177,6 +1180,7 @@
       "prerequisites": {
         "full": "navigation-soak"
       },
+      "run_alone": true,
       "phase": "quiet",
       "reason": "Live audio clock, latency, WebSocket cadence, timing profiles or soak model.",
       "seconds": 702.6926915809745,
@@ -2834,6 +2838,7 @@
       "prerequisites": {
         "full": "test-run"
       },
+      "run_alone": true,
       "phase": "quiet",
       "reason": "Check both arrival orders at a two-row queue end.",
       "seconds": 24,
@@ -2905,6 +2910,7 @@
         "full": "test-run"
       },
       "phase": "quiet",
+      "seconds": 44,
       "reason": "Tests saved playlist cleanup and unanswered SOAP requests with a loopback speaker.",
       "modes": [
         "full"
@@ -3048,6 +3054,7 @@
       "prerequisites": {
         "full": "test-run"
       },
+      "run_alone": true,
       "phase": "quiet",
       "reason": "Live waits or elapsed-time checks; conservative quiet classification.",
       "seconds": 8.274801274994388,
@@ -6301,7 +6308,7 @@
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
       "reason": "Early LMS move during a stalled native download.",
-      "seconds": 155,
+      "seconds": 128,
       "modes": ["full"],
       "time_judging": true
     },
@@ -6314,7 +6321,7 @@
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
       "reason": "Compare full fixed and packed rows after one and three moves.",
-      "seconds": 70,
+      "seconds": 31,
       "modes": ["full"],
       "time_judging": true
     },
@@ -6576,7 +6583,7 @@
       },
       "phase": "quiet",
       "reason": "Live waits or elapsed-time checks; conservative quiet classification.",
-      "seconds": 82.35175122099463,
+      "seconds": 262,
       "modes": [
         "full"
       ],
@@ -6692,7 +6699,7 @@
       },
       "phase": "quiet",
       "reason": "Live audio clock, latency, WebSocket cadence, timing profiles or soak model.",
-      "seconds": 31.145885108038783,
+      "seconds": 68,
       "modes": [
         "full"
       ],
@@ -6769,7 +6776,7 @@
       },
       "phase": "quiet",
       "reason": "Live audio clock, latency, WebSocket cadence, timing profiles or soak model.",
-      "seconds": 21.774930031970143,
+      "seconds": 69,
       "modes": [
         "full"
       ],
@@ -8198,6 +8205,7 @@
       "prerequisites": {
         "full": "test-run"
       },
+      "run_alone": true,
       "phase": "quiet",
       "seconds": 18,
       "reason": "Verify queue recovery and its speaker and LMS effects.",
@@ -8485,6 +8493,7 @@
       "prerequisites": {
         "full": "test-run"
       },
+      "run_alone": true,
       "phase": "quiet",
       "seconds": 16,
       "reason": "Check queue edits against a playing renderer and the LMS playlist.",
@@ -9408,7 +9417,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9450,7 +9458,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9464,7 +9471,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9478,7 +9484,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9492,7 +9497,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9506,7 +9510,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9520,7 +9523,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9534,7 +9536,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],
@@ -9548,7 +9549,6 @@
       "environment": {},
       "prerequisites": {"full": "test-run"},
       "phase": "quiet",
-      "run_alone": true,
       "seconds": 60,
       "reason": "Exercise repeat, navigation and natural advance after moves in a sealed row.",
       "modes": ["full"],

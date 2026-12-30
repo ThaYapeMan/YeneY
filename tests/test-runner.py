@@ -3,6 +3,7 @@
 """Execute the shared test manifest with isolated groups and a quiet phase."""
 import argparse
 import concurrent.futures
+from collections import deque
 import json
 import math
 import os
@@ -96,7 +97,25 @@ def competing_tests():
     return busy
 
 
-def quiet(run, fitness=False):
+def sample_usage(samples, stop):
+    # Overlap observation with work, counting even the preceding test's CPU.
+    while not stop.wait(0.5):
+        samples.append((time.monotonic(), cpu_usage()))
+
+
+def observation(samples):
+    # Round outwards so every admission covers at least thirty seconds.
+    cutoff = time.monotonic() - 30
+    for stamp, usage in reversed(samples.copy()):
+        if stamp <= cutoff:
+            return stamp, usage
+    start = time.monotonic(), cpu_usage()
+    if CANCEL.wait(30):
+        raise KeyboardInterrupt
+    return start
+
+
+def quiet(run, fitness=False, samples=None):
     while not CANCEL.is_set():
         busy = competing_tests()
         if busy:
@@ -105,16 +124,16 @@ def quiet(run, fitness=False):
             continue
         measured_capacity = capacity()
         cores = measured_capacity['cores']
-        start = time.monotonic()
-        before = cpu_usage()
-        if CANCEL.wait(30):
-            break
-        percent = (cpu_usage()-before)/1e6/(time.monotonic()-start)/cores*100
+        start, before = observation(samples if samples is not None else deque())
+        # Charge any extra fraction of a second against the same CPU budget.
+        percent = (cpu_usage()-before)/1e6/30/cores*100
         entry = dict(capacity=measured_capacity, cgroup_percent=percent, interval_s=time.monotonic()-start)
         with (run/'quiet-admission.jsonl').open('a') as log:
             log.write(json.dumps(entry)+'\n')
         print(f'QUIET cores={cores} cgroup_percent={percent:.6f} required_below=15', flush=True)
         if percent >= 15 or competing_tests():
+            if samples is not None:
+                CANCEL.wait(1)
             continue
         if fitness:
             log_path = run/('fitness-'+str(time.time_ns())+'.log')
@@ -233,6 +252,24 @@ def plan(steps, jobs, balanced):
             groups[index].append(step)
             totals[index] += step.get('seconds', 1)
     return groups
+
+
+def quiet_phase(steps, run, lanes, fitness):
+    if not steps:
+        return []
+    quiet(run, fitness=fitness)
+    if lanes > 1:
+        steps = [dict(step, **part) for step in steps for part in step.get('lane_parts', [{}])]
+    # Keep a rolling cgroup history only while standalone checks can follow.
+    samples = deque(maxlen=64)
+    stop = threading.Event()
+    sampler = threading.Thread(target=sample_usage, args=(samples, stop))
+    sampler.start()
+    try:
+        return run_lanes(steps, run, lanes, lambda: quiet(run, fitness, samples))
+    finally:
+        stop.set()
+        sampler.join()
 
 
 def run_lanes(steps, run, count, admit):
@@ -443,11 +480,7 @@ def main():
                 for future in futures:
                     results += future.result()
             quiet_steps = [s for s in steps if s['phase'] == 'quiet']
-            if quiet_steps:
-                quiet(run, fitness=full_gate)
-            lane_steps = [dict(step, **part) for step in quiet_steps
-                          for part in step.get('lane_parts', [{}])] if args.lanes > 1 else quiet_steps
-            results += run_lanes(lane_steps, run, args.lanes, lambda: quiet(run, fitness=full_gate))
+            results += quiet_phase(quiet_steps, run, args.lanes, full_gate)
             if args.lanes > 1:
                 steps = [dict(step, **part) for step in steps for part in step.get('lane_parts', [{}])]
     except KeyboardInterrupt:
