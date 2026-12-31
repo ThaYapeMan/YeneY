@@ -134,6 +134,12 @@ def statistics(c, journal, start, loss, moves):
     print('release losses', [(round(t-start, 3), a) for t, k, a, failed in loss.reads
                              if failed and t >= start+300])
     print('release state', c['sonos'].transport_state, len(c['items']()))
+    print('pause actions', [(round(r[3]-start, 3), r[0]) for r in c['sonos'].requests
+                            if 208 <= r[3]-start <= 224])
+    print('pause reports', [(round(r['when']-start, 3), r['event'],
+                             int.from_bytes(bytes.fromhex(r['body'])[43:47], 'big'))
+                            for r in c['tap'].records if 208 <= r['when']-start <= 224
+                            and r.get('event') in ('STMt', 'STMp', 'STMs', 'STMf')])
     reports, decreases = running_reports(c['tap'].records, start, moves)
     repeats = re.findall(r'speaker answering silent_ms=\d+ unanswered=(\d+)', journal())
     print('repeats', sum(map(int, repeats)), 'WS losses', sum(r[3] for r in loss.reads if r[1]=='ws'))
