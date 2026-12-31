@@ -62,3 +62,12 @@ fault.
 * **Source release**. One loaded t0053 run received STMn for a short 96 kHz
   ALAC source but the queue did not return to the original rows within the
   deadline. The log shows removal, a source-short fault and Stop.
+
+## Release during sustained observation loss
+
+In a seeded five-minute imitation run with 30% unanswered reads (seed 47),
+Stop was applied after 1.763 s. Continuing the loss during row removal left
+two stopped rows at 30 s. The next ownership check lost GetZoneGroupState,
+then repeated GetMediaInfo and GetPositionInfo answers. A partial exchange
+can keep proving speaker life without completing the snapshot required for
+safe removal. The silence rule cannot bound that delay.

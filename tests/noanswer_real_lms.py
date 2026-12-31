@@ -87,6 +87,9 @@ def change_case(c, case, journal):
 
 
 def run(c, case):
+    if case.startswith('loss-'):
+        from read_loss_real_lms import soak
+        return soak(c, case)
     # Use one admission for each independent fault.
     s, cli, mac = c['sonos'], c['cli'], c['mac']
     s.realtime = True
