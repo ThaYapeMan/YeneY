@@ -20,6 +20,20 @@ class LocalApi:
     # Bound a blackout without delaying the loop that receives commands.
     quiet_until = 0
 
+    # A missing read must not stall receipt of subscriptions or later commands.
+    def miss(self, owner, action):
+        return getattr(owner, 'loss', None) and owner.loss.miss('ws', action)
+
+    def buffering_deadline(self, owner):
+        # A disconnected observer can learn about a seek many seconds late.
+        # Buffer at the renderer change, never at the observer's reconnection.
+        start = owner.position.stamp if getattr(owner, 'loss', None) else time.monotonic()
+        return start + self.buffering_seconds
+
+    def skip_status(self, owner):
+        self.polls += 1
+        return self.drop_status_answers or time.monotonic() < self.quiet_until or self.miss(owner, 'getPlaybackStatus')
+
     def __init__(self, owner, port=1443, host='127.0.0.1'):
         self.websocket_url = f'wss://{host}:{port}/websocket/api'
         self.owner = owner
@@ -89,7 +103,7 @@ class LocalApi:
 
             def do_GET(self):
                 api.requests.append(self.path)
-                if getattr(owner, 'all_silent', False):
+                if getattr(owner, 'all_silent', False) or api.miss(owner, self.path):
                     self.close_connection = True
                     return
                 if api.disabled:
@@ -210,7 +224,7 @@ class LocalApi:
                         if last_change[0] != current:
                             last_change[:] = [current, time.monotonic(), position]
                             if api.last_clock_stamp != current and api.shape == 'capture' and owner.transport_state == 'PLAYING':
-                                api.buffering_until = time.monotonic()+api.buffering_seconds
+                                api.buffering_until = api.buffering_deadline(owner)
                             api.last_clock_stamp = current
                         transport = owner.transport_state
                         buffering = transport == 'PLAYING' and time.monotonic() < api.buffering_until
@@ -307,9 +321,8 @@ class LocalApi:
                             send(header, {})
                             continue
                         assert header['command'] == 'getPlaybackStatus'
-                        api.polls += 1
                         if api.ping_before_reply: control(9, b'command-in-flight')
-                        if api.drop_status_answers or time.monotonic() < api.quiet_until: continue
+                        if api.skip_status(owner): continue
                         if api.reply_delay_once:
                             delay_once = api.reply_delay_once; api.reply_delay_once = 0
                             time.sleep(delay_once)

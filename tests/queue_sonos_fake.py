@@ -1,6 +1,7 @@
 """Queue controller + real finite HTTP store against a loopback Sonos coordinator."""
 # SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 import copy
+import random
 import re
 import os
 import http.client
@@ -80,6 +81,19 @@ class Position(dict):
         seconds = int(value / 1000)
         self['RelTime'] = f'{seconds//3600:02}:{seconds//60%60:02}:{seconds%60:02}'
         self.subsecond_ms = value - seconds * 1000
+
+class ReadLoss:
+    # Separate sequences keep WebSocket polling independent of SOAP scheduling.
+    def __init__(self, seed, percent):
+        self.percent = percent
+        self.draw = {kind: random.Random(seed+i) for i, kind in enumerate(('soap', 'ws'))}
+        self.reads = []
+
+    def miss(self, kind, action):
+        missed = self.draw[kind].randrange(100) < self.percent
+        self.reads.append((time.monotonic(), kind, action, missed))
+        return missed
+
 
 class Coordinator(ThreadingHTTPServer):
     daemon_threads = True
@@ -161,7 +175,10 @@ class Coordinator(ThreadingHTTPServer):
 
     @transport_state.setter
     def transport_state(self, value):
-        if hasattr(self, '_position'):
+        if self.loss and hasattr(self, '_position'):
+            # Preserve the fractional renderer clock on pause and resume in the soak.
+            self.position.latch_milliseconds(self.position.milliseconds())
+        elif hasattr(self, '_position'):
             elapsed = self.position['RelTime']
             self.position['RelTime'] = elapsed
         self._transport_state = value
@@ -307,6 +324,9 @@ class Coordinator(ThreadingHTTPServer):
                 row = order[next_index % len(order)]
             self.position = dict(Track=str(row), TrackURI=self.items[row - 1]['uri'], RelTime='00:00:00')
 
+    # Only observations participate. Commands always reach the renderer.
+    loss = None
+
     def lose_answers(self, action, count):
         # Arm only after admission to isolate an active room.
         with self.lock:
@@ -361,6 +381,11 @@ class Handler(BaseHTTPRequestHandler):
     def missing(self, action, now):
         # A partial response proves that an HTTP status alone cannot settle a read.
         s = self.server
+        if s.loss and (action.startswith('Get') or action == 'Browse') and s.loss.miss('soap', action):
+            self.send_response(200)
+            self.send_header('Content-Length', '1024')
+            self.end_headers()
+            return True
         if action == getattr(s, 'lose_action', None) and s.missed < s.limit:
             s.missed += 1
             if action != 'Stop':
