@@ -17,12 +17,12 @@ std::chrono::milliseconds QueueRoom::Impl::speakerSilence() const {
 unsigned QueueRoom::Impl::speakerReadDeadline(unsigned timeout) {
     readStarted = Clock::now();
     if (!releasing && started) queue.extrapolateSpeakerClock(true);
-    if (releasing || !unansweredReads) return timeout;
+    if (!unansweredReads) return timeout;
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(speakerUnreachableAfter) - speakerSilence();
     return unsigned(std::clamp<int64_t>(remaining.count(), 1, timeout));
 }
 void QueueRoom::Impl::waitForSpeakerRead(const upnp::QueueReadUnanswered &error) {
-    if (releasing) throw;
+    // Release needs the same evidence even when shutdown initiated it.
     if (++unansweredReads == 1) {
         firstUnanswered = readStarted;
         logQueue("speaker silent action=" + error.action + " error=" + error.what());
@@ -32,7 +32,7 @@ void QueueRoom::Impl::waitForSpeakerRead(const upnp::QueueReadUnanswered &error)
     const auto backoff = std::chrono::milliseconds(250 * (1u << std::min(unansweredReads - 1, 2u)));
     const auto timeLeft = speakerUnreachableAfter - speakerSilence();
     std::unique_lock<std::mutex> lock(mutex);
-    if (changed.wait_for(lock, std::min(Clock::duration(backoff), Clock::duration(timeLeft)), [this] { return closing; }))
+    if (changed.wait_for(lock, std::min(Clock::duration(backoff), Clock::duration(timeLeft)), [this] { return closing && !releasing; }))
         throw QueueRoomClosing{};
     if (speakerSilence() >= speakerUnreachableAfter) throw SpeakerUnreachable{};
 }
@@ -204,6 +204,68 @@ void QueueRoom::Impl::enqueue(const upnp::QueueSnapshot &before, unsigned first,
     });
 }
 
+// The pre-switch refusal exception applies only to initial admission.
+void QueueRoom::Impl::setCrossfade(bool value) {
+    try {
+        actions.crossfade(value);
+    } catch (const std::exception &e) {
+        const std::string error = e.what();
+        if (queueSelectedForAdmission || error.find("fault=7") == std::string::npos)
+            throw;
+        // A setting was refused before our first switch, possibly after a source race.
+        actions.selectQueue(room.uuid);
+        if (coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response.value("CurrentURI") !=
+            "x-rincon-queue:" + room.uuid + "#0")
+            throw std::runtime_error("queue-transport-switch-unconfirmed");
+        queueSelectedForAdmission = true;
+        logQueue("admission retry after confirmed queue switch: " + error);
+        actions.crossfade(value); // Exactly one retry; a post-switch failure faults the room.
+    }
+    if (actions.crossfade().response.value("CrossfadeMode") != (value ? "1" : "0"))
+        throw std::runtime_error("queue-crossfade-unconfirmed");
+}
+
+// A binary setting permits a repeat only after observing the opposite value.
+void QueueRoom::Impl::restoreCrossfade(bool value) {
+    for (unsigned misses = 1; ; ++misses) {
+        bool missing = false;
+        try { actions.crossfade(value); }
+        catch (const upnp::QueueWriteUnanswered &) { missing = true; }
+        const auto mode = actions.crossfade().response.value("CrossfadeMode");
+        if (mode == (value ? "1" : "0")) return;
+        if (!missing || mode != (value ? "0" : "1"))
+            throw std::runtime_error("queue-crossfade-unconfirmed");
+        confirmed("transport", "SetCrossfadeMode", misses, Outcome::Unchanged);
+    }
+}
+
+// A different controller can select a foreign item even within the same transport.
+bool QueueRoom::Impl::stillPlayingOurs() {
+    const auto now = coordinator.patientRead([&] { return readTransport(true); });
+    if (now.source != "x-rincon-queue:" + room.uuid + "#0" ||
+        (!now.uri.empty() && !stopRows.count(now.uri))) {
+        sourceAway = true;
+        throw upnp::CleanupSourceChanged("cleanup skipped: speaker source changed");
+    }
+    return stopRows.count(now.uri) && (now.state == "PLAYING" || now.state == "TRANSITIONING" ||
+                                      now.state == "PAUSED_PLAYBACK");
+}
+
+// Every repeat passes both the old-row check and the ordinary live source fence.
+void QueueRoom::Impl::confirmStop() {
+    for (;;) {
+        try {
+            actions.stop();
+            if (sourceAway) throw upnp::CleanupSourceChanged("cleanup skipped: speaker source changed");
+            return;
+        } catch (const upnp::QueueWriteUnanswered &) {
+            ++stopMisses;
+            if (confirmed("transport", "Stop", stopMisses,
+                          stillPlayingOurs() ? Outcome::Unchanged : Outcome::Applied)) return;
+        }
+    }
+}
+
 upnp::QueueOwnershipIO QueueRoom::Impl::ownershipIO() {
     upnp::QueueOwnershipIO io;
     // Acquisition and release also remove ranges against a specific revision.
@@ -244,28 +306,19 @@ upnp::QueueOwnershipIO QueueRoom::Impl::ownershipIO() {
     };
     io.crossfade = [this] { return actions.crossfade().response.value("CrossfadeMode") == "1"; };
     io.setCrossfade = [this](bool value) {
-        try {
-            actions.crossfade(value);
-        } catch (const std::exception &e) {
-            const std::string error = e.what();
-            if (releasing || queueSelectedForAdmission || error.find("fault=7") == std::string::npos)
-                throw;
-            // A setting was refused before our first switch, possibly after a source race.
-            actions.selectQueue(room.uuid);
-            if (coordinator.transport("GetMediaInfo", {{"InstanceID", "0"}}).response.value("CurrentURI") !=
-                "x-rincon-queue:" + room.uuid + "#0")
-                throw std::runtime_error("queue-transport-switch-unconfirmed");
-            queueSelectedForAdmission = true;
-            logQueue("admission retry after confirmed queue switch: " + error);
-            actions.crossfade(value); // Exactly one retry; a post-switch failure faults the room.
-        }
-        if (actions.crossfade().response.value("CrossfadeMode") != (value ? "1" : "0"))
-            throw std::runtime_error("queue-crossfade-unconfirmed");
+        if (releasing) restoreCrossfade(value);
+        else setCrossfade(value);
     };
     io.remove = [this](auto update, auto first, auto count) {
         confirmEdit(ownershipQueue, first, count, {}, [&] { actions.remove(update, first, count); });
     };
-    io.stop = [this] { actions.stop(); };
+    io.stop = [this] {
+        try { confirmStop(); }
+        catch (const SpeakerUnreachable &) {
+            openStopAfter = Clock::now();
+            throw;
+        }
+    };
     io.log = logQueue;
     return io;
 }
@@ -291,6 +344,55 @@ bool QueueRoom::Impl::retainDeclarations() {
     }
     return true;
 }
+// A takeover retains playable declarations and never creates an open Stop.
+void QueueRoom::Impl::releaseSpeaker(bool stop, bool cleanup, std::set<std::string> rows) {
+    stopRows = std::move(rows);
+    stopMisses = 0;
+    openStopAfter = stop && !cleanup && !sourceAway ? Clock::now() : Clock::time_point{};
+    releasing = true;
+    ownership.release(cleanup && !sourceAway, [this](const auto &uri) { return stopRows.count(uri); }, stop);
+    releasing = false;
+    coordinator.invalidateIdentity();
+    if (openStopAfter == Clock::time_point{}) stopRows.clear();
+    else {
+        unansweredReads = 0;
+        logQueue("open Stop awaiting speaker rows=" + std::to_string(stopRows.size()));
+    }
+}
+
+// Require new speaker activity and fresh LMS evidence after an unreachable release.
+void QueueRoom::Impl::finishOpenStop() {
+    if (stopRows.empty() || openStopAfter == Clock::time_point{}) return;
+    if (started || selecting || retainedRows || sourceAway) {
+        stopRows.clear();
+        return;
+    }
+    const auto life = std::max(Clock::time_point(Clock::duration(lastSpeakerLife->load())), speaker->lastRoomAnswer());
+    if (life <= openStopAfter) return;
+    openStopAfter = Clock::now();
+    releasing = true;
+    try {
+        const bool playing = stillPlayingOurs();
+        if (readPlaylist().mode == "stop") {
+            if (playing && stopMisses < 3) {
+                logQueue("open Stop confirmed playing retired row");
+                confirmStop();
+            }
+            // Finish interrupted cleanup with the original settings and a fresh revision.
+            ownership.adopt();
+            ownership.release(true, [this](const auto &uri) { return stopRows.count(uri); });
+        }
+        stopRows.clear();
+    } catch (const SpeakerUnreachable &) {
+        unansweredReads = 0;
+        openStopAfter = Clock::now();
+    } catch (const std::exception &error) {
+        logQueue("open Stop ended reason=" + std::string(error.what()));
+        stopRows.clear();
+    }
+    releasing = false;
+}
+
 void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker, bool retain) {
     shadow.release();
     exactPosition.supersede();
@@ -333,11 +435,7 @@ void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker, bool retain) {
     rowOwner.clearAdmissions();
     rowOwner.clearTransitionNotes();
     if (!retainedRows) rowOwner.commitLayout({});
-    releasing = true;
-    ownership.release(cleanupSpeaker && !sourceAway,
-                      [cleanupOwned = std::move(cleanupOwned)](const auto &uri) { return cleanupOwned.count(uri) != 0; }, stop);
-    releasing = false;
-    coordinator.invalidateIdentity();
+    releaseSpeaker(stop, cleanupSpeaker, std::move(cleanupOwned));
     started = false;
     recoveredSpeakerPosition = false;
     waitingForPlay = false;
@@ -1097,6 +1195,26 @@ void QueueRoom::Impl::updateBackupRest() {
     }
 }
 
+// Deliver new selections before considering a Stop from a previous play.
+void QueueRoom::Impl::applyControls(const std::deque<std::pair<char, uint64_t>> &pending) {
+    for (const auto &c : pending) {
+        shadow.control(c.first);
+        if (c.first == 'L') activateLazy(c.second);
+        else if (c.first == 'M') replaceMismatchedPack(c.second);
+        else if (c.first == 'I')
+            beginSelection(c.second);
+        else if (c.first == 'Q') {
+            if (externalReleased) stopAcknowledged = true;
+            selecting = selectionKnown = false;
+            handoffAt = {};
+            stoppedPlay = true;
+            state = "STOPPED";
+            publish();
+        } else
+            command(c.first, c.second);
+    }
+}
+
 void QueueRoom::Impl::run() {
     for (;;) {
         shadow.endTurn();
@@ -1113,22 +1231,8 @@ void QueueRoom::Impl::run() {
             if (started && paths.isRelay() && speakerSilence() >= speakerUnreachableAfter)
                 throw SpeakerUnreachable{};
             shadow.drain();
-            for (const auto &c : pending) {
-                shadow.control(c.first);
-                if (c.first == 'L') activateLazy(c.second);
-                else if (c.first == 'M') replaceMismatchedPack(c.second);
-                else if (c.first == 'I')
-                    beginSelection(c.second);
-                else if (c.first == 'Q') {
-                    if (externalReleased) stopAcknowledged = true;
-                    selecting = selectionKnown = false;
-                    handoffAt = {};
-                    stoppedPlay = true;
-                    state = "STOPPED";
-                    publish();
-                } else
-                    command(c.first, c.second);
-            }
+            applyControls(pending);
+            finishOpenStop();
             selectPath();
             if (navigationDeadline != std::chrono::steady_clock::time_point{} &&
                 std::chrono::steady_clock::now() >= navigationDeadline) {

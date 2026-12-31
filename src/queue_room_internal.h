@@ -208,6 +208,17 @@ struct QueueRoom::Impl {
     std::chrono::steady_clock::time_point nextPoll{}, fastUntil{};
     std::shared_ptr<std::atomic_bool> eventDirty = std::make_shared<std::atomic_bool>(false);
     void fastPoll();
+    // Only retired rows from an interrupted Stop can authorize a later send.
+    std::set<std::string> stopRows;
+    Clock::time_point openStopAfter{};
+    unsigned stopMisses = 0;
+    void releaseSpeaker(bool stop, bool cleanup, std::set<std::string> rows);
+    void confirmStop();
+    bool stillPlayingOurs();
+    void finishOpenStop();
+    void setCrossfade(bool value);
+    void restoreCrossfade(bool value);
+    void applyControls(const std::deque<std::pair<char, uint64_t>> &pending);
     upnp::QueueOwnershipIO ownershipIO();
     Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,
          std::shared_ptr<upnp::OwnSpeakerControl> s, std::string h, std::string m, const uint8_t *rawMac,

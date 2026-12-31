@@ -14,6 +14,12 @@ namespace {
 bool unanswered(const HttpResponse &http) {
     return !http.status || (http.status == 200 && !http.error.empty());
 }
+// These writes have state evidence for deciding a missing reply.
+bool verifiedWrite(const std::string &action) {
+    return action == "SetPlayMode" || action == "AddURIToQueue" || action == "AddMultipleURIsToQueue" ||
+           action == "RemoveTrackRangeFromQueue" || action == "Play" || action == "Pause" || action == "Seek" ||
+           action == "SetAVTransportURI" || action == "Stop" || action == "SetCrossfadeMode";
+}
 struct CleanupDeferred {};
 struct SoapFailure : std::runtime_error {
     std::string code;
@@ -193,10 +199,7 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
     // A refused optional setting is already logged above. Let playback continue.
     if ((action == "SetPlayMode" || action == "GetTransportSettings") && http.status && !result.faultCode.empty())
         return result;
-    if (!http.status && (action == "SetPlayMode" || action == "AddURIToQueue" || action == "AddMultipleURIsToQueue" ||
-                         action == "RemoveTrackRangeFromQueue" || action == "Play" ||
-                         action == "Pause" || action == "Seek" || action == "SetAVTransportURI"))
-        throw QueueWriteUnanswered(action);
+    if (unanswered(http) && verifiedWrite(action)) throw QueueWriteUnanswered(action);
     if (!http.error.empty() || http.status != 200 || !result.ok) {
         const auto message = "queue-soap-error action=" + action + " fault=" + result.faultCode + " error=" + http.error;
         if (action == "AddMultipleURIsToQueue") throw QueueBatchRejected(message);
@@ -236,7 +239,7 @@ SoapResult QueueCoordinator::releaseTransport(const std::string &action, const S
         fence();
         const auto uri = raw("AVTransport", "GetMediaInfo", {{"InstanceID", "0"}}).response.value("CurrentURI");
         if (uri != "x-rincon-queue:" + room.uuid + "#0")
-            throw std::runtime_error("crossfade restore skipped: transport owned by " + bridge::transportSourceClass(uri));
+            throw CleanupSourceChanged("crossfade restore skipped: transport owned by " + bridge::transportSourceClass(uri));
     }
     return raw("AVTransport", action, args);
 }

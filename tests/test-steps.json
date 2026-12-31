@@ -8011,6 +8011,176 @@
       "time_judging": true
     },
     {
+      "name": "noanswer-stop",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=Stop python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check Stop with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-stop",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-closing",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=closing python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check closing with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-closing",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-applied",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=applied python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check applied with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-applied",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-refusal",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=refusal python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 12,
+      "reason": "Check refusal with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-refusal",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-preflight",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=preflight python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check preflight with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-preflight",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-return",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=return python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 47,
+      "reason": "Check return with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-return",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-stop-offline",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=stop-offline python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 41,
+      "reason": "Check stop-offline with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-stop-offline",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-lost-restore",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=lost-restore python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check lost-restore with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-lost-restore",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-lost-remove",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=lost-remove python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check lost-remove with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-lost-remove",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-three-stops",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=three-stops python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 20,
+      "reason": "Check three-stops with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-three-stops",
+      "time_judging": true
+    },
+    {
       "name": "reach-websocket-steady-2",
       "target": "speaker-reachability",
       "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_REACH_CASE=steady-2 python3 tests/real_lms_test.py",
@@ -10095,6 +10265,16 @@
       "noanswer-gettransportsettings",
       "noanswer-device-description",
       "noanswer-five",
+      "noanswer-stop",
+      "noanswer-closing",
+      "noanswer-applied",
+      "noanswer-refusal",
+      "noanswer-preflight",
+      "noanswer-return",
+      "noanswer-stop-offline",
+      "noanswer-lost-restore",
+      "noanswer-lost-remove",
+      "noanswer-three-stops",
       "reach-websocket-steady-2",
       "reach-upnp-steady-2",
       "reach-websocket-steady-5",

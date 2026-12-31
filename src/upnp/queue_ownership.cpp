@@ -65,42 +65,55 @@ void QueueOwnership::acquire(const std::string &title, const std::string &mode) 
         io.remove(queue.update, 1, queue.uris.size());
     held = true;
 }
+// Keep each ordinal removal tied to the snapshot that supplied its revision.
+void QueueOwnership::removeOwnedRows(const std::function<bool(const std::string &)> &cleanupOwns) {
+    auto queue = io.browse();
+    auto remaining = queue.uris.size();
+    const auto owned = [&](const auto &uri) { return cleanupOwns ? cleanupOwns(uri) : owns(uri); };
+    for (;;) {
+        size_t last = queue.uris.size();
+        while (last && !owned(queue.uris[last - 1])) --last;
+        if (!last) break;
+        size_t first = last - 1;
+        while (first && owned(queue.uris[first - 1])) --first;
+        if (!remaining--) throw std::runtime_error("queue-release-did-not-converge");
+        io.remove(queue.update, first + 1, last - first);
+        queue = io.browse();
+    }
+}
+
+// A failed step does not invalidate independent restores. Every write is fenced again.
+bool QueueOwnership::cleanupStep(const std::function<void()> &step) {
+    try {
+        step();
+    } catch (const CleanupSourceChanged &e) {
+        io.log(e.what());
+        return false;
+    } catch (const std::exception &e) {
+        const std::string error = e.what();
+        const bool refusal = error.find("fault=7") != std::string::npos;
+        io.log(error.rfind("crossfade restore skipped: ", 0) == 0 ? error :
+               std::string("cleanup ") + (refusal ? "transport no longer ours: " : "failed: ") + error);
+    }
+    return true;
+}
+
 void QueueOwnership::release(bool cleanup, std::function<bool(const std::string &)> cleanupOwns, bool stop) noexcept {
     const bool removeOwned = held, restore = restoring, crossfade = savedCrossfade;
     // Local ownership ends before any fallible speaker I/O, including partial acquisition.
     held = restoring = false;
     if (!cleanup) return;
     try {
-        if (stop && io.stop) io.stop();
-        if (removeOwned) {
-            auto queue = io.browse();
-            auto remaining = queue.uris.size();
-            const auto owned = [&](const auto &uri) { return cleanupOwns ? cleanupOwns(uri) : owns(uri); };
-            for (;;) {
-                size_t last = queue.uris.size();
-                while (last && !owned(queue.uris[last - 1])) --last;
-                if (!last) break;
-                size_t first = last - 1;
-                while (first && owned(queue.uris[first - 1])) --first;
-                if (!remaining--) throw std::runtime_error("queue-release-did-not-converge");
-                io.remove(queue.update, first + 1, last - first);
-                queue = io.browse();
-            }
-        }
-        if (restore) io.setCrossfade(crossfade);
-        // Read at release only. Another controller may have changed the setting.
-        if (restore && !savedPlayMode.empty()) {
+        if (stop && io.stop && !cleanupStep(io.stop)) return;
+        if (removeOwned && !cleanupStep([&] { removeOwnedRows(cleanupOwns); })) return;
+        if (restore && !cleanupStep([&] { io.setCrossfade(crossfade); })) return;
+        if (restore && !savedPlayMode.empty()) cleanupStep([&] {
             const auto mode = io.playMode();
             if (!mode.empty() && mode != savedPlayMode) io.setPlayMode(mode, savedPlayMode);
-        }
-    } catch (const std::exception &e) {
-        // A refusal also terminates the cleanup plan: never try another write.
-        const std::string error = e.what();
-        const bool refusal = error.find("fault=7") != std::string::npos;
-        try { io.log(error.rfind("crossfade restore skipped: ", 0) == 0 ? error : std::string("cleanup ") + (refusal ? "transport no longer ours: " : "failed: ") + error); }
-        catch (...) {}
+        });
     } catch (...) {
-        try { io.log("cleanup failed: unknown error"); } catch (...) {}
+        // The worker's silence limit also bounds release after a lost Stop.
+        try { io.log("cleanup interrupted"); } catch (...) {}
     }
 }
 } // namespace upnp

@@ -3,8 +3,13 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <stdexcept>
 #include <vector>
 namespace upnp {
+// A confirmed takeover cancels every remaining cleanup write.
+struct CleanupSourceChanged : std::runtime_error {
+    using std::runtime_error::runtime_error;
+};
 struct QueueSnapshot {
     uint32_t update = 0;
     std::vector<std::string> uris;
@@ -29,12 +34,13 @@ struct QueueOwnershipIO {
     std::function<void(const std::string &)> log;
 };
 // The serialized room controller supplies coordinator-fenced I/O. Exceptions
-// stop acquisition. Release always clears local state and stops best-effort
-// cleanup at the first failure, without retries against an old ordinal snapshot.
+// stop acquisition. Release clears local state before independent cleanup steps.
 class QueueOwnership {
     QueueOwnershipIO io;
     std::string session, savedPlayMode, requestedMode;
     bool held = false, restoring = false, savedCrossfade = false;
+    bool cleanupStep(const std::function<void()> &step);
+    void removeOwnedRows(const std::function<bool(const std::string &)> &cleanupOwns);
     bool owns(const std::string &) const;
 
 public:

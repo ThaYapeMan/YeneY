@@ -47,6 +47,9 @@ def stop_case(c):
     finally:
         print('Stop', len(s.actions('Stop')), s.transport_state, time.monotonic()-start, flush=True)
     assert s.missed == 1 and len(s.actions('Stop')) == 2
+    first, second = [entry[3] for entry in s.actions('Stop')]
+    reads = [r[0] for r in s.requests if first < r[3] < second]
+    assert reads[:3] == ['GetPositionInfo', 'GetMediaInfo', 'GetTransportInfo'], reads
 
 
 def change_case(c, journal):
@@ -90,7 +93,11 @@ def run(c, case):
     offset = len(log.read_text())
     journal = lambda: log.read_text()[offset:]
     try:
-        if case == 'five':
+        if case in ('stop-offline', 'lost-restore', 'lost-remove', 'three-stops'):
+            more_cleanup(c, case, journal)
+        elif case in ('return', 'closing', 'applied', 'refusal', 'preflight'):
+            release_case(c, case, journal)
+        elif case == 'five':
             read_case(c, 'GetPositionInfo', journal, 5)
         elif case == 'Stop':
             stop_case(c)
@@ -102,3 +109,69 @@ def run(c, case):
         for line in journal().splitlines():
             if any(k in line for k in ('decision=fault', 'speaker silent', 'position source=', 'cleanup failed')):
                 print(line, flush=True)
+
+
+def release_case(c, case, journal):
+    # Distinguish a lost reply from a lost operation, including ordered shutdown.
+    s, cli, mac, wait = (c[k] for k in ('sonos', 'cli', 'mac', 'wait'))
+    start = time.monotonic()
+    if case == 'return':
+        s.silence(25, 'all')
+        wait(lambda: 'reason=speaker-unreachable' in journal(), 22, 'silence rule')
+        wait(lambda: cli('mode ?', mac)[-1] == 'stop', 3, 'LMS stopped')
+        assert journal().count('queue end decision=fault ') == 1
+        assert not s.actions('Stop')
+        wait(lambda: s.transport_state == 'STOPPED', 17, 'open Stop after return')
+        time.sleep(2)
+        assert len(s.actions('Stop')) == 1
+    elif case == 'closing':
+        s.lose_answers('Stop', 1)
+        c['bridge'].terminate()
+        assert c['bridge'].wait(timeout=8) == 0
+        assert journal().count('yeney: main joined player') == 1
+        assert len(s.actions('Stop')) == 2
+    else:
+        if case == 'applied':
+            s.drop_reply = lambda name, args: name == 'Stop'
+        elif case == 'refusal':
+            s.stop_fault = '500'
+        elif case == 'preflight':
+            s.lose_answers('GetMediaInfo', 1)
+        cli('stop', mac)
+        cli('playlist clear', mac)
+        wait(lambda: not c['items'](), 12, 'cleanup continued')
+        assert len(s.actions('Stop')) == 1
+        if case == 'refusal':
+            assert 'cleanup failed' in journal()
+            return
+    print(case, 'seconds', time.monotonic()-start, 'Stop', len(s.actions('Stop')), s.transport_state, flush=True)
+    assert s.transport_state == 'STOPPED'
+
+
+def more_cleanup(c, case, journal):
+    # Lose the request and its reply to require evidence before any repeat.
+    s, cli, mac, wait = (c[k] for k in ('sonos', 'cli', 'mac', 'wait'))
+    if case == 'stop-offline':
+        s.silence(25, 'all')
+    else:
+        action = {'lost-restore': 'SetCrossfadeMode', 'lost-remove': 'RemoveTrackRangeFromQueue',
+                  'three-stops': 'Stop'}[case]
+        s.lose_answers(action, 3 if case == 'three-stops' else 1)
+    first = len(s.requests)
+    cli('stop', mac)
+    cli('playlist clear', mac)
+    if case == 'stop-offline':
+        wait(lambda: 'open Stop awaiting speaker' in journal(), 23, 'deferred release')
+        assert not s.actions('Stop')
+        time.sleep(max(0, s.silent_until-time.monotonic()))
+        s.notify_transport()
+    wait(lambda: not c['items']() and s.crossfade, 18, 'release rows and crossfade')
+    names = [r[0] for r in s.requests[first:]]
+    print(case, names, s.transport_state, flush=True)
+    assert names.count('Stop') == (3 if case == 'three-stops' else 1)
+    if case in ('lost-restore', 'lost-remove'):
+        assert names.count(action) == 2
+    if case != 'three-stops':
+        assert s.transport_state == 'STOPPED'
+    else:
+        assert 'queue-transport-unanswered action=Stop count=3' in journal()
