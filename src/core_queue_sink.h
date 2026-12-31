@@ -97,8 +97,7 @@ class CoreQueueSink : public yeney::Sink {
     // Keep the wire coordinate separate from the renderer frame used by I5.
     mutable uint64_t reportedOccurrence = 0;
     mutable uint32_t reportedMs = 0;
-    mutable bool changingClock = false;
-    uint32_t elapsedReport(uint64_t occurrence, uint32_t elapsed, bool fitted) const;
+    uint32_t elapsedReport(uint64_t occurrence, uint32_t elapsed) const;
     // A buffering row already owns its start, but LMS must not extrapolate yet.
     uint64_t heldStart = 0;
     uint64_t interruptedAudible = 0;

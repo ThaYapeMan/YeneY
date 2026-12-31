@@ -1069,6 +1069,8 @@ bool CoreQueueSink::queueCommand(char command, uint32_t value) {
 void CoreQueueSink::reanchorSpeaker(uint64_t id, uint32_t origin, uint32_t position) {
     std::lock_guard<std::mutex> lock(mutex);
     speakerElapsed.reset();
+    // A reanchored LMS producer starts a new relative time coordinate.
+    reportedOccurrence = 0;
     records.at(id).sourceOriginMs = origin;
     records.at(id).seekPositionMs = position;
 }
@@ -1252,6 +1254,10 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
         prefixPending = true;
     }
     const auto previous = audibleSource;
+    // Compare observations before applying a report floor. Whole seconds discard
+    // the fraction, but a lower second on the same row is a renderer rewind.
+    if (changed || frame / r.source.rate < speakerItemFrame / r.source.rate)
+        reportedOccurrence = 0;
     updateSpeakerElapsed(id, r, frame, produced, recovered);
     // Keep an existing mid-track coordinate across a rebuffer. Only a
     // newly audible source can start a zero hold, including a seek restart.
@@ -1304,13 +1310,10 @@ bool CoreQueueSink::holdElapsedZero() const {
     return heldStart && heldStart == audibleSource;
 }
 
-// A whole second cannot disprove the fraction just reported in that second.
-// End the hold on the next advancing sample, a different row or a real rewind.
-uint32_t CoreQueueSink::elapsedReport(uint64_t occurrence, uint32_t elapsed, bool fitted) const {
-    if (changingClock && occurrence == reportedOccurrence && speakerState == yeney::PlaybackState::Playing &&
-        elapsed < reportedMs && reportedMs - elapsed < 1000)
-        return reportedMs;
-    if (elapsed != reportedMs || fitted) changingClock = false;
+// A fit can expire inside a pending poll, before the source change is published.
+// Never roll the same play back to a stale observation during that interval.
+uint32_t CoreQueueSink::elapsedReport(uint64_t occurrence, uint32_t elapsed) const {
+    if (occurrence == reportedOccurrence && elapsed < reportedMs) return reportedMs;
     reportedOccurrence = occurrence;
     reportedMs = elapsed;
     return elapsed;
@@ -1332,15 +1335,12 @@ std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, ui
                                    occurrence == recoveredClockOccurrence))
         origin = record->second.seekPositionMs;
     if (!value) return {};
-    return elapsedReport(occurrence, *value >= origin ? *value - origin : 0, bool(fitted));
+    return elapsedReport(occurrence, *value >= origin ? *value - origin : 0);
 }
 void CoreQueueSink::positionClock(uint64_t occurrence, std::function<std::optional<uint32_t>()> clock) {
     std::lock_guard<std::mutex> lock(mutex);
     // The fitted origin belongs to this play, including its coarse continuation.
-    if (!occurrence) {
-        changingClock = true;
-        if (preciseOccurrence) recoveredClockOccurrence = preciseOccurrence;
-    }
+    if (!occurrence && preciseOccurrence) recoveredClockOccurrence = preciseOccurrence;
     preciseOccurrence = occurrence;
     preciseElapsed = std::move(clock);
 }
