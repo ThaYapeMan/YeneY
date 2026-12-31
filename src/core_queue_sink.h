@@ -95,6 +95,7 @@ class CoreQueueSink : public yeney::Sink {
     std::function<std::optional<uint32_t>()> preciseElapsed;
     uint64_t preciseOccurrence = 0;
     // Keep the wire coordinate separate from the renderer frame used by I5.
+    bool rendererRewound = false;
     mutable uint64_t reportedOccurrence = 0;
     mutable uint32_t reportedMs = 0;
     uint32_t elapsedReport(uint64_t occurrence, uint32_t elapsed) const;

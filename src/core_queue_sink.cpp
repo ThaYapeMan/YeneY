@@ -1256,7 +1256,8 @@ void CoreQueueSink::speakerPosition(uint64_t id, uint64_t frame, yeney::Playback
     const auto previous = audibleSource;
     // Compare observations before applying a report floor. Whole seconds discard
     // the fraction, but a lower second on the same row is a renderer rewind.
-    if (changed || frame / r.source.rate < speakerItemFrame / r.source.rate)
+    rendererRewound = !changed && frame / r.source.rate < speakerItemFrame / r.source.rate;
+    if (changed || rendererRewound || state != yeney::PlaybackState::Playing)
         reportedOccurrence = 0;
     updateSpeakerElapsed(id, r, frame, produced, recovered);
     // Keep an existing mid-track coordinate across a rebuffer. Only a
@@ -1313,6 +1314,8 @@ bool CoreQueueSink::holdElapsedZero() const {
 // A fit can expire inside a pending poll, before the source change is published.
 // Never roll the same play back to a stale observation during that interval.
 uint32_t CoreQueueSink::elapsedReport(uint64_t occurrence, uint32_t elapsed) const {
+    // Pausing latches a new position, independent of the last running fit.
+    if (speakerState != yeney::PlaybackState::Playing) return elapsed;
     if (occurrence == reportedOccurrence && elapsed < reportedMs) return reportedMs;
     reportedOccurrence = occurrence;
     reportedMs = elapsed;
@@ -1340,7 +1343,11 @@ std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, ui
 void CoreQueueSink::positionClock(uint64_t occurrence, std::function<std::optional<uint32_t>()> clock) {
     std::lock_guard<std::mutex> lock(mutex);
     // The fitted origin belongs to this play, including its coarse continuation.
-    if (!occurrence && preciseOccurrence) recoveredClockOccurrence = preciseOccurrence;
+    if (!occurrence && preciseOccurrence) {
+        // A confirmed rewind between fits invalidates the outgoing origin.
+        if (rendererRewound) reportedOccurrence = 0;
+        else recoveredClockOccurrence = preciseOccurrence;
+    }
     preciseOccurrence = occurrence;
     preciseElapsed = std::move(clock);
 }
