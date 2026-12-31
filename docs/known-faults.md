@@ -71,3 +71,16 @@ two stopped rows at 30 s. The next ownership check lost GetZoneGroupState,
 then repeated GetMediaInfo and GetPositionInfo answers. A partial exchange
 can keep proving speaker life without completing the snapshot required for
 safe removal. The silence rule cannot bound that delay.
+
+## Requests while release waits for speaker identity
+
+On 8cc2ce2, five real stop-and-clear trials with five seconds of missing
+control replies each produced two unknown-row HTTP 404 responses. The first
+came about 0.4 s after the outage began. The GetMediaInfo check delayed
+the first Stop until roughly 5.1 s. All five cleared the old address.
+The response for an unknown row remains 404.
+
+The same build also saw an external speaker stop during a minute with
+30% packet loss including audio, a natural boundary and an LMS move.
+An answered stop is distinct from an unanswered read. The relative roles
+of packet loss, buffering and the move remain undetermined.
