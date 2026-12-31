@@ -5,7 +5,7 @@ export TMPDIR ?= /var/tmp
 export YENEY_LENGTH_FIXTURE_DIR ?= $(shell for directory in "$(HOME)/src/private-fixtures" "$(HOME)/private-fixtures" /mnt/c/HueSyncLXC/private-fixtures; do if test -d "$$directory"; then printf "%s" "$$directory"; break; fi; done)
 export LAMPASTREAM_CHECKOUT ?= $(abspath ../LampaStream)
 
-OWN_UPNP_SOURCES = src/upnp/http_server.cpp src/upnp/gena.cpp src/upnp/xml.cpp src/upnp/http.cpp src/upnp/soap.cpp src/upnp/discovery.cpp src/upnp/own_speaker_control.cpp
+OWN_UPNP_SOURCES = src/upnp/http_server.cpp src/upnp/gena.cpp src/upnp/xml.cpp src/upnp/http.cpp src/upnp/soap.cpp src/upnp/discovery.cpp src/upnp/own_speaker_control.cpp src/upnp/speaker_link.cpp
 UPNP_OBJS = $(patsubst src/%.cpp,build/%.o,$(OWN_UPNP_SOURCES)) build/upnp/encoded_buffer.o
 
 QUEUE_ROOM_OBJS = build/queue_room.o build/queue_relay.o build/queue_path.o build/queue_speaker.o build/queue_lms_commands.o build/queue_status.o build/queue_window_relay.o build/queue_native_decoder.o

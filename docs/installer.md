@@ -14,16 +14,21 @@ appear as offline. Room arguments are enabled without per-room questions.
 The MAC column shows the LMS player address. A dash means the address is unknown,
 including when a room is offline or the bridge returns only five fields.
 
-Example re-run after a new build and discovery of MBR:
+The `Link` column shows the connection reported by the speaker, including the
+operating band and channel for WiFi. Other connection types use the speaker's own
+wording. These status pages are undocumented by Sonos. A dash means the speaker
+did not supply the details or the room is offline.
+
+Example re-run after a new build and discovery of MBR
 
 ```text
 YeneY installer — build abc1234
 LMS server: 192.0.2.23 (config)
 Sonos rooms found: 3
-Room        Model   IP          MAC                Group                          Bridge to LMS
-MBR         One     192.0.2.24  02:11:22:33:44:24  -                              new, not bridged
-Sonos Port  Port    192.0.2.25  02:11:22:33:44:25  member of Study                yes, running
-Study       Play:1  192.0.2.26  02:11:22:33:44:26  coordinator: Study+Sonos Port  yes, running
+Room        Model   IP          MAC                Link              Group                          Bridge to LMS
+MBR         One     192.0.2.24  02:11:22:33:44:24  -                 -                              new, not bridged
+Sonos Port  Port    192.0.2.25  02:11:22:33:44:25  cable             member of Study                yes, running
+Study       Play:1  192.0.2.26  02:11:22:33:44:26  WiFi 5 GHz ch 56  coordinator: Study+Sonos Port  yes, running
 Keep this configuration? [Y/n]
 Config:
 --- current config

@@ -1052,8 +1052,7 @@ static int listRoomsCommand(const std::string& ip, bool details)
     return result;
 }
 
-int main(int argc, char** argv)
-{
+int main(int argc, char** argv) {
     setvbuf(stdout, nullptr, _IOLBF, 0);
     if (findFlag(argc, argv, "--version")) {
         printf("%s\n", bridge::firmwareVersion());
@@ -1143,7 +1142,7 @@ int main(int argc, char** argv)
                queue_audio::FlacLayout::blockSize);
     else
         printf("yeney: queue format=wav\n");
-    // Overlap the selected room's description read with the rest of startup.
+    auto linkLog = upnp::logSpeakerLink(selectedSpeaker.location);
     auto product = std::async(std::launch::async, upnp::deviceModel, selectedSpeaker.location);
     if (const auto source = findOption(argc, argv, "--position-source"))
         setenv("YENEY_POSITION_SOURCE", source, 1);

@@ -160,6 +160,8 @@ LMS library in Home Assistant and play it on the Sonos speaker.
 
 ## Installing
 
+The installer shows each speaker’s cable or wireless connection in the Link column.
+
 The commands use `sudo`; in a container where you are already root, you can leave it out.
 
 Install the build tools and libraries (Debian/Ubuntu):
@@ -190,6 +192,10 @@ starts one `yeney@<room>` service per room. Each room then appears in LMS as
 ```sh
 journalctl -u 'yeney@*' -f
 ```
+
+At startup each room logs its link once, for example
+`yeney: speaker link type=wifi band=5GHz channel=56 mhz=5280`,
+`yeney: speaker link type=cable` or `yeney: speaker link type=unknown`.
 
 ### Updating
 

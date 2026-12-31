@@ -7,6 +7,9 @@ from pathlib import Path
 import os
 import subprocess
 import threading
+import time
+import sys
+from link_pages import CASES, status
 from xml.sax.saxutils import escape
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,6 +30,10 @@ class Speaker(BaseHTTPRequestHandler):
     do_UNSUBSCRIBE = do_SUBSCRIBE
 
     def do_GET(self):
+        # The plain listing must never query optional diagnostics.
+        if self.path.startswith('/status/'):
+            self.server.pages_read.append(self.path)
+            return status(self, self.server.pages)
         models = {'/study.xml': '<displayName>Play:1</displayName><modelName>Sonos Play:1</modelName>',
                   '/port.xml': '<modelName>Port</modelName>'}
         body = ('<root><device>' + models.get(self.path, '') + '</device></root>').encode()
@@ -61,8 +68,38 @@ class Speaker(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+def check_links(server, topology, args):
+    # Give only one room the slow endpoint. Time the entire three-room listing.
+    sys.path.insert(0, str(ROOT/'scripts'))
+    import install_devices
+    other = ThreadingHTTPServer(('127.0.0.9', 1400), Speaker)
+    other.pages, other.pages_read = (None, None), []
+    worker = threading.Thread(target=other.serve_forever)
+    worker.start()
+    try:
+        server.topology = topology.replace('127.0.0.8', '127.0.0.9').replace('9:1400/study', '8:1400/study')
+        times = []
+        for case in CASES:
+            server.pages = case
+            start = time.monotonic()
+            out = subprocess.run(args, capture_output=True, text=True, timeout=10, check=True).stdout
+            times.append(time.monotonic()-start)
+            print('details', times[-1], out, flush=True)
+            rows = {r.split('\t')[0]: r.split('\t') for r in out.splitlines()}
+            assert len(rows) == 3 and rows['Study'][6:] == [case[2]]
+            found = install_devices.parse_details(out, lambda message: sys.exit(message))
+            install_devices.room_table(found, {}, {}, sys.stdout)
+        assert times[-1] <= times[0]+3, times
+    finally:
+        other.shutdown()
+        other.server_close()
+        worker.join()
+
+
 # Use a distinct loopback address so a local listener on 127.0.0.1:1400 is harmless.
 server = ThreadingHTTPServer(('127.0.0.8', 1400), Speaker)
+server.pages_read = []
+server.pages = (None, None)
 thread = threading.Thread(target=server.serve_forever)
 thread.start()
 try:
@@ -93,9 +130,11 @@ try:
     for ip, path in (('1', 'study'), ('2', 'port'), ('3', 'unknown'), ('4', 'bonded')):
         topology = topology.replace(f'127.0.0.{ip}:1400/xml/device_description.xml', f'127.0.0.8:1400/{path}.xml')
     topology = topology.replace('ZoneName="Study"/>', 'ZoneName="Study"><Satellite UUID="RINCON_02ABCDEF012301400" ZoneName="Sub" Location="http://127.0.0.8:1400/sub.xml"/></ZoneGroupMember>')
+    assert not server.pages_read
     expected = ('Living & Dining\t-\t127.0.0.8\tLiving & Dining\tLiving & Dining\t-\n'
                 'Sonos Port\tPort\t127.0.0.8\tStudy\tStudy,Sonos Port\t66:77:88:99:aa:bb\n'
                 'Study\tPlay:1\t127.0.0.8\tStudy\tStudy,Sonos Port\t00:11:22:33:44:55\n')
+    expected = ''.join(row+'\t-\n' for row in expected.splitlines())
     for backend in ('yeney', 'own'):
         server.topology = topology
         result = subprocess.run([str(ROOT / 'yeney'), '--list-rooms', '--details', '--ip=127.0.0.8'],
@@ -107,6 +146,7 @@ try:
         server.topology = topology.replace('RINCON_OTHER', invalid)
         check = subprocess.run(result.args, capture_output=True, text=True, timeout=30, check=True)
         assert check.stdout == expected, check
+    check_links(server, topology, result.args)
     (Path(tempfile.gettempdir()) / 'sonos-room-details.txt').write_text(result.stdout)
 
 finally:

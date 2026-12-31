@@ -1,5 +1,7 @@
 #pragma once
 #include "speaker_control.h"
+#include "speaker_link.h"
+#include <map>
 #include "../sonos-status.h"
 #include <algorithm>
 #include <ostream>
@@ -13,6 +15,10 @@ inline int listRooms(SpeakerControl& control, const std::string& seed,
             for (char& c : value) if (c == '\t' || c == '\r' || c == '\n') c = ' ';
             return value.empty() ? std::string("-") : value;
         };
+        // Parallel lookups keep unavailable speakers from delaying one another.
+        std::map<std::string, std::shared_future<SpeakerLink>> links;
+        for (const auto& room : rooms)
+            if (!links.count(room.location)) links.emplace(room.location, readSpeakerLink(room.location));
         std::string previous;
         for (const auto& room : rooms) {
             if (room.name.empty() || room.name == previous) continue;
@@ -21,7 +27,7 @@ inline int listRooms(SpeakerControl& control, const std::string& seed,
             for (const auto& member : room.members) { if (!members.empty()) members += ","; members += member; }
             output << field(room.name) << '\t' << field(room.model) << '\t' << field(room.ip)
                    << '\t' << field(room.coordinator) << '\t' << field(members) << '\t'
-                   << bridge::listedMac(room.uuid) << '\n';
+                   << bridge::listedMac(room.uuid) << '\t' << field(links.at(room.location).get().display()) << '\n';
         }
         if (!previous.empty()) return 0;
         errors << "No Sonos rooms found.\n";

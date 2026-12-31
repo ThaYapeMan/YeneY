@@ -206,13 +206,13 @@ def parse_details(text, warn):
     found = {}
     for line in text.splitlines():
         fields = line.split('\t')
-        if len(fields) not in (5, 6) or not valid_room(fields[0]):
+        if len(fields) not in (5, 6, 7) or not valid_room(fields[0]):
             warn(f'Cannot represent discovered room details {line!r}; skipping it.')
             continue
-        if len(fields) == 5:
-            fields.append('-')
-        name, model, ip, coordinator, members, mac = fields
-        found.setdefault(name, (model, ip, coordinator, members.split(',') if members != '-' else [], mac))
+        # Older bridges predate the optional address and link columns.
+        fields.extend(['-'] * (7-len(fields)))
+        name, model, ip, coordinator, members, mac, link = fields
+        found.setdefault(name, (model, ip, coordinator, members.split(',') if members != '-' else [], mac, link))
     return found
 
 
@@ -232,9 +232,10 @@ def service_states(names, run):
 def room_table(found, configured, states, output):
     offline = sorted(set(configured) - set(found))
     print(f'Sonos rooms found: {len(found)}' + (f', offline: {len(offline)}' if offline else ''), file=output)
-    rows = [('Room', 'Model', 'IP', 'MAC', 'Group', 'Bridge to LMS')]
+    rows = [('Room', 'Model', 'IP', 'MAC', 'Link', 'Group', 'Bridge to LMS')]
     for name in sorted(set(found) | set(configured)):
-        model, ip, coordinator, members, mac = found.get(name, ('-', '-', '-', [], '-'))
+        # Offline rooms have no current link observation.
+        model, ip, coordinator, members, mac, link = found.get(name, ('-', '-', '-', [], '-', '-'))
         group = '-'
         if len(members) > 1:
             group = 'coordinator: ' + '+'.join(members) if coordinator == name else 'member of ' + coordinator
@@ -243,7 +244,7 @@ def room_table(found, configured, states, output):
             bridge = 'new, not bridged'
         if name not in found:
             bridge = 'offline, ' + ('yes' if configured[name] else 'no')
-        rows.append((name, model, ip, mac, group, bridge))
+        rows.append((name, model, ip, mac, link, group, bridge))
     widths = [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
     for row in rows:
         print('  '.join(value.ljust(width) for value, width in zip(row, widths)).rstrip(), file=output)

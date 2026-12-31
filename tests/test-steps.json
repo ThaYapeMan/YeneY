@@ -5061,6 +5061,38 @@
       }
     },
     {
+      "name": "speaker-link-start",
+      "target": "main",
+      "command": "python3 tests/link_start_test.py",
+      "environment": {
+        "YENEY_DEBUG": "",
+        "YENEY_LMS_VOLUME": "off",
+        "YENEY_VOLUME_MAX": "100",
+        "YENEY_LMS_ICON": "",
+        "YENEY_STREAM_PACING": "wall",
+        "YENEY_PLAYBACK_MODE": "stream",
+        "YENEY_START_LEAD_MS": "0",
+        "YENEY_TIMING_PROBE": "0",
+        "YENEY_TIMING_RAW": "0",
+        "YENEY_TIMING_PRIOR": "1",
+        "YENEY_TIMING_PUBLISH": "0",
+        "YENEY_TIMING_LOCKED_EVERY_S": "5",
+        "YENEY_AUDIBLE_OFFSET_MS": "0",
+        "YENEY_TIMING_STALE_S": "60"
+      },
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "Compare first playback with responsive and silent status pages.",
+      "seconds": 8,
+      "modes": [
+        "full"
+      ],
+      "label": "speaker-link-start",
+      "time_judging": true
+    },
+    {
       "name": "t0102",
       "target": "main",
       "command": "python3 tests/list_rooms_test.py",
@@ -10165,6 +10197,7 @@
       "t0099",
       "t0100",
       "t0101",
+      "speaker-link-start",
       "t0102",
       "t0103",
       "t0104",

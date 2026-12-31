@@ -90,10 +90,10 @@ ROOM_DETAILS = ('MBR\tPlay:1\t192.0.2.144\tMBR\tMBR\t94:9f:3e:00:00:72\n'
                 'Study\tPlay:1\t192.0.2.132\tStudy\tStudy\t94:9f:3e:00:00:66\n')
 ROOM_TABLE = """LMS server: 192.0.2.23 (config)
 Sonos rooms found: 3
-Room        Model   IP           MAC                Group  Bridge to LMS
-MBR         Play:1  192.0.2.144  94:9f:3e:00:00:72  -      yes, running
-Sonos Port  Port    192.0.2.140  48:a6:b8:00:00:64  -      yes, running
-Study       Play:1  192.0.2.132  94:9f:3e:00:00:66  -      yes, running
+Room        Model   IP           MAC                Link  Group  Bridge to LMS
+MBR         Play:1  192.0.2.144  94:9f:3e:00:00:72  -     -      yes, running
+Sonos Port  Port    192.0.2.140  48:a6:b8:00:00:64  -     -      yes, running
+Study       Play:1  192.0.2.132  94:9f:3e:00:00:66  -     -      yes, running
 Keep this configuration? [Y/n]"""
 
 
@@ -430,6 +430,17 @@ class InstallerTests(unittest.TestCase):
         start = text.index('LMS server:')
         print(text[start:start + len(ROOM_TABLE)])
 
+    def test_link_compatibility(self):
+        # The installer may run before the new bridge is built.
+        old = 'Old\tOne\t192.0.2.1\tOld\tOld\t02:00:00:00:00:01'
+        new = 'New\tOne\t192.0.2.2\tNew\tNew\t02:00:00:00:00:02\tWiFi 5 GHz ch 56'
+        found = installer.parse_details(old+'\n'+new, self.fail)
+        installer.room_table(found, {}, {}, self.out)
+        table = self.out.getvalue()
+        self.assertRegex(table, r'MAC +Link +Group')
+        self.assertRegex(table, r'00:01 +- +- +new')
+        self.assertRegex(table, r'00:02 +WiFi 5 GHz ch 56 +- +new')
+
     def test_details_table_groups_unknown_new_and_offline(self):
         warnings = []
         found = installer.parse_details('Study\tPlay:1\t192.0.2.1\tStudy\tStudy,Sonos Port\n'
@@ -442,8 +453,8 @@ class InstallerTests(unittest.TestCase):
         self.assertIn('Sonos rooms found: 3, offline: 1', text)
         self.assertIn('coordinator: Study+Sonos Port', text)
         self.assertIn('member of Study', text)
-        self.assertRegex(text, r'Kitchen +- +- +- +- +new')
-        self.assertRegex(text, r'Offline +- +- +- +- +offline, no')
+        self.assertRegex(text, r'Kitchen +- +- +- +- +- +new')
+        self.assertRegex(text, r'Offline +- +- +- +- +- +offline, no')
         self.assertIn('yes, stopped', text)
         header = next(line for line in text.splitlines() if line.startswith('Room '))
         self.assertTrue(header.endswith('Bridge to LMS'))
