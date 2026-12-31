@@ -52,24 +52,46 @@ def stop_case(c):
     assert reads[:3] == ['GetPositionInfo', 'GetMediaInfo', 'GetTransportInfo'], reads
 
 
-def change_case(c, journal):
-    # Include the last report before fallback and both source transitions.
+def clock_evidence(c, start, switches):
+    # The fixture advances at unit rate throughout this case. Timestamp each wire report
+    # against that same clock, without using the bridge's fitted position as truth.
     s = c['sonos']
+    truth = s.position.milliseconds() - 1000*(time.monotonic()-start)
+    values = reports(c, start)
+    assert len(values) >= 3 and s.transport_state == 'PLAYING'
+    print('STAT', values, flush=True)
+    for name, when in switches:
+        offset = round(1000*(when-start))
+        samples = [(t, v, round(v-truth-t)) for t,v in values if offset-1500 <= t <= offset+2000]
+        print('source', name, offset, samples, flush=True)
+        assert any(t >= offset and abs(error) <= 500 for t,v,error in samples), samples
+    assert max(a[1]-b[1] for a,b in zip(values, values[1:])) <= 30, values
+
+
+def change_case(c, case, journal):
+    # Capture both edges or start with an unavailable WebSocket and measure recovery alone.
+    api = c['sonos'].local_api
     start = time.monotonic()
-    s.local_api.quiet_until = start+4
-    c['wait'](lambda: 'position source=upnp' in journal(), 7, 'fallback')
+    switches = []
+    if case != 'reconnect':
+        api.quiet_until = start+4
+        c['wait'](lambda: 'position source=upnp' in journal(), 7, 'fallback')
+        switches.append(('upnp', time.monotonic()))
+    else:
+        api.quiet_until = 0
     c['wait'](lambda: 'position source=websocket' in journal().split('position source=upnp')[-1],
               10, 'reconnected')
+    switches.append(('websocket', time.monotonic()))
     time.sleep(2)
-    values = reports(c, start)
-    print('STAT', values, flush=True)
-    assert values and max(a[1]-b[1] for a,b in zip(values, values[1:])) <= 30
+    clock_evidence(c, start, switches)
 
 
 def run(c, case):
     # Use one admission for each independent fault.
     s, cli, mac = c['sonos'], c['cli'], c['mac']
     s.realtime = True
+    if case == 'reconnect':
+        s.local_api.quiet_until = float('inf')
     # Settings and discovery are observed only while acquiring ownership.
     admission = case in ('GetTransportSettings', 'GetCrossfadeMode', 'GetZoneGroupState', 'device-description')
     if admission:
@@ -88,7 +110,7 @@ def run(c, case):
         assert 'speaker answering' in evidence and 'decision=fault' not in evidence
         assert 'Stop' not in names and not mutations(c, mark) and s.transport_state == 'PLAYING'
         return
-    time.sleep(6.95 if case == 'change' else 2)
+    time.sleep({'change': 6.95, 'early': 1.95, 'reconnect': 4}.get(case, 2))
     log = c['base'] / 'bridge.log'
     offset = len(log.read_text())
     journal = lambda: log.read_text()[offset:]
@@ -101,8 +123,8 @@ def run(c, case):
             read_case(c, 'GetPositionInfo', journal, 5)
         elif case == 'Stop':
             stop_case(c)
-        elif case == 'change':
-            change_case(c, journal)
+        elif case in ('change', 'early', 'reconnect'):
+            change_case(c, case, journal)
         else:
             read_case(c, case, journal)
     finally:

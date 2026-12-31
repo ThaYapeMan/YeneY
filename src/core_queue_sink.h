@@ -94,6 +94,11 @@ class CoreQueueSink : public yeney::Sink {
     std::optional<uint32_t> coarseSpeakerElapsed() const;
     std::function<std::optional<uint32_t>()> preciseElapsed;
     uint64_t preciseOccurrence = 0;
+    // Keep the wire coordinate separate from the renderer frame used by I5.
+    mutable uint64_t reportedOccurrence = 0;
+    mutable uint32_t reportedMs = 0;
+    mutable bool changingClock = false;
+    uint32_t elapsedReport(uint64_t occurrence, uint32_t elapsed, bool fitted) const;
     // A buffering row already owns its start, but LMS must not extrapolate yet.
     uint64_t heldStart = 0;
     uint64_t interruptedAudible = 0;

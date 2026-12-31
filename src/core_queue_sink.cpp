@@ -1304,6 +1304,18 @@ bool CoreQueueSink::holdElapsedZero() const {
     return heldStart && heldStart == audibleSource;
 }
 
+// A whole second cannot disprove the fraction just reported in that second.
+// End the hold on the next advancing sample, a different row or a real rewind.
+uint32_t CoreQueueSink::elapsedReport(uint64_t occurrence, uint32_t elapsed, bool fitted) const {
+    if (changingClock && occurrence == reportedOccurrence && speakerState == yeney::PlaybackState::Playing &&
+        elapsed < reportedMs && reportedMs - elapsed < 1000)
+        return reportedMs;
+    if (elapsed != reportedMs || fitted) changingClock = false;
+    reportedOccurrence = occurrence;
+    reportedMs = elapsed;
+    return elapsed;
+}
+
 std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, uint32_t coarseOrigin) const {
     std::lock_guard<std::mutex> lock(mutex);
     if (occurrence != audibleSource) return {};
@@ -1319,10 +1331,16 @@ std::optional<uint32_t> CoreQueueSink::relativeElapsedMs(uint64_t occurrence, ui
     if (record != records.end() && (record->second.seekPositionMs || fitted || refreshing ||
                                    occurrence == recoveredClockOccurrence))
         origin = record->second.seekPositionMs;
-    return value ? std::optional<uint32_t>(*value >= origin ? *value - origin : 0) : std::nullopt;
+    if (!value) return {};
+    return elapsedReport(occurrence, *value >= origin ? *value - origin : 0, bool(fitted));
 }
 void CoreQueueSink::positionClock(uint64_t occurrence, std::function<std::optional<uint32_t>()> clock) {
     std::lock_guard<std::mutex> lock(mutex);
+    // The fitted origin belongs to this play, including its coarse continuation.
+    if (!occurrence) {
+        changingClock = true;
+        if (preciseOccurrence) recoveredClockOccurrence = preciseOccurrence;
+    }
     preciseOccurrence = occurrence;
     preciseElapsed = std::move(clock);
 }

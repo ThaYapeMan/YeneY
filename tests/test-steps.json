@@ -8181,6 +8181,57 @@
       "time_judging": true
     },
     {
+      "name": "noanswer-change",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=change python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 25,
+      "reason": "Check change with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-change",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-early",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=early python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 20,
+      "reason": "Check early with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-early",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-reconnect",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=reconnect python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 21,
+      "reason": "Check reconnect with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-reconnect",
+      "time_judging": true
+    },
+    {
       "name": "reach-websocket-steady-2",
       "target": "speaker-reachability",
       "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_REACH_CASE=steady-2 python3 tests/real_lms_test.py",
@@ -10275,6 +10326,9 @@
       "noanswer-lost-restore",
       "noanswer-lost-remove",
       "noanswer-three-stops",
+      "noanswer-change",
+      "noanswer-early",
+      "noanswer-reconnect",
       "reach-websocket-steady-2",
       "reach-upnp-steady-2",
       "reach-websocket-steady-5",
