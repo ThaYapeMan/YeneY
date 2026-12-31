@@ -691,6 +691,11 @@ try:
         from edit_reply_real_lms import run
         run(globals(), os.environ['YENEY_EDIT_CASE'])
         raise SystemExit(0)
+    # Run missing-answer probes with the normal loopback player and CLI recorder.
+    if os.environ.get('YENEY_NOANSWER_CASE'):
+        from noanswer_real_lms import run
+        run(globals(), os.environ['YENEY_NOANSWER_CASE'])
+        raise SystemExit(0)
     if os.environ.get('YENEY_REACH_CASE'):
         from reach_real_lms import run
         run(globals(), os.environ['YENEY_REACH_CASE'])

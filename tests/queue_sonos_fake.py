@@ -307,6 +307,11 @@ class Coordinator(ThreadingHTTPServer):
                 row = order[next_index % len(order)]
             self.position = dict(Track=str(row), TrackURI=self.items[row - 1]['uri'], RelTime='00:00:00')
 
+    def lose_answers(self, action, count):
+        # Arm only after admission to isolate an active room.
+        with self.lock:
+            self.lose_action, self.limit, self.missed = action, count, 0
+
     def actions(self, name):
         with self.lock:
             return [r for r in self.requests if r[0] == name]
@@ -351,6 +356,20 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as error:
             self.server.errors.append(repr(error)); self.send('', 500)
 
+    def missing(self, action, now):
+        # A partial response proves that an HTTP status alone cannot settle a read.
+        s = self.server
+        if action == getattr(s, 'lose_action', None) and s.missed < s.limit:
+            s.missed += 1
+            if action != 'Stop':
+                self.send_response(200)
+                self.send_header('Content-Length', '1024')
+                self.end_headers()
+            return True
+        return s.silent_from <= now < s.silent_until and (
+                    not s.silence_action or action == s.silence_action) and (
+                    not s.silence_once or not s.silence_misses)
+
     def do_POST(self):
         s = self.server
         with s.lock:
@@ -366,9 +385,7 @@ class Handler(BaseHTTPRequestHandler):
             with s.lock:
                 now = time.monotonic()
                 s.requests.append((action, args, service, now))
-                silent = s.silent_from <= now < s.silent_until and (
-                    not s.silence_action or action == s.silence_action) and (
-                    not s.silence_once or not s.silence_misses)
+                silent = self.missing(action, now)
                 if silent:
                     s.silence_misses.append((action, now))
                     s.busy -= 1

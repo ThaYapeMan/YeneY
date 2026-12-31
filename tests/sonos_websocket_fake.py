@@ -17,6 +17,9 @@ from sonos_link_pattern import PATTERN, STUDY_REPLAY, delays_ms, study_delays_ms
 
 
 class LocalApi:
+    # Bound a blackout without delaying the loop that receives commands.
+    quiet_until = 0
+
     def __init__(self, owner, port=1443, host='127.0.0.1'):
         self.websocket_url = f'wss://{host}:{port}/websocket/api'
         self.owner = owner
@@ -306,7 +309,7 @@ class LocalApi:
                         assert header['command'] == 'getPlaybackStatus'
                         api.polls += 1
                         if api.ping_before_reply: control(9, b'command-in-flight')
-                        if api.drop_status_answers: continue
+                        if api.drop_status_answers or time.monotonic() < api.quiet_until: continue
                         if api.reply_delay_once:
                             delay_once = api.reply_delay_once; api.reply_delay_once = 0
                             time.sleep(delay_once)
