@@ -7858,6 +7858,159 @@
       ]
     },
     {
+      "name": "noanswer-browse",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=Browse python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check Browse with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-browse",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-getpositioninfo",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=GetPositionInfo python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check GetPositionInfo with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-getpositioninfo",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-gettransportinfo",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=GetTransportInfo python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check GetTransportInfo with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-gettransportinfo",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-getmediainfo",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=GetMediaInfo python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 15,
+      "reason": "Check GetMediaInfo with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-getmediainfo",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-getcrossfademode",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=GetCrossfadeMode python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 13,
+      "reason": "Check GetCrossfadeMode with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-getcrossfademode",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-getzonegroupstate",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=GetZoneGroupState python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 13,
+      "reason": "Check GetZoneGroupState with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-getzonegroupstate",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-gettransportsettings",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=GetTransportSettings python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 13,
+      "reason": "Check GetTransportSettings with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-gettransportsettings",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-device-description",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=device-description python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 13,
+      "reason": "Check device-description with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-device-description",
+      "time_judging": true
+    },
+    {
+      "name": "noanswer-five",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=five python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 27,
+      "reason": "Check five with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-five",
+      "time_judging": true
+    },
+    {
       "name": "reach-websocket-steady-2",
       "target": "speaker-reachability",
       "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_REACH_CASE=steady-2 python3 tests/real_lms_test.py",

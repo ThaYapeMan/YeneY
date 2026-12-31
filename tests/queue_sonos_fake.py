@@ -344,7 +344,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise # live client failures still fail the fixture
 
     def do_GET(self):
-        if self.server.all_silent:
+        # Device discovery can also stall between headers and body.
+        if self.server.all_silent or (getattr(self.server, 'lose_action', None) == 'device-description'
+                                      and self.missing('device-description', time.monotonic())):
             self.withhold_answer()
             return
         try:

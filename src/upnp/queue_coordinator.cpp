@@ -10,6 +10,10 @@
 #include <stdexcept>
 namespace upnp {
 namespace {
+// Headers can arrive before a body stalls. Only a complete reply settles a read.
+bool unanswered(const HttpResponse &http) {
+    return !http.status || (http.status == 200 && !http.error.empty());
+}
 struct CleanupDeferred {};
 struct SoapFailure : std::runtime_error {
     std::string code;
@@ -104,7 +108,7 @@ void QueueCoordinator::discover() {
         throw std::runtime_error("queue-device-description-unavailable");
     auto response = read([&] {
         auto result = httpGet(description, readDeadline ? readDeadline(timeout) : timeout);
-        if (!result.status && waitForRead)
+        if (waitForRead && unanswered(result))
             throw QueueReadUnanswered("device-description", result.error);
         if (result.status && answered) answered();
         return result;
@@ -173,7 +177,7 @@ SoapResult QueueCoordinator::request(const std::string &service, const std::stri
         httpPost(endpoint.url,
                  {{"Content-Type", "text/xml"}, {"SOAPACTION", "\"" + endpoint.urn + "#" + action + "\""}},
                  body, readOnly && readDeadline ? readDeadline(timeout) : timeout);
-    if (!http.status && readOnly && waitForRead) throw QueueReadUnanswered(action, http.error);
+    if (readOnly && waitForRead && unanswered(http)) throw QueueReadUnanswered(action, http.error);
     if (http.status && answered) answered();
     auto result = parseSoap(http.body, action);
     const bool poll = action == "GetPositionInfo" || action == "GetTransportInfo" || action == "GetMediaInfo" ||

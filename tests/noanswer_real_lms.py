@@ -67,14 +67,32 @@ def run(c, case):
     # Use one admission for each independent fault.
     s, cli, mac = c['sonos'], c['cli'], c['mac']
     s.realtime = True
+    # Settings and discovery are observed only while acquiring ownership.
+    admission = case in ('GetTransportSettings', 'GetCrossfadeMode', 'GetZoneGroupState', 'device-description')
+    if admission:
+        s.lose_answers(case, 1)
+    first, mark = len(s.requests), len(c['proxy'].records)
+    log = c['base'] / 'bridge.log'
+    offset = len(log.read_text())
     cli('playlistcontrol cmd:load track_id:' + ','.join(c['window_ids'][:2]), mac)
-    c['wait'](lambda: len(c['items']()) == 2 and s.transport_state == 'PLAYING')
+    c['wait'](lambda: (len(c['items']()) == 2 and s.transport_state == 'PLAYING') or
+              'decision=fault' in log.read_text()[offset:])
+    if admission:
+        evidence = log.read_text()[offset:]
+        names = [r[0] for r in s.requests[first:]]
+        print(case, names, s.transport_state, flush=True)
+        assert s.missed == 1 and 'speaker silent action=' + case in evidence
+        assert 'speaker answering' in evidence and 'decision=fault' not in evidence
+        assert 'Stop' not in names and not mutations(c, mark) and s.transport_state == 'PLAYING'
+        return
     time.sleep(6.95 if case == 'change' else 2)
     log = c['base'] / 'bridge.log'
     offset = len(log.read_text())
     journal = lambda: log.read_text()[offset:]
     try:
-        if case == 'Stop':
+        if case == 'five':
+            read_case(c, 'GetPositionInfo', journal, 5)
+        elif case == 'Stop':
             stop_case(c)
         elif case == 'change':
             change_case(c, journal)

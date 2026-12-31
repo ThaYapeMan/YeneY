@@ -23,7 +23,7 @@ OwnSpeakerControl::playStream returns false if SetAVTransportURI fails, skipping
 
 ## Observations and queue edits
 
-Read in the code at d0041d2. The room constructor in `src/queue_room.cpp` installs readRecovery before the worker starts. Every room SOAP Get and Browse enters QueueCoordinator::raw and read in `src/upnp/queue_coordinator.cpp`. Nested reads retry the enclosing observation. Patient means waitForSpeakerRead in `src/queue_relay.cpp` backs off until an answer or 20 seconds of speaker silence. The latter ends active playback with speaker-unreachable. During release waitForSpeakerRead rethrows immediately, aborting the cleanup plan. The idle playlist cleanup worker has a separate coordinator.
+Read in the code. The room constructor in `src/queue_room.cpp` installs readRecovery before the worker starts. Every room SOAP Get and Browse enters QueueCoordinator::raw and read in `src/upnp/queue_coordinator.cpp`. Nested reads retry the enclosing observation. Patient means waitForSpeakerRead in `src/queue_relay.cpp` backs off until an answer or 20 seconds of speaker silence. The latter ends active playback with speaker-unreachable. During release waitForSpeakerRead rethrows immediately, aborting the cleanup plan. The idle playlist cleanup worker has a separate coordinator.
 
 | Action | Caller under src | Patient and effect of losing the answer |
 |---|---|---|
@@ -39,4 +39,4 @@ Read in the code at d0041d2. The room constructor in `src/queue_room.cpp` instal
 | Browse, ReorderTracksInSavedQueue and DestroyObject | upnp/queue_coordinator.cpp prunePlaylists | Separate idle pass without patient recovery. Errors stay outside playback. |
 | Local info, playback and playbackMetadata subscribe, playback getPlaybackStatus | speaker_websocket.cpp LocalSession::open, subscribe and WebsocketSpeakerPosition::Impl::run | Independent connection. A command unanswered for three seconds ends the connection. Fall back to UPnP while reconnecting. |
 
-The historical Browse and GetPositionInfo timeouts do not identify a unique caller. No active caller bypasses recovery for a missing status. In `src/upnp/http.cpp`, httpRequest records status before reading the body and retains it on timeout. QueueCoordinator::request treats that incomplete response as an answer and raises SoapFailure. This oversight can affect every patient caller, including steady readIdentity and queue verification during playback.
+The historical Browse and GetPositionInfo timeouts do not identify a unique caller. No active caller bypasses recovery for a missing status. In `src/upnp/http.cpp`, httpRequest records status before reading the body and retains it on timeout. At d0041d2 QueueCoordinator::request counted this as an answer and raised SoapFailure. Both request and discover now retry a missing status or an incomplete HTTP 200 through the same patient path. Complete refusals still reach the existing fault handling.

@@ -370,7 +370,9 @@ Yes, for noncommercial use, under the
 
 ## Known problems
 
-As of 16 December 2026
+As of 31 December 2026
+
+- **Speaker silence.** In queue mode, 20 seconds without a sign of life from the speaker ends playback.
 
 - **Next in the Sonos app** can restart the new track from the beginning after
   about a second, when that track had been prepared as the gapless follow-on.
