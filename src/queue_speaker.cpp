@@ -525,6 +525,9 @@ void QueueRoom::Impl::followSpeakerSeek(const AudibleRows &rows, const SeekReadi
             " position_ms=" + std::to_string(positionMs) + " lms_offset_ms=" + std::to_string(offset) +
             " decision=" + (rewind ? "time-command" : "stat") + " lms_commands=" + (rewind ? "1" : "0"));
         if (rewind) {
+            // A returning fit can still describe the row before the app drag.
+            // Fence it just like a renderer seek, without sending a second Seek.
+            rendererObservationAfter = positionMonotonic();
             rowOwner.enqueueSelection(*index, *token, positionMs / 1000 * 1000);
             advanceSelections();
         }
