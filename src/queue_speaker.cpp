@@ -458,6 +458,16 @@ struct QueueRoom::Impl::SeekReading {
     uint64_t reportedMs, reportedElapsed;
 };
 
+// On return from UPnP the previous fit is gone. A lower whole second on
+// the same row still proves a rewind. I5 then compares it to the LMS origin.
+static bool movedOnClock(const SpeakerPositionSample &now,
+                         const std::optional<SpeakerPositionSample> &previous, uint64_t lastSecond) {
+    if (!speakerPlaying(now.state) && !speakerTransitioning(now.state)) return false;
+    if (!previous) return now.positionMs >= 0 && now.positionMs < lastSecond * 1000.0;
+    return now.item == previous->item && speakerPlaying(previous->state) &&
+        std::abs(now.positionMs - previous->positionMs - (now.sampleTime - previous->sampleTime) * 1000) > 150;
+}
+
 // Reject an old renderer echo before measuring a speaker seek (I4, I5).
 bool QueueRoom::Impl::verifySeek(const ClockReading &clock, const TransportReading &reading, SeekReading &seek) {
     unsigned ph = 0, pm = 0, ps = 0;
@@ -488,11 +498,8 @@ bool QueueRoom::Impl::verifySeek(const ClockReading &clock, const TransportReadi
             return false;
         } else rendererSeekPosition.reset();
     }
-    seek.preciseSeek = clock.precise && !rendererEcho && previousPrecisePosition &&
-        clock.precise->item == previousPrecisePosition->item && (speakerPlaying(clock.precise->state) || speakerTransitioning(clock.precise->state)) &&
-        speakerPlaying(previousPrecisePosition->state) &&
-        std::abs(clock.precise->positionMs - previousPrecisePosition->positionMs -
-            (clock.precise->sampleTime - previousPrecisePosition->sampleTime) * 1000) > 150;
+    seek.preciseSeek = clock.precise && !rendererEcho &&
+        movedOnClock(*clock.precise, previousPrecisePosition, lastElapsed);
     previousPrecisePosition = clock.precise;
     return true;
 }

@@ -115,6 +115,8 @@ def run(c, case):
     offset = len(log.read_text())
     journal = lambda: log.read_text()[offset:]
     try:
+        if case == 'reconnect-drag':
+            return reconnect_drag(c, journal)
         if case in ('stop-offline', 'lost-restore', 'lost-remove', 'three-stops'):
             more_cleanup(c, case, journal)
         elif case in ('return', 'closing', 'applied', 'refusal', 'preflight'):
@@ -197,3 +199,23 @@ def more_cleanup(c, case, journal):
         assert s.transport_state == 'STOPPED'
     else:
         assert 'queue-transport-unanswered action=Stop count=3' in journal()
+
+
+def reconnect_drag(c, journal):
+    # A same-row rewind below the LMS start offset still needs one I5 command
+    # when the first fitted observation is the one that sees the new position.
+    from timing_room_real_lms import app_position
+    s, wait = c['sonos'], c['wait']
+    api = s.local_api
+    c['cli']('time 12', c['mac'])
+    wait(lambda: s.position.milliseconds() >= 14000, 12, 'seek offset')
+    api.quiet_until = time.monotonic()+3.2
+    wait(lambda: 'position source=upnp' in journal(), 6, 'coarse clock')
+    n = len(api.handshakes)
+    wait(lambda: len(api.handshakes)>n, 10, 'new connection')
+    app_position(s, 4)
+    time.sleep(5)
+    print([l for l in journal().splitlines() if any(k in l for k in
+           ('position source=', 'speaker-seek ', 'reason=speaker-rewind'))], flush=True)
+    assert journal().count('reason=speaker-rewind command=time ') == 1
+    assert len([r for r in s.actions('Seek') if r[1]['Unit']=='REL_TIME']) == 1

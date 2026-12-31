@@ -8232,6 +8232,23 @@
       "time_judging": true
     },
     {
+      "name": "noanswer-reconnect-drag",
+      "target": "speaker-reachability",
+      "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_NOANSWER_CASE=reconnect-drag python3 tests/real_lms_test.py",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "seconds": 25,
+      "reason": "Check reconnect-drag with the running renderer and the real LMS command recorder.",
+      "modes": [
+        "full"
+      ],
+      "label": "noanswer-reconnect-drag",
+      "time_judging": true
+    },
+    {
       "name": "reach-websocket-steady-2",
       "target": "speaker-reachability",
       "command": "YENEY_FAKE_WEBSOCKET=1 YENEY_POSITION_SOURCE=websocket YENEY_REACH_CASE=steady-2 python3 tests/real_lms_test.py",
@@ -10329,6 +10346,7 @@
       "noanswer-change",
       "noanswer-early",
       "noanswer-reconnect",
+      "noanswer-reconnect-drag",
       "reach-websocket-steady-2",
       "reach-upnp-steady-2",
       "reach-websocket-steady-5",
