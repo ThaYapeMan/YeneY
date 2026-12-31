@@ -16,7 +16,8 @@ std::chrono::milliseconds QueueRoom::Impl::speakerSilence() const {
 }
 unsigned QueueRoom::Impl::speakerReadDeadline(unsigned timeout) {
     readStarted = Clock::now();
-    if (!releasing && started) queue.extrapolateSpeakerClock(true);
+    // A lost poll after Pause must not add its waiting time to the latched position.
+    if (!releasing && started) queue.extrapolateSpeakerClock(expectedState != "PAUSED");
     if (!unansweredReads) return timeout;
     const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(speakerUnreachableAfter) - speakerSilence();
     return unsigned(std::clamp<int64_t>(remaining.count(), 1, timeout));
