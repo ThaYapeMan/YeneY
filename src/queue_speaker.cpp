@@ -472,9 +472,16 @@ static bool movedOnClock(const SpeakerPositionSample &now,
 bool QueueRoom::Impl::pausedClockMoved(const ClockReading &clock, const SeekReading &seek) const {
     if (seek.rendererPositionConfirmed || clock.positionSourceChanged) return false;
     if (!clock.precise) return seek.positionValid && seek.reportedElapsed != lastElapsed;
-    return previousPrecisePosition && previousPrecisePosition->item == clock.precise->item &&
-        previousPrecisePosition->state == "PAUSED" && clock.precise->state == "PAUSED" &&
-        uint64_t(previousPrecisePosition->positionMs) != seek.reportedMs;
+    const auto &now = *clock.precise;
+    if (!previousPrecisePosition || previousPrecisePosition->item != now.item || now.state != "PAUSED")
+        return false;
+    const auto &previous = *previousPrecisePosition;
+    if (previous.state == "PAUSED") return uint64_t(previous.positionMs) != seek.reportedMs;
+    // UPnP can establish pause before the position feed. Its first paused sample
+    // may already contain the drag. Ignore ordinary clock settling as for playing seeks.
+    const bool explicitMove = now.event && now.previousItem == now.item && now.previousPositionMs &&
+        std::abs(*now.previousPositionMs - now.positionMs) > .5;
+    return explicitMove || std::abs(now.positionMs - previous.positionMs) > 150;
 }
 
 // Reject an old renderer echo before measuring a speaker seek (I4, I5).

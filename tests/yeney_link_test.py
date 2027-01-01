@@ -76,8 +76,14 @@ def exercise(c):
     room = Playback(c)
     room.ready()
     room.wait(lambda: float(room.cli('time ?')) > 3, 'settled')
+    # UPnP can announce pause before the position feed delivers its first held sample.
+    delayed = sys.argv[1] == 'delayed'
+    if delayed:
+        room.s.local_api.state_override = 'PLAYBACK_STATE_PLAYING'
     room.app.press('pause')
     room.wait(lambda: room.cli('mode ?') == 'pause', 'pause')
+    if delayed:
+        room.s.local_api.state_override = None
     mark = len(room.s.requests)
     case = sys.argv[1]
     result = 'unsupported' if case == 'unsupported' else 'applied'

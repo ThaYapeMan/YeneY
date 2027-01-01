@@ -227,6 +227,23 @@
       "time_judging": true
     },
     {
+      "name": "yeney-link-delayed",
+      "label": "yeney-link-delayed",
+      "target": "main",
+      "command": "python3 tests/yeney_link_test.py delayed",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 12,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
       "name": "yeney-link-back",
       "label": "yeney-link-back",
       "target": "main",
@@ -10238,6 +10255,7 @@
       "captured-app-row",
       "captured-app-paused",
       "yeney-link-resume",
+      "yeney-link-delayed",
       "yeney-link-back",
       "yeney-link-twice",
       "yeney-link-lms",
