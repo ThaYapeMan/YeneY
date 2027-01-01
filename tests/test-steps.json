@@ -142,6 +142,125 @@
   },
   "steps": [
     {
+      "name": "early-pause-100",
+      "label": "early-pause-100",
+      "target": "main",
+      "command": "python3 tests/early_pause.py 100",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-pause-250",
+      "label": "early-pause-250",
+      "target": "main",
+      "command": "python3 tests/early_pause.py 250",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-pause-500",
+      "label": "early-pause-500",
+      "target": "main",
+      "command": "python3 tests/early_pause.py 500",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-pause-750",
+      "label": "early-pause-750",
+      "target": "main",
+      "command": "python3 tests/early_pause.py 750",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-pause-1000",
+      "label": "early-pause-1000",
+      "target": "main",
+      "command": "python3 tests/early_pause.py 1000",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-pause-play",
+      "label": "early-pause-play",
+      "target": "main",
+      "command": "python3 tests/early_pause.py play",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-pause-next",
+      "label": "early-pause-next",
+      "target": "main",
+      "command": "python3 tests/early_pause.py next",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
       "name": "captured-app-late",
       "label": "captured-app-late",
       "target": "main",
@@ -10250,6 +10369,13 @@
   ],
   "orders": {
     "full": [
+      "early-pause-100",
+      "early-pause-250",
+      "early-pause-500",
+      "early-pause-750",
+      "early-pause-1000",
+      "early-pause-play",
+      "early-pause-next",
       "captured-app-late",
       "captured-app-early",
       "captured-app-row",

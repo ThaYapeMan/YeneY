@@ -7,6 +7,7 @@
 #include "lms_icon.h"
 #include "queue_path_sink.h"
 #include "queue_playlist.h"
+#include "queue_start_pause.h"
 #include "queue_exact_position.h"
 #include "queue_yeney_link.h"
 #include "queue_protocol.h"
@@ -220,6 +221,11 @@ struct QueueRoom::Impl {
     void finishOpenStop();
     void setCrossfade(bool value);
     void restoreCrossfade(bool value);
+    // Keep the command that SlimProto can omit during admission.
+    RoomEvents events;
+    StartPause startPause;
+    void reconcileStartPause();
+    void transportControl(char c);
     void applyControls(const std::deque<std::pair<char, uint64_t>> &pending);
     upnp::QueueOwnershipIO ownershipIO();
     Impl(upnp::Speaker r, std::shared_ptr<upnp::StreamServer> http,

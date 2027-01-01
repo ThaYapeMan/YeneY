@@ -597,12 +597,26 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
         faulted = false;
         fault.clear();
         publish();
-    } else if (c == 'p' && started) {
+    } else if (started) {
+        transportControl(c);
+    }
+}
+
+// A delayed acknowledgement of the same pause must not send it twice.
+void QueueRoom::Impl::transportControl(char c) {
+    if (c == 'p') {
+        // A pause before the first observation would suppress the audible STMs.
+        if (startPause.requested && (startPause.opening || startPause.sent)) return;
+        startPause.sent = startPause.requested;
         waitingForPlay = false; // A pause supersedes any pending resume.
         expectedState = "PAUSED";
         if (state != "PAUSED")
             actions.pause();
-    } else if (c == 'u' && started) {
+    } else if (c == 'u') {
+        if (startPause.requested) {
+            startPause.resumePending = startPause.sent;
+            return; // Pair a late u with an explicit Play, never with automatic start.
+        }
         expectedState = "PLAYING";
 
         // LMS may repeat resume while a missing reply keeps the next poll pending.
@@ -1196,8 +1210,26 @@ void QueueRoom::Impl::updateBackupRest() {
     }
 }
 
+// Once the first row is audible, restore the requested mode on each LMS
+// start notification. The speaker needs just one Pause across both starts.
+void QueueRoom::Impl::reconcileStartPause() {
+    if (!started || !paths.isRelay() || sourceAway || externalReleased) return;
+    if (state != "PLAYING" && state != "PAUSED") return;
+    if (std::exchange(startPause.resume, false)) transportControl('u');
+    startPause.opening = false;
+    if (!startPause.requested) return;
+    if (!startPause.sent) transportControl('p');
+    if (!std::exchange(startPause.reported, false)) return;
+    std::string reply;
+    if (queue_audio::controlLms(host, mac, "mode ?", 9090, &reply, 400) &&
+        queue_audio::decodeLms(reply) == mac + " mode play")
+        speakerCommand("pause 1", "speaker-pause");
+}
+
 // Deliver new selections before considering a Stop from a previous play.
 void QueueRoom::Impl::applyControls(const std::deque<std::pair<char, uint64_t>> &pending) {
+    // Read through any Play acknowledgement before interpreting automatic resume.
+    events.read(host, mac, [this](const auto &line) { startPause.event(line); });
     for (const auto &c : pending) {
         shadow.control(c.first);
         if (c.first == 'L') activateLazy(c.second);
@@ -1214,6 +1246,7 @@ void QueueRoom::Impl::applyControls(const std::deque<std::pair<char, uint64_t>> 
         } else
             command(c.first, c.second);
     }
+    reconcileStartPause();
 }
 
 void QueueRoom::Impl::run() {
