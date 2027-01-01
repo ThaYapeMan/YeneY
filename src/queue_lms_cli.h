@@ -34,6 +34,42 @@ inline std::string decodeLms(const std::string &input) {
     }
     return out;
 }
+// Validate the full decoded echo before exposing any result fields.
+inline bool matchLmsReply(const std::string &prefix, const std::string &command,
+                          const std::string &response, std::string *reply, bool global, bool allowEmpty) {
+    auto end = response.find('\n');
+    if (end == std::string::npos)
+        return false;
+    // Split before decoding: encoded spaces belong to a single argument.
+    std::istringstream expectedInput(prefix + command), actualInput(response.substr(0, end));
+    std::vector<std::string> expected, actual;
+    std::string word;
+    while (expectedInput >> word)
+        expected.push_back(decodeLms(word));
+    while (actualInput >> word)
+        actual.push_back(decodeLms(word));
+    const bool question = !expected.empty() && expected.back() == "?";
+    if (question)
+        expected.pop_back();
+    const bool query =
+        question || command.rfind("status ", 0) == 0 || command.rfind("podcasts items ", 0) == 0 ||
+        (global && command.rfind("players ", 0) == 0);
+    // Some clients encode the complete acknowledgement, including separators.
+    // Accept only an exact decoded mutation echo in that representation.
+    if (!query && actual.size() == 1 && actual.front() == decodeLms(prefix + command))
+        actual = expected;
+    if (actual.size() < expected.size() || !std::equal(expected.begin(), expected.end(), actual.begin()))
+        return false;
+    // Only the paused clock command returns tagged fields after its mutation echo.
+    if (!query && actual.size() != expected.size() && command.rfind("yeneylink pausedposition ", 0) != 0)
+        return false;
+    for (size_t i = expected.size(); i < actual.size(); ++i)
+        if (actual[i].rfind("error:", 0) == 0 || actual[i].rfind("badparams:", 0) == 0)
+            return false;
+    if (reply)
+        *reply = response.substr(0, end);
+    return !question || actual.size() > expected.size() || allowEmpty;
+}
 // Bounded CLI adapter. Relay mutations must pass its speaker-command choke
 // point. Raw MAC, exact decoded
 // acknowledgement, fresh connection per bounded query.
@@ -89,37 +125,7 @@ inline bool controlLms(const std::string &host, const std::string &mac, const st
         }
     }
     close(fd);
-    auto end = response.find('\n');
-    if (end == std::string::npos)
-        return false;
-    // Split before decoding: encoded spaces belong to a single argument.
-    std::istringstream expectedInput(prefix + command), actualInput(response.substr(0, end));
-    std::vector<std::string> expected, actual;
-    std::string word;
-    while (expectedInput >> word)
-        expected.push_back(decodeLms(word));
-    while (actualInput >> word)
-        actual.push_back(decodeLms(word));
-    const bool question = !expected.empty() && expected.back() == "?";
-    if (question)
-        expected.pop_back();
-    const bool query =
-        question || command.rfind("status ", 0) == 0 || command.rfind("podcasts items ", 0) == 0 ||
-        (global && command.rfind("players ", 0) == 0);
-    // Some clients encode the complete acknowledgement, including separators.
-    // Accept only an exact decoded mutation echo in that representation.
-    if (!query && actual.size() == 1 && actual.front() == decodeLms(prefix + command))
-        actual = expected;
-    if (actual.size() < expected.size() || !std::equal(expected.begin(), expected.end(), actual.begin()))
-        return false;
-    if (!query && actual.size() != expected.size())
-        return false;
-    for (size_t i = expected.size(); i < actual.size(); ++i)
-        if (actual[i].rfind("error:", 0) == 0 || actual[i].rfind("badparams:", 0) == 0)
-            return false;
-    if (reply)
-        *reply = response.substr(0, end);
-    return !question || actual.size() > expected.size() || allowEmpty;
+    return matchLmsReply(prefix, command, response, reply, global, allowEmpty);
 }
 // Diagnostic-only client. One connection and one deadline cover all three
 // queries; the caller runs this outside the audio clock and core event loop.

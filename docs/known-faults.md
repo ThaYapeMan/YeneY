@@ -29,7 +29,9 @@ SHUFFLE_NOREPEAT while both LMS readings remained zero.
 The bridge sent a 12000 ms STAT after a paused drag to 12 seconds. LMS 9.1.1
 continued to return about 3 seconds to the time query until Play. The
 captured-app-paused step checks the packet delivered to LMS and the resumed
-clock. The paused CLI discrepancy is still open.
+clock. Install [YeneY Link](../README.md#yeney-link-optional-lms-plugin) to
+update the paused clock immediately for a single player. Without it, or in a
+sync group, the discrepancy remains until Play.
 
 ## Timing and navigation findings from repeated tests
 

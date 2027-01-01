@@ -311,6 +311,7 @@ void QueueRoom::sourcePeer(const std::string &peer) {
     std::lock_guard<std::mutex> lock(impl->sourceMutex);
     impl->nativeHost = peer;
     impl->exactPosition.connected(peer);
+    impl->yeneyLink.connected(peer);
 }
 std::optional<yeney::FlacSourceInfo> QueueRoom::flacSourceInfo(uint64_t id,
                                                                std::optional<yeney::FlacSourceInfo> info) {

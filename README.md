@@ -241,6 +241,23 @@ When YeneY uses the plugin for a seek, its log includes a line like this.
 yeney: queue Exact Position seek occurrence=4 start_ms=50000
 ```
 
+## YeneY Link (optional LMS plugin)
+
+If you drag a paused track in the Sonos app, [YeneY Link](https://github.com/ThaYapeMan/lms-yeney-link)
+updates the time in LMS immediately. Play continues from the new position.
+This works for a single player. Without the plugin, LMS shows the old time
+until Play. YeneY Link also installs the Sonos icon for Material Skin.
+
+In LMS Settings → Manage Plugins, add this repository address and click **Apply**.
+
+```text
+https://raw.githubusercontent.com/ThaYapeMan/lms-yeney-link/main/repo.xml
+```
+
+Select **YeneY Link**, apply and restart LMS. YeneY discovers it on connection.
+The plugin updates one private LMS field while paused. See its README for
+tested versions and compatibility limits.
+
 ## Settings
 
 Settings are environment variables per room, set with a systemd override. For
@@ -308,8 +325,9 @@ seek accuracy when you move within a track from LMS.
 ### LMS player icon (Material Skin)
 
 YeneY brings its own Sonos icon (`assets/sonos.svg`) and selects it for each room.
-When LMS runs on the same machine, tell the installer once where the LMS
-preferences are:
+[YeneY Link](#yeney-link-optional-lms-plugin) installs the icon automatically.
+Without the plugin, if LMS runs on the same machine, give the installer the LMS
+preferences directory.
 
 ```sh
 sudo make install LMS_PREFS_DIR=/absolute/path/to/lms/preferences

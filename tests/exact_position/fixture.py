@@ -183,12 +183,12 @@ def run(c):
     assert mutations[-1][1]['Target'] == target and abs(median) <= 10 and within >= .95
 
 
-def with_fixture(driver, plugin=True, bridge_environment=None, direct=False):
+def with_fixture(driver, plugin=True, bridge_environment=None, direct=False, setup=install_plugin):
     import runpy
     check_plugin()
     return runpy.run_path(str(ROOT / 'tests/real_lms_test.py'), run_name='__main__', init_globals={
         'exact_position_scenario': driver,
-        'setup_exact_position': install_plugin if plugin else None,
+        'setup_exact_position': setup if plugin else None,
         'bridge_environment': bridge_environment or {},
         'direct_slimproto': direct,
     })

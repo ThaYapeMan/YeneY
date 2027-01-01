@@ -8,6 +8,7 @@
 #include "queue_path_sink.h"
 #include "queue_playlist.h"
 #include "queue_exact_position.h"
+#include "queue_yeney_link.h"
 #include "queue_protocol.h"
 #include "room_navigation_shadow.h"
 #include "queue_room.h"
@@ -53,6 +54,7 @@ struct QueueRoom::Impl {
     queue_audio::CoreQueueSink queue;
     QueuePathSink paths;
     QueueExactPosition exactPosition;
+    QueueYeneYLink yeneyLink{mac, logQueue};
     std::atomic_bool selectionDeferred{false};
     std::atomic<int> metadataIndex{-1};
     int selectedIndex = -1;
@@ -417,6 +419,10 @@ struct QueueRoom::Impl {
     void acknowledgePlayback(const AudibleRows &rows, PlaybackUpdate &update);
     std::optional<int64_t> remotePauseTime(const AudibleRows &rows, const PlaybackUpdate &update, const std::string &mutation);
     bool reportPlayback(const ClockReading &clock, const AudibleRows &rows, const EndEvidence &end, const PlaybackUpdate &update);
+    bool pausedClockMoved(const ClockReading &, const SeekReading &) const;
+    void reportPausedMove();
+    bool crossedSeekOrigin(const ClockReading &, const SeekReading &);
+    bool firstClockReply(const ClockReading &);
     void publishPlayback(const ClockReading &clock, const SeekReading &seek, const PlaybackUpdate &update);
     bool confirmLocalPause(const ClockReading &clock, const std::string &mutation);
     bool confirmRemotePause(const std::optional<int64_t> &pauseTime);

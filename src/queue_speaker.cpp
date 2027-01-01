@@ -454,7 +454,7 @@ bool QueueRoom::Impl::inspectRow(AudibleRows &rows) {
 }
 
 struct QueueRoom::Impl::SeekReading {
-    bool positionValid, rendererPositionConfirmed, preciseSeek;
+    bool positionValid, rendererPositionConfirmed, preciseSeek, pausedMove;
     uint64_t reportedMs, reportedElapsed;
 };
 
@@ -466,6 +466,15 @@ static bool movedOnClock(const SpeakerPositionSample &now,
     if (!previous) return now.positionMs >= 0 && now.positionMs < lastSecond * 1000.0;
     return now.item == previous->item && speakerPlaying(previous->state) &&
         std::abs(now.positionMs - previous->positionMs - (now.sampleTime - previous->sampleTime) * 1000) > 150;
+}
+
+// A held clock cannot advance naturally. Compare like sources on the same row.
+bool QueueRoom::Impl::pausedClockMoved(const ClockReading &clock, const SeekReading &seek) const {
+    if (seek.rendererPositionConfirmed || clock.positionSourceChanged) return false;
+    if (!clock.precise) return seek.positionValid && seek.reportedElapsed != lastElapsed;
+    return previousPrecisePosition && previousPrecisePosition->item == clock.precise->item &&
+        previousPrecisePosition->state == "PAUSED" && clock.precise->state == "PAUSED" &&
+        uint64_t(previousPrecisePosition->positionMs) != seek.reportedMs;
 }
 
 // Reject an old renderer echo before measuring a speaker seek (I4, I5).
@@ -500,6 +509,7 @@ bool QueueRoom::Impl::verifySeek(const ClockReading &clock, const TransportReadi
     }
     seek.preciseSeek = clock.precise && !rendererEcho &&
         movedOnClock(*clock.precise, previousPrecisePosition, lastElapsed);
+    seek.pausedMove = !rendererEcho && pausedClockMoved(clock, seek);
     previousPrecisePosition = clock.precise;
     return true;
 }
@@ -661,8 +671,14 @@ bool QueueRoom::Impl::reportPlayback(const ClockReading &clock, const AudibleRow
     return true;
 }
 
-// Report clock corrections and finish handoff on confirmed playback (I5).
-void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReading &seek, const PlaybackUpdate &update) {
+// Use the STAT coordinate, including any partial WAV origin, only for a settled row.
+void QueueRoom::Impl::reportPausedMove() {
+    if (!yeneyLink.available() || lmsNavigation || navigationSelecting || observationPending()) return;
+    if (auto ms = queue.audibleElapsedMs(queue.audibleOccurrence()))
+        yeneyLink.moved(host, *ms);
+}
+
+bool QueueRoom::Impl::crossedSeekOrigin(const ClockReading &clock, const SeekReading &seek) {
     // A timer can report 1 ms or a header zero until the seek origin.
     // Refresh LMS once the installed playing clock has positive elapsed time.
     const bool crossed = fractionalSeek && fractionalSeek->occurrence == current &&
@@ -672,15 +688,28 @@ void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReadi
         logQueue("fractional seek occurrence=" + std::to_string(current) +
                  " position_ms=" + std::to_string(seek.reportedMs));
     }
+    return crossed;
+}
+
+bool QueueRoom::Impl::firstClockReply(const ClockReading &clock) {
     // A delayed playing event seeds both LMS and the exported clock at
     // receipt. Refresh both once the first timed fit replaces that seed.
     const bool playing = clock.precise && speakerPlaying(clock.precise->state);
     const bool confirmed = playing && awaitingClockReply && !clock.precise->event;
     awaitingClockReply = playing && clock.precise->event;
-    if (confirmed && current == update.previous && state == update.old) publish();
-    if (confirmed || crossed || clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || current != update.previous || state != update.old)
+    return confirmed;
+}
+
+// Report clock corrections and finish handoff on confirmed playback (I5).
+void QueueRoom::Impl::publishPlayback(const ClockReading &clock, const SeekReading &seek, const PlaybackUpdate &update) {
+    const bool crossed = crossedSeekOrigin(clock, seek);
+    const bool confirmed = firstClockReply(clock);
+    const bool changed = current != update.previous || state != update.old;
+    if (confirmed && !changed) publish();
+    if (confirmed || crossed || clock.positionSourceChanged || clock.websocketEvent || seek.preciseSeek || seek.rendererPositionConfirmed || changed)
         requestStatus();
-    if (current != update.previous || state != update.old) {
+    if (!changed && state == "PAUSED" && seek.pausedMove) reportPausedMove();
+    if (changed) {
         publish();
         logQueue("state=" + state + (state == "PLAYING" ? " audible occurrence=" : " occurrence=") +
                  std::to_string(current));

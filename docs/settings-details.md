@@ -151,8 +151,13 @@ YeneY's installation assets; you do not need to create or obtain an SVG.
 Material looks for custom icons in `<LMS prefs dir>/material-skin/images`.
 Find that preferences directory in **LMS Settings → Information**.
 
+With [YeneY Link](../README.md#yeney-link-optional-lms-plugin) installed,
+LMS places the icon there at startup when Material Skin is available. The plugin
+and the script share the same ownership record. Both keep your custom icon.
+You can still use the script or the installer without YeneY Link.
+
 When LMS and YeneY share a host, configure the directory explicitly on the
-first installation:
+first installation.
 
 ```sh
 sudo make install LMS_PREFS_DIR=/absolute/path/to/lms/preferences

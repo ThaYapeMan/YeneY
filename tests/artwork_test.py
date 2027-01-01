@@ -153,8 +153,8 @@ class QueueClient(socketserver.StreamRequestHandler):
                     record += podcast+' '+fields(title=f'Title & {i}', artist='Artist <one>',
                                                   album='Album & fixture')+' '
                 self.wfile.write((line+' '+record+'\n').encode())
-            elif command == 'exactposition ?':
-                self.wfile.write((mac+' exactposition %3F\n').encode())
+            elif command in ('exactposition ?', 'yeneylink ?'):
+                self.wfile.write((mac+' '+command[:-1]+'%3F\n').encode())
             elif getattr(self.server, 'tearing_down', False) and command == 'pause 1':
                 # Stream shutdown may be observed as a renderer pause while the
                 # process is still exiting. Only teardown permits this echo.

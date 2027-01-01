@@ -183,6 +183,19 @@ def native_selection(owner, cmd):
     return False
 
 
+# Track discovery separately so the command lists still expose every mutation.
+def absent_plugin(output, owner, mac, cmd):
+    if cmd not in ('exactposition ?', 'yeneylink ?'):
+        return False
+    if cmd == 'exactposition ?':
+        owner.exact_position_probes += 1
+    else:
+        owner.link_probes = getattr(owner, 'link_probes', 0) + 1
+    output.write((mac + ' ' + cmd[:-1] + '%3F\n').encode())
+    output.flush()
+    return True
+
+
 class CLI(socketserver.ThreadingTCPServer):
     allow_reuse_address=True
     daemon_threads=True
@@ -200,10 +213,7 @@ class CLI(socketserver.ThreadingTCPServer):
                     deadline=time.monotonic()+2
                     while not hasattr(owner,'mac') and time.monotonic()<deadline:time.sleep(.01)
                     assert mac==owner.mac and '%' not in mac, line
-                    if cmd == 'exactposition ?':
-                        owner.exact_position_probes += 1
-                        self.wfile.write((mac+' exactposition %3F\n').encode())
-                        self.wfile.flush()
+                    if absent_plugin(self.wfile, owner, mac, cmd):
                         continue
                     owner.commands.append(cmd)
                     if cmd.startswith('mixer '):
@@ -423,6 +433,7 @@ def relay_replay():
         h.lms.strm('q');h.until(lambda:h.sonos.transport_state=='STOPPED' and not h.items())
         assert all(c.startswith('status ') for c in h.commands),h.commands
         assert h.exact_position_probes == 1, h.exact_position_probes
+        assert h.link_probes == 1, h.link_probes
         print('PASS relay field replay: q/q/q+s, sanitized album, one enqueue/Play/HELO, synchronous status, pause/resume/stop, no CLI mutation',flush=True)
     finally:h.close()
 

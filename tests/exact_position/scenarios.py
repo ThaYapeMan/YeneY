@@ -89,6 +89,15 @@ def without_repeat_reads(commands):
             for entry in ([command] if command.startswith('status ') else copies)]
 
 
+def discovery_trace(records):
+    # Independent startup workers can finish in either order. Check Link separately.
+    commands = [unquote(entry['request']).split(' ', 1)[-1] for entry in records]
+    if not STARTING:
+        assert commands.count('yeneylink ?') == 1, commands
+        commands.remove('yeneylink ?')
+    return commands
+
+
 def run(c):
     cli, mac, sonos, proxy, rows, base = (
         c[key] for key in ('cli', 'mac', 'sonos', 'proxy', 'window_ids', 'base')
@@ -172,7 +181,7 @@ def run(c):
         cli('playlist index 1', mac)
         wait_fast(lambda: any(name == 'Seek' for name, *_ in sonos.requests[pre_change:]), 'track change')
         time.sleep(.5)
-        commands = [unquote(entry['request']).split(' ', 1)[-1] for entry in proxy.records]
+        commands = discovery_trace(proxy.records)
         actual = dict(speaker=calls(sonos, start_calls), lms=commands)
         # Compare mutations in order, preserving arguments other than per-run identifiers.
         def normalize(trace):
@@ -182,7 +191,6 @@ def run(c):
             return re.sub(r'(Before YeneY \(Study\) )\d{4}-\d\d-\d\d \d\d:\d\d', r'\1DATE', text)
         expected = json.loads(Path(__file__).with_name('without_plugin.json').read_text())
         if not STARTING:
-            # COVER-03 changed the ordinary playlist lookup and fallback artwork.
             expected['lms'] = ['exactposition ?'] + [command + 'c' for command in expected['lms']]
             for name, fields in expected['speaker']:
                 if name in ('AddURIToQueue', 'AddMultipleURIsToQueue'):
