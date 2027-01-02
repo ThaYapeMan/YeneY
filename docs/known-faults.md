@@ -4,14 +4,13 @@ These standalone tests use generated audio, a loopback LMS and the imitation
 speaker. Run them with the same environment as the complete suite. They are
 deliberately outside the passing steps.
 
-## F8 — early Next
+## F8 — early Next, repaired in `ba201dd`
 
-Run `python3 tests/fault_f8.py`. Next one second into playback must never stop
-the speaker or empty the queue. With the Play acknowledgement held for 1.4 s
-to keep the single-row window open, the bridge removed the only row, toggled
-crossfade, added a new row and sent SetAVTransportURI, Seek and Play. The
-imitation recorded no explicit Stop in this run. The delay is a test stimulus,
-not a measured response time.
+The bridge used a STOPPED reading from before Play to release the only row
+when a new LMS selection arrived before the first observation. It now keeps
+ownership, adds the missing target and selects it before filling the queue.
+The registered `early-jump-*` steps run `tests/fault_f8.py` at 500, 1000,
+1500 and 2000 ms and exercise Back and two rapid jumps.
 
 ## Crossfade during ownership
 
