@@ -786,6 +786,14 @@ bool QueueRoom::Impl::confirmRemotePause(const std::optional<int64_t> &pauseTime
     return true;
 }
 
+// LMS can keep the previously prepared successor when shuffle is switched
+// off. Its cached audio is valid, but the new boundary needs its own clock (I1).
+bool QueueRoom::Impl::selectBoundary(uint64_t stream, const queue_audio::QueueWindow::Slot &slot) {
+    if (stream >= current && (shuffledAt != current || selectedToken == slot.token)) return false;
+    arbitrateSelection(slot.token, "speaker-nav");
+    return rowOwner.selectionAt(slot.index).has_value();
+}
+
 // A speaker change without an upcoming LMS producer needs one selection (I1).
 bool QueueRoom::Impl::awaitObservedRow(const TransportReading &reading, const AudibleRows &rows) {
     const auto &items = rowOwner.layout();
@@ -804,11 +812,7 @@ bool QueueRoom::Impl::awaitObservedRow(const TransportReading &reading, const Au
             rows.previousItem->frames <= (lastElapsed + 3) * rows.previousItem->item->descriptor().rate;
         shadow.row(reading.uri, unsigned(rows.it - items.begin()) + 1, previousIndex.value_or(-1), slot ? int(slot->index) : -1);
         if (slot && !naturalBoundary) arbitrateSelection(slot->token, "speaker-nav");
-        if (naturalBoundary && rows.it->stream < current) {
-            arbitrateSelection(slot->token, "speaker-nav");
-            // Wait for the selected clock before signalling an audible start.
-            return rowOwner.selectionAt(slot->index).has_value();
-        }
+        if (naturalBoundary) return selectBoundary(rows.it->stream, *slot);
     }
     return false;
 }

@@ -24,6 +24,12 @@ Run `python3 tests/fault_modes.py`. LMS should follow repeat-all and shuffle
 with repeat 2 and shuffle 1. The speaker accepted REPEAT_ALL and then
 SHUFFLE_NOREPEAT while both LMS readings remained zero.
 
+## LMS shuffle during playback
+
+- Above 500 tracks the capped queue can retain the prior order until the next move.
+- A podcast split across rows keeps the segment editor and can retain the old order.
+- A playlist with remote tracks keeps its existing source boundaries and can lag LMS shuffle.
+
 ## Paused position
 
 The bridge sent a 12000 ms STAT after a paused drag to 12 seconds. LMS 9.1.1

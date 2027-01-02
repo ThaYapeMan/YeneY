@@ -142,6 +142,108 @@
   },
   "steps": [
     {
+      "name": "shuffle-live-on",
+      "label": "shuffle-live-on",
+      "target": "main",
+      "command": "python3 tests/shuffle_during_play.py on",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "shuffle-live-off",
+      "label": "shuffle-live-off",
+      "target": "main",
+      "command": "python3 tests/shuffle_during_play.py off",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "shuffle-live-twice",
+      "label": "shuffle-live-twice",
+      "target": "main",
+      "command": "python3 tests/shuffle_during_play.py twice",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "shuffle-live-prefetch",
+      "label": "shuffle-live-prefetch",
+      "target": "main",
+      "command": "python3 tests/shuffle_during_play.py prefetch",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "shuffle-live-paused",
+      "label": "shuffle-live-paused",
+      "target": "main",
+      "command": "python3 tests/shuffle_during_play.py paused",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "shuffle-live-repeat",
+      "label": "shuffle-live-repeat",
+      "target": "main",
+      "command": "python3 tests/shuffle_during_play.py repeat",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
       "name": "early-pause-100",
       "label": "early-pause-100",
       "target": "main",
@@ -10376,6 +10478,12 @@
       "early-pause-1000",
       "early-pause-play",
       "early-pause-next",
+      "shuffle-live-on",
+      "shuffle-live-off",
+      "shuffle-live-twice",
+      "shuffle-live-prefetch",
+      "shuffle-live-paused",
+      "shuffle-live-repeat",
       "captured-app-late",
       "captured-app-early",
       "captured-app-row",

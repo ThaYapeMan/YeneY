@@ -913,6 +913,9 @@ bool QueueRoom::Impl::editWindow(
     configureWindowEdits(plan, snapshot, originalUri, value, io);
     const auto partialReplacements = shortenedRows(plan);
     try {
+        // Minimise range and batch writes only for a shuffle of the audible playlist.
+        if (!lmsNavigation && snapshot.shuffle != publishedWindowPolicy.shuffle && localShuffle(snapshot) &&
+            Edits(io).shuffle(plan.before, plan.wanted, plan.anchor)) return true;
         applyWindowChanges(nav, plan, pairing, io, partialReplacements, overlap);
     } catch (const SpeakerMovedDuringEdit &) {
         rebaseWindow(plan);

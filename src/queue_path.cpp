@@ -146,6 +146,39 @@ void QueueRoom::Impl::beginSelection(uint64_t request) {
         (state == "STOPPED" && (handoffAt == std::chrono::steady_clock::time_point{} || externalReleased || faulted)));
     remoteNaturalSuccessor = false;
 }
+// Streams with more than one row per track and capped playlists keep the
+// existing editor because its segment and ownership rules still apply.
+bool QueueRoom::Impl::localShuffle(const queue_audio::PlaylistSnapshot &snapshot) const {
+    return snapshot.entries.size() <= window.cap() &&
+        std::all_of(snapshot.entries.begin(), snapshot.entries.end(), [](const auto &track) {
+            return track.finiteRemote() && !remotePlaybackSource(track.id, track.remote, track.url);
+        });
+}
+
+// A shuffle replaces decode-ahead while LMS still names the audible row.
+// Only a permutation of the same playlist can bypass the controller-move fence.
+bool QueueRoom::Impl::shuffledAhead(const queue_audio::PlaylistSnapshot &snapshot) const {
+    const auto &tracks = snapshot.entries;
+    if (snapshot.shuffle == playlist.shuffle || tracks.size() != playlist.entries.size() ||
+        !localShuffle(snapshot) || snapshot.index >= tracks.size()) return false;
+    const auto &items = rowOwner.layout();
+    const auto heard = std::find_if(items.begin(), items.end(), [this](const auto &row) {
+        return row.stream == current;
+    });
+    if (heard == items.end() || heard->sourceUrl != tracks[snapshot.index].url) return false;
+    return std::is_permutation(tracks.begin(), tracks.end(), playlist.entries.begin(),
+        [](const auto &a, const auto &b) { return a.id == b.id && a.url == b.url; });
+}
+
+// A different controller target must still wait for its own q+s (I1).
+bool QueueRoom::Impl::supersededProducer(const queue_audio::PlaylistSnapshot &snapshot) const {
+    if (selectedNewPlay || navigationSelecting || selectedSourceIndex < 0 ||
+        snapshot.index == unsigned(selectedSourceIndex) || shuffledAhead(snapshot)) return false;
+    logQueue("admission superseded reason=controller-index producer_index=" +
+        std::to_string(selectedSourceIndex) + " snapshot_index=" + std::to_string(snapshot.index));
+    return true;
+}
+
 void QueueRoom::Impl::selectPath() {
     const auto &items = rowOwner.layout();
     if (!selecting || selectedRequest != rowOwner.currentRequest())
@@ -240,15 +273,7 @@ void QueueRoom::Impl::selectPath() {
                     if (supplied) rowOwner.retireSelection(index);
                 }
             }
-            if (!selectedNewPlay && !navigationSelecting && selectedSourceIndex >= 0 &&
-                snapshot.index != unsigned(selectedSourceIndex)) {
-                // A controller can change LMS while its q is still in flight
-                // to the player. The old decode-ahead ticket must not open the
-                // shared stream endpoint against that controller's new source.
-                logQueue("admission superseded reason=controller-index producer_index=" +
-                    std::to_string(selectedSourceIndex) + " snapshot_index=" + std::to_string(snapshot.index));
-                return;
-            }
+            if (supersededProducer(snapshot)) return;
             playlist = std::move(snapshot);
             window.reconcile(playlist);
             // Reject a controller start here. Decode-ahead has a different

@@ -236,6 +236,12 @@ struct QueueRoom::Impl {
     void relayEvents(bool enabled);
     void received(const yeney::Command &c);
     void beginSelection(uint64_t request);
+    // Distinguish an audible shuffle from a superseding controller selection.
+    uint64_t shuffledAt = 0;
+    bool selectBoundary(uint64_t stream, const queue_audio::QueueWindow::Slot &slot);
+    bool localShuffle(const queue_audio::PlaylistSnapshot &) const;
+    bool shuffledAhead(const queue_audio::PlaylistSnapshot &) const;
+    bool supersededProducer(const queue_audio::PlaylistSnapshot &) const;
     void selectPath();
     void handoffComplete();
     void publish();

@@ -1229,7 +1229,12 @@ void QueueRoom::Impl::reconcileStartPause() {
 // Deliver new selections before considering a Stop from a previous play.
 void QueueRoom::Impl::applyControls(const std::deque<std::pair<char, uint64_t>> &pending) {
     // Read through any Play acknowledgement before interpreting automatic resume.
-    events.read(host, mac, [this](const auto &line) { startPause.event(line); });
+    events.read(host, mac, [this](const auto &line) {
+        startPause.event(line);
+        // Even a rapid on/off pair can leave LMS primed for the intermediate order.
+        if (current && line.rfind("playlist shuffle ", 0) == 0 && localShuffle(playlist))
+            shuffledAt = current;
+    });
     for (const auto &c : pending) {
         shadow.control(c.first);
         if (c.first == 'L') activateLazy(c.second);

@@ -34,7 +34,84 @@ private:
         }
         return uris;
     }
+    // Keep an increasing sequence through the audible token. Each gap costs
+    // one range removal and one insertion per 16 rows, omitting empty sides.
+    // On ties retain more rows so prefetched URIs stay in place when possible.
+    static std::vector<bool> shuffleKeep(const std::vector<Parent> &rows,
+                                         const std::vector<Parent> &wanted, uint64_t anchor) {
+        const size_t n = rows.size();
+        std::map<uint64_t, size_t> position;
+        for (size_t i = 0; i < n; ++i) position[wanted[i].token] = i + 1;
+        std::vector<size_t> target(n + 2), previous(n + 2);
+        target.back() = n + 1;
+        using Cost = std::pair<size_t, size_t>;
+        std::vector<Cost> cost(n + 2, {2*n + 1, n});
+        cost[0] = {0, 0};
+        size_t first = 0;
+        for (size_t i = 1; i <= n + 1; ++i) {
+            if (i <= n) target[i] = position.at(rows[i - 1].token);
+            for (size_t j = first; j < i; ++j) {
+                if (target[j] >= target[i]) continue;
+                const auto removed = i - j - 1;
+                const auto added = target[i] - target[j] - 1;
+                Cost candidate{cost[j].first + (removed != 0) + (added + 15)/16, cost[j].second + removed};
+                if (candidate < cost[i]) {
+                    previous[i] = j;
+                    cost[i] = candidate;
+                }
+            }
+            if (i <= n && rows[i - 1].token == anchor) first = i;
+        }
+        std::vector<bool> keep(n);
+        for (auto i = previous.back(); i; i = previous[i]) keep[i - 1] = true;
+        return keep;
+    }
+
+    // Work backwards to keep ordinals stable. Verify every revision and URI
+    // before allowing another edit, including the first subsequent batch.
+    void removeGaps(std::vector<Parent> &rows, const std::vector<bool> &keep) {
+        auto observed = io.browse();
+        if (observed.uris != flatten(rows)) throw std::runtime_error("shuffle ownership changed");
+        for (size_t end = rows.size(); end;) {
+            if (keep[end - 1]) {
+                --end;
+                continue;
+            }
+            auto begin = end;
+            while (begin && !keep[begin - 1]) --begin;
+            io.remove(observed.update, begin + 1, end - begin);
+            rows.erase(rows.begin() + begin, rows.begin() + end);
+            auto after = io.browse();
+            if (after.update == observed.update || after.uris != flatten(rows))
+                throw std::runtime_error("shuffle range removal unconfirmed");
+            observed = std::move(after);
+            end = begin;
+        }
+    }
+
 public:
+    // Only a complete permutation of unchanged single rows has this cost
+    // model. Use the normal anchored editor for replacements and continuations.
+    bool shuffle(std::vector<Parent> rows, const std::vector<Parent> &wanted, uint64_t anchor) {
+        if (rows.size() != wanted.size() || !anchor) return false;
+        std::map<uint64_t, std::string> uris;
+        for (const auto &row : rows) {
+            if (row.uris.size() != 1) return false;
+            uris.emplace(row.token, row.uris.front());
+        }
+        if (!uris.count(anchor)) return false;
+        for (const auto &row : wanted) {
+            auto match = uris.find(row.token);
+            if (match == uris.end() || row.uris.size() != 1 || match->second != row.uris.front()) return false;
+            uris.erase(match);
+        }
+        const auto keep = shuffleKeep(rows, wanted, anchor);
+        if (std::find(keep.begin(), keep.end(), false) == keep.end()) return true;
+        removeGaps(rows, keep);
+        apply(std::move(rows), wanted, anchor);
+        return true;
+    }
+
     explicit WindowEdits(IO callbacks) : io(std::move(callbacks)) {
         if (!io.browse || !io.remove || !io.insert) throw std::invalid_argument("window edit IO incomplete");
     }
