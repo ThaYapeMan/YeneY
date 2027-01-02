@@ -142,6 +142,108 @@
   },
   "steps": [
     {
+      "name": "early-jump-500",
+      "label": "early-jump-500",
+      "target": "main",
+      "command": "python3 tests/fault_f8.py 500",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-jump-1000",
+      "label": "early-jump-1000",
+      "target": "main",
+      "command": "python3 tests/fault_f8.py 1000",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-jump-1500",
+      "label": "early-jump-1500",
+      "target": "main",
+      "command": "python3 tests/fault_f8.py 1500",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-jump-2000",
+      "label": "early-jump-2000",
+      "target": "main",
+      "command": "python3 tests/fault_f8.py 2000",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-jump-back",
+      "label": "early-jump-back",
+      "target": "main",
+      "command": "python3 tests/fault_f8.py back",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
+      "name": "early-jump-twice",
+      "label": "early-jump-twice",
+      "target": "main",
+      "command": "python3 tests/fault_f8.py twice",
+      "environment": {},
+      "prerequisites": {
+        "full": "test-run"
+      },
+      "phase": "quiet",
+      "reason": "A loopback LMS and speaker share the fixed Sonos port.",
+      "seconds": 16,
+      "modes": [
+        "full"
+      ],
+      "time_judging": true
+    },
+    {
       "name": "shuffle-live-on",
       "label": "shuffle-live-on",
       "target": "main",
@@ -10484,6 +10586,12 @@
       "shuffle-live-prefetch",
       "shuffle-live-paused",
       "shuffle-live-repeat",
+      "early-jump-500",
+      "early-jump-1000",
+      "early-jump-1500",
+      "early-jump-2000",
+      "early-jump-back",
+      "early-jump-twice",
       "captured-app-late",
       "captured-app-early",
       "captured-app-row",

@@ -250,6 +250,8 @@ struct QueueRoom::Impl {
     bool resumeRows(queue_audio::PlaylistSnapshot &snapshot);
     void release(bool stop = false, bool cleanupSpeaker = true, bool retain = false);
     void releaseWindowParent(uint64_t token, uint64_t before = UINT64_MAX);
+    // Distinguish an unobserved first Play from a stopped queue.
+    bool movingDuringStart() const;
     void command(char c, uint64_t next);
     void append();
     void trimHistory();

@@ -446,6 +446,12 @@ void QueueRoom::Impl::release(bool stop, bool cleanupSpeaker, bool retain) {
     state = "STOPPED";
     publish();
 }
+// A paired q+s can arrive inside Play. The old STOPPED sample predates
+// the owned selection and gives no authority to release its queue.
+bool QueueRoom::Impl::movingDuringStart() const {
+    return lmsNavigation && waitingForPlay && ownership.active() && !publishedWindowIndex;
+}
+
 void QueueRoom::Impl::command(char c, uint64_t next) {
     const auto &items = rowOwner.layout();
     const bool navigationTimeout = c == 'Z';
@@ -589,9 +595,8 @@ void QueueRoom::Impl::command(char c, uint64_t next) {
         fault.clear();
         firstStream = next;
         playlist = {};
-    } else if (c == 's' && state == "STOPPED" && (started || faulted)) {
-        if (started || faulted)
-            release();
+    } else if (c == 's' && state == "STOPPED" && (started || faulted) && !movingDuringStart()) {
+        release();
         firstStream = next;
         playlist = {};
         faulted = false;

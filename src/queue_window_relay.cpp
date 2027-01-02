@@ -54,7 +54,9 @@ struct QueueRoom::Impl::WindowTarget {
 // Use a fresh, uninterrupted playlist read before changing policy (I2).
 bool QueueRoom::Impl::readWindowSnapshot(WindowTarget &nav, queue_audio::PlaylistSnapshot &snapshot) {
     auto &navigationItem = nav.navigationItem;
-    if (!started || faulted || externalReleased || sourceAway || !current || selecting) return false;
+    // A prepared move can use the owned queue before the first clock sample.
+    if (!started || faulted || externalReleased || sourceAway || selecting) return false;
+    if (!current && !movingDuringStart()) return false;
     if (lmsNavigation && !navigationItem) return false;
     const auto now = std::chrono::steady_clock::now();
     if (now < nextWindowPoll) return false;
@@ -338,6 +340,8 @@ bool QueueRoom::Impl::tryWindowSeek(WindowTarget &nav, WindowPlan &plan, queue_a
 
 struct QueueRoom::Impl::WindowPairing {
     bool reused = false, bound = false, deferredUpcoming = false;
+    // A selected startup target is only a prefix of the first published window.
+    bool expandingStart = false;
     bool selectedTarget = false, seekSent = false;
     std::optional<queue_audio::QueueRowOwner::RejectedRow> rejectedCandidate;
     std::string firstRejection;
@@ -631,6 +635,12 @@ bool QueueRoom::Impl::planWindowRows(WindowTarget &nav, WindowPlan &plan, Window
     auto &entries = plan.entries;
     for (const auto &slot : window.around(audible->index)) {
         auto found = entries.find(slot.token);
+        // Pairing already supplied the requested row. Leave other missing
+        // declarations for the next turn so selection never waits on the tail.
+        if (lmsNavigation && !publishedWindowIndex && found == entries.end()) {
+            pairing.expandingStart = true;
+            continue;
+        }
         bool unavailable = false, evicted = false;
         checkWindowAudio(plan, found, unavailable, evicted);
         refreshWindowAudio(nav, plan, pairing, slot, found, {unavailable, evicted});
@@ -990,7 +1000,8 @@ void QueueRoom::Impl::selectWindowTarget(WindowTarget &nav, WindowPairing &pairi
         lastElapsed = rewindAtTarget ? *selection->rewindMs / 1000 : 0;
         expectedState = "PLAYING";
         if (!rewindEcho) {
-            if (state != "PLAYING") actions.play();
+            // The first Play is still in effect across a track selection.
+            if (state != "PLAYING" && !movingDuringStart()) actions.play();
             waitingForPlay = true;
             playAt = std::chrono::steady_clock::now();
         }
@@ -1081,11 +1092,13 @@ void QueueRoom::Impl::publishWindow(WindowTarget &nav, WindowPairing &pairing, q
     auto &audible = nav.audible;
     auto &deferredUpcoming = pairing.deferredUpcoming;
     rowOwner.retireAppEcho(audible->token);
-    publishedWindowIndex = audible->index;
+    // Keep the first-window marker across a burst. The next ordinary poll
+    // fills missing rows, while a new selection can still preempt that fill.
+    if (!pairing.expandingStart) publishedWindowIndex = audible->index;
     playlist = std::move(snapshot);
     publishedWindowPolicy = window.policy();
     refreshUpcoming = deferredUpcoming;
-    windowDirty = deferredUpcoming;
+    windowDirty = deferredUpcoming || pairing.expandingStart;
     if (deferredUpcoming) nextWindowPoll = {};
     if (generationRebuildEdits && !deferredUpcoming) {
         logQueue("window rebuild reason=playlist-change edits=" + std::to_string(queueEdits - *generationRebuildEdits));
